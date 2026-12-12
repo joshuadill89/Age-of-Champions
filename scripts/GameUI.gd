@@ -143,6 +143,12 @@ func _rebuild_info_panel():
 		current_role = unit.get_property("current_role") if unit.get_property("current_role") else ""
 	unit_role_label.text = "Role: %s" % current_role
 
+	# #55: role and stance rows are unit-only; buildings lay out their status and actions in one column.
+	var is_building = unit.has_method("garrison_unit")
+	for row in [$InfoPanel/InfoContent/RoleLabel, role_buttons, $InfoPanel/InfoContent/StanceLabel, stance_buttons]:
+		row.visible = not is_building
+	abilities_container.columns = 1 if is_building else 3
+
 	var is_champion = unit.has_method("get_current_level")
 	level_label.visible = is_champion
 	xp_bar.visible = is_champion
@@ -210,7 +216,9 @@ func _build_dynamic_buttons(unit):
 func _build_building_buttons(building):
 	var btype = building.get("building_type")
 	var bstate = building.get("build_state")
-	var to_add: Array = []
+	var to_add: Array = []    # status lines (build state, garrison, farm food), grouped at the top
+	var actions: Array = []   # action buttons, below one separator, in one column (#55)
+	var ungarrison_btn: Button = null
 
 	var status_lbl = Label.new()
 	status_lbl.name = "ConstructionLbl"
@@ -235,8 +243,9 @@ func _build_building_buttons(building):
 				var ug = Button.new()
 				ug.text = "Ungarrison All"
 				ug.custom_minimum_size = Vector2(130, TOUCH_MIN)
+				ug.add_theme_font_size_override("font_size", BTN_FONT)  # same text size as the other actions
 				ug.pressed.connect(func(): _ungarrison_all(building))
-				to_add.append(ug)
+				ungarrison_btn = ug
 
 		if btype == 2:  # FARM
 			for child in building.get_children():
@@ -248,8 +257,9 @@ func _build_building_buttons(building):
 						to_add.append(fl)
 						break
 
-		if btype == 0:  # TOWN CENTER
-			to_add.append(HSeparator.new())
+		if btype != 0 and ungarrison_btn:
+			actions.append(ungarrison_btn)
+		if btype == 0:  # TOWN CENTER: Train Villager, Ungarrison All, Upgrade
 			var gm = get_node_or_null("/root/Main/GameManager")
 			var food_amt = gm.get_resources().get("food", 0) if gm else 0
 			var pop = gm.population if gm else 0
@@ -260,13 +270,13 @@ func _build_building_buttons(building):
 				prog_lbl.name = "TrainingLbl"
 				prog_lbl.text = "Training villager... %.1fs" % timer_node.time_left
 				prog_lbl.add_theme_font_size_override("font_size", 11)
-				to_add.append(prog_lbl)
+				actions.append(prog_lbl)
 				var prog_bar = ProgressBar.new()
 				prog_bar.name = "TrainingBar"
 				prog_bar.max_value = 8.0
 				prog_bar.value = 8.0 - timer_node.time_left
 				prog_bar.custom_minimum_size = Vector2(160, 16)
-				to_add.append(prog_bar)
+				actions.append(prog_bar)
 			else:
 				var can_train = food_amt >= 20 and pop < cap
 				var cv = Button.new()
@@ -275,10 +285,11 @@ func _build_building_buttons(building):
 				cv.add_theme_font_size_override("font_size", BTN_FONT)
 				cv.disabled = not can_train
 				cv.pressed.connect(func(): _train_villager(building))
-				to_add.append(cv)
+				actions.append(cv)
+			if ungarrison_btn:
+				actions.append(ungarrison_btn)
 			var tc_lvl = building.get("level") if building.get("level") else 1
 			if tc_lvl < 3:
-				to_add.append(HSeparator.new())
 				var champs = get_tree().get_nodes_in_group("player_units").filter(
 					func(u): return not u.is_in_group("villagers"))
 				var need = 4 if tc_lvl == 1 else 10
@@ -292,14 +303,18 @@ func _build_building_buttons(building):
 				up.disabled = not can_up
 				up.modulate = Color(1,1,1) if can_up else Color(0.6,0.6,0.6)
 				up.pressed.connect(func(): _upgrade_tc(building, gm, need_res))
-				to_add.append(up)
+				actions.append(up)
 
 		# Military buildings: add champion training UI
 		if btype in MILITARY_CONFIG:
-			to_add.append(HSeparator.new())
-			_add_military_training_buttons(building, btype, to_add)
+			_add_military_training_buttons(building, btype, actions)
 
+	if not actions.is_empty():
+		to_add.append(HSeparator.new())
+		to_add.append_array(actions)
 	for n in to_add:
+		if n is Control and not (n is Label):
+			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # buttons and bars share one column width
 		abilities_container.call_deferred("add_child", n)
 
 # Military building config: [class_enum, class_name, min_building_level]
