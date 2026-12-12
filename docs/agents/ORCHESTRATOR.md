@@ -10,8 +10,9 @@ Repo: `joshuadill89/age-of-champions`. Use `gh api repos/joshuadill89/age-of-cha
 the Actions API are blocked in these sessions; check results are readable at `commits/{sha}/check-runs`).
 
 ## 0. Setup
-1. Attach the repo with `add_repo` (owner `joshuadill89`, repo `Age-of-Champions`, access `push`) and clone it as the tool says.
-2. `tools/setup_godot.sh`
+1. The session is started with the repo already checked out (`create_session` with `source_url`). `cd` into it and `git checkout main && git pull`. Sessions started directly by a scheduled task get no repo, so the schedule starts a fresh session per cycle with `docs/agents/ORCHESTRATOR_PROMPT.md` as its prompt.
+2. `tools/setup_godot.sh` (if `godot` isn't installed yet).
+3. Agents you start with `create_session` need `source_url` `https://github.com/joshuadill89/Age-of-Champions`.
 
 ## 1. Record the owner's decisions
 For each open issue labeled `needs-decision`:
