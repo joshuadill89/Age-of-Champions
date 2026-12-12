@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "win_condition", "raid_timing", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "win_condition", "game_over_pause", "raid_timing", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -450,6 +450,24 @@ func scenario_build_house():
 	if not check(pressed, "REQ-HOUSE-01", "House button visible with a villager selected"):
 		return
 	var wood0: int = gm.get_resources()["wood"]
+	# Placing on a resource deposit must be refused (#17)
+	var deposit = null
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and int(n.get("resource_type")) in [1, 2]:  # gold / stone
+			if deposit == null or n.global_position.distance_to(tc.global_position) < deposit.global_position.distance_to(tc.global_position):
+				deposit = n
+	if deposit != null:
+		# A walkable tile right next to the deposit: the house would overlap its rocks
+		var mg = gm.build_manager.map_generator
+		var spot = null
+		for off in [Vector2(-32, 17), Vector2(32, 17), Vector2(-32, -17), Vector2(32, -17)]:
+			if mg.is_walkable(mg.world_to_tile(deposit.global_position + off)):
+				spot = deposit.global_position + off
+				break
+		if spot != null:
+			await tap_world(spot)
+			check(gm.build_manager.is_in_build_mode and gm.get_resources()["wood"] == wood0,
+				"REQ-HOUSE-01", "house placement overlapping a gold/stone deposit is refused")
 	# Find a free spot near the TC
 	var placed := false
 	for off in [Vector2(220, 60), Vector2(-220, 60), Vector2(0, 200), Vector2(260, -80), Vector2(-260, -80), Vector2(120, 260)]:
@@ -515,6 +533,18 @@ func scenario_villager_hurt():
 	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
+
+func scenario_game_over_pause():
+	## After the game ends only the game-over screen takes input: Pause is hidden and can't open
+	## the pause menu on top of it (REQ-CORE-02). Regression for #16.
+	gm.notify_game_over(false)
+	await frames(3)
+	check(not ui.pause_button.is_visible_in_tree(), "REQ-CORE-02", "Pause button hidden after game over")
+	ui._on_pause_pressed()  # even if a stale press arrives, the menu must not open
+	await frames(3)
+	check(not ui.pause_menu.visible and not get_tree().paused, "REQ-CORE-02", "pause menu stays closed and game not paused after game over")
+	check(find_button("Resume") == null and find_button("Quit to Menu") == null, "REQ-CORE-02", "no pause-menu buttons over the game-over screen")
+	check(ui.game_over_screen.visible, "REQ-CORE-02", "game-over screen shown")
 
 func scenario_win_condition():
 	## REQ-FLOW-02 (D-007): victory once all enemy buildings and bosses are destroyed, even with
