@@ -65,6 +65,8 @@ var waypoint_index: int = 0
 var _chase_goal: Vector2 = Vector2.INF
 const CHASE_REPATH_DIST := 32.0
 var is_moving_to_target: bool = false
+var _ordered_move: bool    = false   # player tapped a spot: walk there, AI waits
+var _ordered_target: Node  = null    # player tapped an enemy: chase and fight it
 var arrival_radius: float     = 36.0
 var _map_gen: Node            = null
 var base_move_speed: float    = 75.0   # original speed before slows
@@ -169,6 +171,23 @@ func _ai_tick(delta: float):
 	if is_stunned:
 		return
 	ai_search_timer -= delta
+	# A move the player ordered wins over the AI until the champion arrives
+	# (otherwise it re-acquired the enemy it was fighting on the next frame).
+	if _ordered_move:
+		if state == State.MOVING and not waypoints.is_empty():
+			return
+		_ordered_move = false
+	# An enemy the player ordered attacked is chased and fought whatever the
+	# stance or role, until it dies.
+	if _ordered_target != null:
+		if is_instance_valid(_ordered_target) and _is_enemy(_ordered_target):
+			current_target = _ordered_target
+			_engage(current_target, true)
+			return
+		_ordered_target = null
+		current_target = null
+		if state == State.ATTACKING or state == State.MOVING:
+			set_state(State.IDLE)
 	match current_role:
 		"Tank":   _ai_tank()
 		"DPS":    _ai_dps()
@@ -197,13 +216,10 @@ func _ai_tank():
 			if threat != null:
 				current_target = threat
 	if not is_instance_valid(current_target):
+		if state == State.ATTACKING:
+			set_state(State.IDLE)
 		return
-	var dist = global_position.distance_to(current_target.global_position)
-	if dist <= attack_range:
-		set_state(State.ATTACKING)
-		_do_attack(current_target)
-	elif stance != "Hold" and not is_rooted:
-		_chase_pos(current_target.global_position)
+	_engage(current_target, stance != "Hold")
 
 func _ai_dps():
 	if _should_search():
@@ -220,13 +236,10 @@ func _ai_dps():
 			if threat != null:
 				current_target = threat
 	if not is_instance_valid(current_target):
+		if state == State.ATTACKING:
+			set_state(State.IDLE)
 		return
-	var dist = global_position.distance_to(current_target.global_position)
-	if dist <= attack_range:
-		set_state(State.ATTACKING)
-		_do_attack(current_target)
-	elif stance == "Aggressive" and not is_rooted:
-		_chase_pos(current_target.global_position)
+	_engage(current_target, stance == "Aggressive")
 
 func _ai_healer():
 	# Throttled ally search - re-pick heal target every AI_SEARCH_INTERVAL seconds
@@ -253,6 +266,27 @@ func _ai_healer():
 			var dist = global_position.distance_to(heal_target.global_position)
 			if dist > 150.0:
 				_chase_pos(heal_target.global_position)
+
+# Attack the target when in reach, otherwise walk to it (if allowed to) or
+# wait. The attack animation only plays while the champion is actually in
+# range and hitting, never while it stands out of reach.
+func _engage(target: Node, may_chase: bool):
+	var dist = PathfindingScript.distance_to_node(global_position, target)
+	if dist <= attack_range:
+		if not waypoints.is_empty():
+			waypoints.clear(); waypoint_index = 0; is_moving_to_target = false
+		if state != State.ATTACKING:
+			set_state(State.ATTACKING)
+		_do_attack(target)
+	elif may_chase and not is_rooted:
+		if state != State.MOVING:
+			set_state(State.MOVING)
+		_chase_pos(target.global_position)
+	elif state == State.ATTACKING or state == State.MOVING:
+		set_state(State.IDLE)
+
+func _is_enemy(n: Node) -> bool:
+	return n.is_in_group("enemy_units") or n.is_in_group("enemy_buildings")
 
 func _do_attack(target: Node):
 	if target != null and is_instance_valid(target) and target is Node2D:
@@ -725,13 +759,18 @@ func move_to(world_pos: Vector2):
 				return
 			world_pos = map_gen.tile_to_world(alt)
 	current_target = null
+	_ordered_target = null
+	_ordered_move = true
 	set_state(State.MOVING)
 	_move_to_pos(world_pos)
 
 func set_attack_target(target: Node):
 	if is_instance_valid(target):
 		current_target = target
-		set_state(State.ATTACKING)
+		_ordered_target = target
+		_ordered_move = false
+		waypoints.clear(); waypoint_index = 0
+		_engage(target, true)
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Death

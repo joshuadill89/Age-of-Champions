@@ -154,7 +154,7 @@ func _march_tick(delta: float):
 		state = State.PATROL
 		return
 	# If we're close enough to attack the march target, do so
-	var dist_to_march = global_position.distance_to(march_target.global_position)
+	var dist_to_march = PathfindingScript.distance_to_node(global_position, march_target)
 	if dist_to_march <= attack_range:
 		current_target = march_target
 		state = State.ATTACK
@@ -191,7 +191,7 @@ func _chase_tick():
 		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		waypoints.clear()
 		return
-	var dist = global_position.distance_to(current_target.global_position)
+	var dist = PathfindingScript.distance_to_node(global_position, current_target)
 	if dist <= attack_range:
 		state = State.ATTACK
 		waypoints.clear()
@@ -217,7 +217,7 @@ func _attack_tick(delta: float):
 		current_target = null
 		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		return
-	var dist = global_position.distance_to(current_target.global_position)
+	var dist = PathfindingScript.distance_to_node(global_position, current_target)
 	if dist > attack_range + 20.0:
 		state = State.CHASE
 		return
