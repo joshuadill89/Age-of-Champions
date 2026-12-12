@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -758,10 +758,16 @@ func scenario_garrison_touch():
 	v.global_position = walkable_spot(tc.global_position, 220, 400)  # make it walk there
 	await frames(2)
 	check(find_button("Garrison") == null, "REQ-VIL-04", "no Garrison button with nothing selected")
+	# #62: select the Town Center first, then the villager. The build panel used to keep a stale size
+	# and lay the Garrison button out below the screen.
+	await tap_world(tc.global_position)
+	check(gm.get_selected_units() == [tc], "REQ-CORE-02", "tapping the Town Center selects it")
 	await tap_world(v.global_position)
 	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
 		return
+	await frames(4)
 	await snap("garrison_button")
+	_check_panels_fit("Town Center, then villager")
 	if not check(await tap_button("Garrison"), "REQ-VIL-04", "a Garrison button shows while a villager is selected (D-018)"):
 		return
 	check(v.get("garrison_target") == tc, "REQ-VIL-04", "tapping Garrison sends the villager to the Town Center (target=%s)" % str(v.get("garrison_target")))
@@ -779,6 +785,108 @@ func scenario_garrison_touch():
 	check(tc.garrisoned_units.is_empty() and v.visible and v.get("state") == 0, "REQ-VIL-04",
 		"Ungarrison All lets the villager out (state=%s, visible=%s, garrison %d)" % [str(v.get("state")), str(v.visible), tc.garrisoned_units.size()])
 	gm._deselect_all()
+
+## #62: the panels that change contents (build panel with its Garrison / Cancel Build buttons, the info
+## panel) fit their contents and stay fully on screen, whatever was selected before; with villagers
+## selected the Garrison button is fully on screen (D-018, REQ-VIL-04, REQ-CORE-02).
+func _check_panels_fit(where: String):
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var bad: Array[String] = []
+	for p in [ui.build_panel, ui.info_panel]:
+		if p == null or not p.is_visible_in_tree():
+			continue
+		var r: Rect2 = p.get_global_rect()
+		var need: Vector2 = p.get_combined_minimum_size()
+		if not vs.encloses(r):
+			bad.append("%s off screen %s" % [p.name, r])
+		if r.size.y + 1.0 < need.y or (p == ui.build_panel and r.size.y > need.y + 1.0):
+			bad.append("%s is %d px tall, contents need %d" % [p.name, r.size.y, need.y])
+	check(bad.is_empty(), "REQ-CORE-02", "%s: panels fit their contents on screen (%s)" % [where, bad])
+	var vil_selected: bool = gm.get_selected_units().any(func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
+	if vil_selected:
+		var g := find_button("Garrison")
+		var gr: Rect2 = g.get_global_rect() if g else Rect2()
+		check(g != null and vs.encloses(gr) and ui.build_panel.get_global_rect().encloses(gr) and gr.size.y >= TOUCH_MIN,
+			"REQ-VIL-04", "%s: Garrison button fully on screen, inside the build panel, >= 48 px (rect=%s)" % [where, gr])
+
+## #62: re-select a villager after other selections; the Garrison button stays on screen and works.
+func scenario_panel_reselect():
+	give_resources(500)
+	var tc := town_center()
+	var vils := get_tree().get_nodes_in_group("villagers")
+	var v = vils[0]
+	var v2 = vils[1]
+	var BScript = load("res://scripts/Building.gd")
+	var CScript = load("res://scripts/Champion.gd")
+	var k = CScript.new()
+	k.champion_class = 1
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.global_position = walkable_spot(tc.global_position, 160, 400)
+	var site = BScript.new()
+	site.building_type = 1  # HOUSE, left under construction
+	main.get_buildings_layer().add_child(site)
+	site.global_position = walkable_spot(tc.global_position, 260, 500)
+	var bar = BScript.new()
+	bar.building_type = 7  # BARRACKS
+	main.get_buildings_layer().add_child(bar)
+	bar.global_position = walkable_spot(tc.global_position, 300, 560)
+	await frames(3)
+	bar._complete_construction()
+	await frames(3)
+	var steps := [
+		["villager", v], ["Town Center", tc], ["villager", v],
+		["champion", k], ["villager", v2],
+		["house under construction", site], ["villager", v],
+		["Barracks", bar], ["villager", v2],
+	]
+	var prev := ""
+	for st in steps:
+		await tap_world(st[1].global_position)
+		await frames(4)
+		check(gm.get_selected_units() == [st[1]], "REQ-CORE-02", "tapping the %s selects it (selected=%s)" % [st[0], str(gm.get_selected_units())])
+		_check_panels_fit(("%s, then %s" % [prev, st[0]]) if prev != "" else st[0])
+		prev = st[0]
+	# A group, then a single villager.
+	gm.selected_units = [v, v2]
+	gm.emit_signal("unit_selected", gm.selected_units)
+	await frames(4)
+	_check_panels_fit("group of 2 villagers")
+	await tap_world(v.global_position)
+	await frames(4)
+	_check_panels_fit("group, then villager")
+	# Town Center with a garrisoned villager (taller panel), then without, then the villager again.
+	v2.command_garrison(tc)
+	check(await wait_until(func(): return tc.garrisoned_units.has(v2), 60.0), "REQ-VIL-04", "villager garrisoned in the Town Center")
+	await tap_world(tc.global_position)
+	await frames(6)
+	_check_panels_fit("Town Center with a garrisoned villager")
+	await tap_button("Ungarrison All")
+	await frames(6)
+	_check_panels_fit("Town Center after Ungarrison All")
+	# Training progress bar replaces the Train Villager button, and back.
+	if await tap_button("Train Villager"):
+		await frames(6)
+		_check_panels_fit("Town Center training a villager")
+	await tap_world(v.global_position)
+	await frames(4)
+	await snap("panel_reselect_villager")
+	_check_panels_fit("Town Center (training), then villager")
+	# Build mode shows Cancel Build in the same panel; cancelling hides it again.
+	if await tap_button("House"):
+		await frames(4)
+		_check_panels_fit("build mode")
+		await tap_button("Cancel")
+		await frames(4)
+	await tap_world(tc.global_position)
+	await tap_world(v.global_position)
+	await frames(4)
+	_check_panels_fit("after build mode, Town Center, then villager")
+	# And the Garrison button really works from here.
+	if not check(await tap_button("Garrison"), "REQ-VIL-04", "Garrison button tappable after re-selecting"):
+		return
+	var ok := await wait_until(func(): return tc.garrisoned_units.has(v), 60.0)
+	check(ok, "REQ-VIL-04", "tapping Garrison after re-selecting garrisons the villager (garrison %d/%d)" % [tc.garrisoned_units.size(), tc.max_garrison])
 
 func scenario_combat():
 	give_resources(500)
@@ -951,8 +1059,7 @@ func scenario_touch_targets():
 ## column (every button >= 48 px, D-015), and hides the unit-only Set Role / Stance rows.
 func _check_tc_panel_layout():
 	var tc := town_center()
-	# A garrisoned villager, so "Ungarrison All" shows too. (Garrisoned through the game, not the Garrison
-	# button: that button is drawn off-screen after re-selecting a villager, tracked separately.)
+	# A garrisoned villager, so "Ungarrison All" shows too. (The Garrison button itself: garrison_touch, panel_reselect.)
 	var v = get_tree().get_nodes_in_group("villagers")[0]
 	await tap_world(v.global_position)
 	await frames(4)
