@@ -1,11 +1,10 @@
-# Numbers sheet (Q-005): pending owner confirmation
+# Numbers sheet: confirmed (D-016)
 
 The design doc gives few numbers (HP, damage, armor, rates), and automation can only check what is specified (D-005).
 Below are the values the game **currently uses**, read from the code on 2026-12-12. The owner confirms or changes them
 in **one pass**; then this file becomes part of the spec and QA tests against it.
 
-Status: ⏳ **pending** (#14). Until confirmed, agents treat these values as "current behavior": they don't change them, and
-they don't file bugs against them.
+Status: ✅ **confirmed by the owner** (D-016, #14): these are the v5 values and part of the spec. Changing one needs an owner decision.
 
 > Updated for the **v5 balance pass** (merged with the v6 art in the `integrate/v5-v6` PR). Old pre-v5 values are shown
 > as ~~struck~~ where they changed.
