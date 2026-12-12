@@ -246,9 +246,17 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 	Input.parse_input_event(ev)
 
 func tap_screen(pos: Vector2):
+	# A real tap lasts ~0.1 s whatever the frame rate. Deliver press and release right away with a real
+	# 80 ms gap; waiting whole frames made taps "long presses" on slow CI runners (Main.gd: >= 0.28 s).
+	var t0 := Time.get_ticks_msec()
 	touch(pos, true)
-	await frames(2)
+	Input.flush_buffered_events()
+	OS.delay_msec(80)
 	touch(pos, false)
+	Input.flush_buffered_events()
+	var held := Time.get_ticks_msec() - t0
+	if held >= 250:
+		print("[QA]   ! slow tap: held %d ms (Main.gd ignores taps >= 280 ms; fps=%d)" % [held, Engine.get_frames_per_second()])
 	await frames(3)
 
 func tap_world(world: Vector2):
