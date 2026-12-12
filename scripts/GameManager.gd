@@ -240,7 +240,7 @@ func _on_enemy_base_destroyed():
 # ─────────────────────────────────────────────────────────────────────────
 #  Input handling
 # ─────────────────────────────────────────────────────────────────────────
-const UNIT_TAP_RADIUS: float = 20.0
+const UNIT_TAP_RADIUS: float = 32.0  # about a villager sprite; taps on a unit pick the unit
 
 func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	if build_manager and build_manager.is_in_build_mode:
