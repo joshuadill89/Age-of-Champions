@@ -65,7 +65,7 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | REQ-BLD-03 | Construction speed increases linearly with the number of villagers building the same building. | 🟡 |
 | REQ-BLD-04 | Buildings with levels can be upgraded; building levels are capped by the Town Center level (TC L2 unlocks L2 of all buildings, TC L3 unlocks L3). | ❌ |
 | REQ-BLD-05 | Default upgrade cost for leveled civilian buildings: L2 = 2× build cost, L3 = 3× build cost. | ❌ |
-| REQ-BLD-06 | An upgrade is timed and needs no villagers: after paying, it completes on its own in 30 s (L2) or 60 s (L3) (D-017). | ❌ |
+| REQ-BLD-06 | An upgrade is timed and needs no villagers: after paying, it completes on its own in 30 s (L2) or 60 s (L3); while it runs, the building's info panel shows an upgrade progress bar (D-017). | ❌ |
 
 ## 7. Civilian buildings
 | ID | Building | Requirement | Status |

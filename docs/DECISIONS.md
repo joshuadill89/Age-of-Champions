@@ -68,6 +68,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-017: Building upgrade time (owner, 2026-12-12, #45)
 - **Decision:** Option B. An upgrade is **timed and needs no villagers**: tap Upgrade, pay, and it finishes on its own. Times: **30 s for L2, 60 s for L3** (the values proposed in #45; the owner may change them).
+- While an upgrade runs, the building's info panel shows an **upgrade progress bar**.
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
