@@ -55,7 +55,7 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | REQ-VIL-01 | Villager costs 20 food; trained at the Town Center. | ✅ |
 | REQ-VIL-02 | Villagers gather resources. | ✅ |
 | REQ-VIL-03 | Villagers build and repair buildings. | 🟡 |
-| REQ-VIL-04 | Villagers garrison inside the Town Center when it is under attack or when commanded. | 🟡 |
+| REQ-VIL-04 | Villagers garrison inside the Town Center when it is under attack or when commanded; on touch, the command is a **Garrison** button shown while villagers are selected (D-018). | 🟡 |
 
 ## 6. Buildings: general
 | ID | Requirement | Status |
