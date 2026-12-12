@@ -87,6 +87,7 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
       - name: Export APK
+        id: export
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -98,6 +99,7 @@ jobs:
             export GODOT_ANDROID_KEYSTORE_RELEASE_USER=aoc
             export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASS"
             ~/godot/godot --headless --export-release "Android" build/AgeOfChampions.apk 2>&1 | tail -5
+            echo "signed=release" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::signing secrets not set; building a debug APK that cannot update the installed app"
             ~/godot/godot --headless --export-debug "Android" build/AgeOfChampions.apk 2>&1 | tail -5
@@ -111,7 +113,7 @@ jobs:
           path: build/AgeOfChampions.apk
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.export.outputs.signed == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
