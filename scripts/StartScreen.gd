@@ -14,4 +14,6 @@ func _on_new_game_pressed():
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 func _on_exit_pressed():
+	if QA.exit_requested("start-screen Exit", true):
+		return
 	get_tree().quit()

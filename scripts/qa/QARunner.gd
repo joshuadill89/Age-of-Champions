@@ -34,6 +34,7 @@ var screenshots: Array = []
 var _violation_keys := {}
 var _stuck_track := {}           # unit instance_id -> {pos, since}
 var _touch_id := 0
+var _monkey_recent: Array[String] = []  # last monkey actions, for exit diagnostics
 
 # ─────────────────────────────────────────────────────────────────────────
 func _ready():
@@ -51,6 +52,22 @@ func _ready():
 	seed(rng.seed)  # reproducible map generation for the first game
 	print("[QA] starting scenarios=%s seed=%d speed=%.1f out=%s" % [scenarios, rng.seed, speed, out_dir])
 	_run.call_deferred()
+
+## Game code calls this before closing the app or leaving the game (Exit / Quit buttons).
+## Returns true when the caller must NOT close the app: in QA mode an app exit is recorded as a
+## failure (with the monkey's last actions) instead of ending the run without a report.
+## `closes_app` = false is Quit to Menu, which only the start_screen scenario expects.
+func exit_requested(source: String, closes_app: bool) -> bool:
+	if not active:
+		return false
+	var expected: bool = not closes_app and current.get("scenario", "") == "start_screen"
+	if not expected:
+		var msg := "app %s requested by %s (last monkey actions: %s)" % [
+			"exit" if closes_app else "quit to menu", source, ", ".join(_monkey_recent)]
+		print("[QA]   ! " + msg)
+		if not current.is_empty():
+			check(false, "REQ-CORE-02", "unexpected " + msg)
+	return closes_app
 
 func _parse_args() -> Dictionary:
 	var d := {}
@@ -1045,7 +1062,8 @@ func scenario_monkey():
 	var tc := town_center()
 	var steps := 400
 	var done := 0
-	var recent: Array[String] = []
+	var recent: Array[String] = _monkey_recent
+	recent.clear()
 	for i in steps:
 		if not is_instance_valid(gm) or gm.game_lost or gm.game_won:
 			break  # game over: stop so a random tap can't hit the Defeat screen's Exit button
