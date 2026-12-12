@@ -240,6 +240,8 @@ func _on_enemy_base_destroyed():
 # ─────────────────────────────────────────────────────────────────────────
 #  Input handling
 # ─────────────────────────────────────────────────────────────────────────
+const UNIT_TAP_RADIUS: float = 20.0
+
 func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	if build_manager and build_manager.is_in_build_mode:
 		build_manager.try_place_building(world_pos)
@@ -250,7 +252,9 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	# actually on wins: compare the unit's distance with the distance to the
 	# building's footprint (0 when the tap is inside it). Issue #1.
 	if tapped_unit != null and tapped_building != null:
-		if _distance_to_footprint(tapped_building, world_pos) <= tapped_unit.global_position.distance_to(world_pos):
+		# A tap right on a unit's body always picks the unit (villagers stand on the TC's base when they spawn).
+		var unit_d: float = tapped_unit.global_position.distance_to(world_pos)
+		if unit_d > UNIT_TAP_RADIUS and _distance_to_footprint(tapped_building, world_pos) <= unit_d:
 			tapped_unit = null
 		else:
 			tapped_building = null

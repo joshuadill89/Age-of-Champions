@@ -394,6 +394,16 @@ func scenario_train_villager():
 	if near_v != null:
 		await tap_world(near_v.global_position)
 		check(gm.get_selected_units().has(near_v), "REQ-CORE-02", "tapping a villager next to the Town Center selects the villager")
+	# ...even when it stands on the Town Center's base (where new villagers spawn).
+	var vv = get_tree().get_nodes_in_group("villagers")[0]
+	vv.global_position = tc.global_position + Vector2(12, 6)
+	if vv.has_method("move_to"):
+		vv.move_to(vv.global_position)
+	await wait(0.2)
+	await tap_world(vv.global_position)
+	check(gm.get_selected_units().has(vv), "REQ-CORE-02", "tapping right on a villager standing on the Town Center's base selects the villager")
+	vv.move_to(tc.global_position + Vector2(120, 80))
+	await wait(1.5)
 	await tap_world(tc.global_position)
 	check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it")
 	await snap("tc_selected")
