@@ -37,10 +37,5 @@
       "issue": "#11"
     }
   ],
-  "script_errors": [
-    {
-      "contains": "Invalid call to function 'take_damage' in base 'Node2D (Villager)'",
-      "issue": "#12"
-    }
-  ]
+  "script_errors": []
 }

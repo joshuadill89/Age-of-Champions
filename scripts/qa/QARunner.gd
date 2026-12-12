@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -453,6 +453,25 @@ func scenario_combat():
 	if is_instance_valid(k):
 		var xp: Dictionary = k.get("role_xp")
 		check(xp != null and (xp.get("Tank", 0.0) + xp.get("DPS", 0.0) + xp.get("Healer", 0.0)) > 0.0, "REQ-CMB-03", "champion gained XP from combat")
+
+func scenario_villager_hurt():
+	## Goblins must be able to hurt villagers (REQ-ENEMY-01, REQ-VIL-04). Regression for #12:
+	## CombatManager passes (damage, attacker) to take_damage.
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var spot := walkable_spot(tc.global_position, 300, 500)
+	v.global_position = spot
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(spot, 30, 80)  # inside aggro range: goblin attacks on its own
+	await frames(5)
+	var hp0: float = v.health
+	await snap("villager_hurt_start")
+	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
+	await snap("villager_hurt_end")
+	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
