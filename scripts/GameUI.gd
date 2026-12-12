@@ -28,6 +28,7 @@ var current_selected = null
 var build_panel: PanelContainer = null
 var resource_msg_label: Label = null
 var cancel_build_button: Button = null
+var garrison_button: Button = null
 var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
@@ -78,6 +79,7 @@ func _on_unit_selected(units: Array):
 	var all_villagers = units.size() > 0 and units.all(func(u): return u.is_in_group("villagers"))
 	if build_panel:
 		build_panel.visible = all_villagers or _is_in_build_mode
+	_refresh_garrison_button()
 	if units.size() == 1:
 		current_selected = units[0]
 		info_panel.visible = true
@@ -100,6 +102,21 @@ func _hide_panels():
 	current_selected = null
 	if build_panel and not _is_in_build_mode:
 		build_panel.visible = false
+	_refresh_garrison_button()
+
+# D-018 / REQ-VIL-04: the Garrison button shows only while villagers are selected.
+func _refresh_garrison_button():
+	if not garrison_button:
+		return
+	var has_vil = game_manager != null and game_manager.get_selected_units().any(
+		func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
+	garrison_button.visible = has_vil
+
+func _on_garrison_pressed():
+	if not game_manager or not game_manager.has_method("garrison_selected_villagers"):
+		return
+	if game_manager.garrison_selected_villagers() == 0:
+		_show_resource_msg("No Town Center with room")
 
 func _rebuild_info_panel():
 	if not current_selected or not is_instance_valid(current_selected):
@@ -595,6 +612,16 @@ func _create_build_panel():
 		var btype = b[0]
 		btn.pressed.connect(func(): _try_build(btype))
 		mil_grid.add_child(btn)
+
+	var garrison = Button.new()
+	garrison.text = "Garrison"
+	garrison.custom_minimum_size = Vector2(0, TOUCH_MIN)
+	garrison.add_theme_font_size_override("font_size", BTN_FONT)
+	garrison.mouse_filter = Control.MOUSE_FILTER_STOP
+	garrison.visible = false
+	garrison.pressed.connect(_on_garrison_pressed)
+	vbox.add_child(garrison)
+	garrison_button = garrison
 
 	var cancel = Button.new()
 	cancel.text = "Cancel Build"
