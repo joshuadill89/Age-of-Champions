@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -944,6 +944,117 @@ func scenario_win_condition():
 	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
 	check(gm.game_won, "REQ-FLOW-02", "victory once enemy buildings and bosses are destroyed")
 	check(ui.game_over_screen.visible, "REQ-FLOW-02", "victory screen is shown")
+
+func _place_building(btype: int, near: Vector2, min_d := 220.0, max_d := 520.0) -> Node:
+	var b = gm.build_manager._create_building_instance(btype)
+	main.get_buildings_layer().add_child(b)
+	b.global_position = walkable_spot(near, min_d, max_d)
+	return b
+
+func scenario_champion_cap():
+	## REQ-MIL-01: each military building can create at most 5 champions in total; each costs 20 gold.
+	## Trains through the real UI: tap the Barracks, tap "Train Knight", wait for the champion.
+	give_resources(500)
+	gm.update_population_cap(20)
+	var tc := town_center()
+	var barracks = _place_building(7, tc.global_position)
+	barracks._complete_construction()
+	await frames(3)
+	var knights0 := get_tree().get_nodes_in_group("champions").size()
+	for i in 5:
+		await tap_world(barracks.global_position)
+		if not check(gm.get_selected_units().has(barracks), "REQ-MIL-01", "tapping the Barracks selects it (round %d)" % (i + 1)):
+			return
+		var gold0: int = gm.get_resources()["gold"]
+		await frames(4)  # the panel rebuilds a couple of frames after selection
+		var btn := find_button("Train Knight")
+		if not check(btn != null and not btn.disabled, "REQ-MIL-01", "Train Knight enabled before champion %d" % (i + 1)):
+			return
+		await tap_button("Train Knight")
+		check(gm.get_resources()["gold"] == gold0 - 20, "REQ-MIL-01", "champion %d costs 20 gold (gold %d -> %d)" % [i + 1, gold0, gm.get_resources()["gold"]])
+		var ok := await wait_until(func(): return get_tree().get_nodes_in_group("champions").size() >= knights0 + i + 1, 40.0)
+		if not check(ok, "REQ-BARR-01", "champion %d appears after training" % (i + 1)):
+			return
+		await wait(0.3)
+	check(int(barracks.get("trained_count")) == 5, "REQ-MIL-01", "Barracks reports 5 champions trained (got %s)" % str(barracks.get("trained_count")))
+	await tap_world(barracks.global_position)
+	await frames(3)
+	await snap("champion_cap_reached")
+	var gold1: int = gm.get_resources()["gold"]
+	var n1 := get_tree().get_nodes_in_group("champions").size()
+	var btn := find_button("Train Knight")
+	check(btn == null or btn.disabled, "REQ-MIL-01", "Train Knight disabled after 5 champions")
+	if btn != null:
+		await tap_button("Train Knight")
+	await wait(12.0)
+	check(gm.get_resources()["gold"] == gold1 and get_tree().get_nodes_in_group("champions").size() == n1,
+		"REQ-MIL-01", "a 6th tap trains nothing and spends no gold (gold %d -> %d, champions %d -> %d)" % [gold1, gm.get_resources()["gold"], n1, get_tree().get_nodes_in_group("champions").size()])
+
+func scenario_building_fire_and_builders():
+	## REQ-BLD-02: below 50% HP a building is on fire and the fire grows as HP approaches 0.
+	## REQ-BLD-03: construction speed increases linearly with the number of builders.
+	var tc := town_center()
+	# Fire
+	var house = _place_building(1, tc.global_position)
+	house._complete_construction()
+	await frames(3)
+	var sv = house.get("sprite_view")
+	if check(sv != null, "REQ-BLD-02", "building has a sprite view"):
+		house.health = house.max_health * 0.6
+		await frames(4)
+		check(sv.fire_root == null, "REQ-BLD-02", "no fire at 60% HP")
+		house.take_damage(house.max_health * 0.2, null)  # 40%
+		await frames(4)
+		var on40: int = 0 if sv.fire_root == null else sv.fire_root.get_children().filter(func(f): return f.visible).size()
+		camera.position = house.global_position
+		await snap("fire_40pct")
+		check(on40 > 0, "REQ-BLD-02", "fire shows below 50%% HP (%d flames at 40%%)" % on40)
+		house.take_damage(house.max_health * 0.3, null)  # 10%
+		await frames(4)
+		var on10: int = 0 if sv.fire_root == null else sv.fire_root.get_children().filter(func(f): return f.visible).size()
+		await snap("fire_10pct")
+		check(on10 > on40, "REQ-BLD-02", "fire grows as HP approaches 0 (%d flames at 40%%, %d at 10%%)" % [on40, on10])
+	# Builders: one villager on house A, two on house B, ordered by tap.
+	var VScript = load("res://scripts/Villager.gd")
+	var v3 = VScript.new()
+	main.get_units_layer().add_child(v3)
+	v3.global_position = tc.global_position + Vector2(90, 60)
+	gm.update_population(1)
+	gm.update_population_cap(5)
+	await frames(3)
+	var vs := get_tree().get_nodes_in_group("villagers")
+	var a = _place_building(1, tc.global_position, 240, 420)
+	a.start_construction()
+	var b = _place_building(1, a.global_position, 140, 300)
+	b.start_construction()
+	for site in [a, b]:
+		site.max_health = 100000.0  # big enough not to finish during the measurement
+	await frames(3)
+	# A villager selected by tap, then a tap on the construction site: the villager should go and build it.
+	gm._deselect_all()
+	await tap_world(vs[0].global_position)
+	await tap_world(a.global_position)
+	await wait(0.5)
+	check(vs[0].get("build_target") == a, "REQ-VIL-03", "tapping a construction site with a villager selected orders it to build (selected=%s, villager state=%s)" % [str(gm.get_selected_units().map(func(u): return u.name)), str(vs[0].state)])
+	gm._deselect_all()
+	# Build-rate comparison: 1 builder on A, 2 on B (orders given directly so this part
+	# measures REQ-BLD-03 even while the touch order above is broken).
+	vs[0].command_build(a)
+	vs[1].command_build(b)
+	vs[2].command_build(b)
+	var near := func(v, bld): return v.global_position.distance_to(bld.global_position) < 70
+	var ok := await wait_until(func(): return near.call(vs[0], a) and near.call(vs[1], b) and near.call(vs[2], b), 40.0)
+	if not check(ok, "REQ-VIL-03", "builders reach their construction sites"):
+		return
+	await wait(0.5)
+	var ha0: float = a.health
+	var hb0: float = b.health
+	await wait(2.0)
+	var da: float = a.health - ha0
+	var db: float = b.health - hb0
+	await snap("builders")
+	var ratio: float = db / da if da > 0.0 else 0.0
+	check(da > 0.0 and ratio > 1.6 and ratio < 2.4, "REQ-BLD-03", "2 builders build ~2x as fast as 1 (+%.1f vs +%.1f HP in 2 s, ratio %.2f)" % [da, db, ratio])
 
 func scenario_raid_timing():
 	## Goblin raids: first wave at 5 min, then every 90 s (REQ-ENEMY-01, D-013). Regression for #20.
