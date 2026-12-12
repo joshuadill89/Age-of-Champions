@@ -1,6 +1,91 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/StartScreen.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://fw58kpb1fo6j" path="res://assets/icon/adaptive_foreground_432.png" id="2"]
+[ext_resource type="Texture2D" uid="uid://di3d0xirocfb" path="res://assets/sprites/buildings/player/castle.png" id="3"]
+
+[sub_resource type="Gradient" id="sky_gradient"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.184, 0.435, 0.659, 1, 0.667, 0.878, 0.937, 1)
+
+[sub_resource type="GradientTexture2D" id="sky_texture"]
+gradient = SubResource("sky_gradient")
+width = 4
+height = 256
+fill_from = Vector2(0, 0)
+fill_to = Vector2(0, 1)
+
+[sub_resource type="Gradient" id="grass_gradient"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.494, 0.698, 0.29, 1, 0.31, 0.5, 0.204, 1)
+
+[sub_resource type="GradientTexture2D" id="grass_texture"]
+gradient = SubResource("grass_gradient")
+width = 4
+height = 128
+fill_from = Vector2(0, 0)
+fill_to = Vector2(0, 1)
+
+[sub_resource type="AtlasTexture" id="helm"]
+atlas = ExtResource("2")
+region = Rect2(148, 88, 140, 224)
+
+[sub_resource type="StyleBoxFlat" id="btn_normal"]
+bg_color = Color(0.231, 0.498, 0.576, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.949, 0.757, 0.306, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+shadow_color = Color(0.165, 0.133, 0.22, 1)
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="btn_hover"]
+bg_color = Color(0.31, 0.639, 0.69, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.945, 0.722, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+shadow_color = Color(0.165, 0.133, 0.22, 1)
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="btn_pressed"]
+bg_color = Color(0.165, 0.384, 0.451, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.949, 0.757, 0.306, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+shadow_color = Color(0.165, 0.133, 0.22, 1)
+shadow_offset = Vector2(0, 1)
+
+[sub_resource type="Theme" id="menu_theme"]
+Button/colors/font_color = Color(1, 0.957, 0.839, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/colors/font_pressed_color = Color(1, 0.945, 0.722, 1)
+Button/colors/font_focus_color = Color(1, 0.957, 0.839, 1)
+Button/colors/font_hover_pressed_color = Color(1, 0.945, 0.722, 1)
+Button/colors/font_outline_color = Color(0.165, 0.133, 0.22, 1)
+Button/constants/outline_size = 5
+Button/font_sizes/font_size = 26
+Button/styles/normal = SubResource("btn_normal")
+Button/styles/hover = SubResource("btn_hover")
+Button/styles/pressed = SubResource("btn_pressed")
+Button/styles/hover_pressed = SubResource("btn_pressed")
+Button/styles/focus = SubResource("btn_hover")
 
 [node name="StartScreen" type="Control"]
 layout_mode = 3
@@ -9,44 +94,94 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = SubResource("menu_theme")
 script = ExtResource("1")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Sky" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.1, 0.12, 0.1, 1)
+texture = SubResource("sky_texture")
+expand_mode = 1
+
+[node name="Grass" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -150.0
+grow_horizontal = 2
+grow_vertical = 0
+texture = SubResource("grass_texture")
+expand_mode = 1
+
+[node name="Horizon" type="ColorRect" parent="Grass"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 4.0
+grow_horizontal = 2
+color = Color(0.31, 0.5, 0.204, 1)
+
+[node name="Castle" type="TextureRect" parent="."]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -160.0
+offset_top = -272.0
+offset_right = 160.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+texture = ExtResource("3")
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_bottom = -260.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="VBox" type="VBoxContainer" parent="Center"]
 layout_mode = 2
-custom_minimum_size = Vector2(320, 0)
-theme_override_constants/separation = 16
+custom_minimum_size = Vector2(340, 0)
+theme_override_constants/separation = 14
+
+[node name="Helm" type="TextureRect" parent="Center/VBox"]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+texture = SubResource("helm")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Title" type="Label" parent="Center/VBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.949, 0.757, 0.306, 1)
+theme_override_colors/font_outline_color = Color(0.165, 0.133, 0.22, 1)
+theme_override_colors/font_shadow_color = Color(0.165, 0.133, 0.22, 0.6)
+theme_override_constants/outline_size = 12
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_font_sizes/font_size = 48
 text = "AGE OF CHAMPIONS"
 horizontal_alignment = 1
-theme_override_font_sizes/font_size = 40
 
 [node name="NewGameButton" type="Button" parent="Center/VBox"]
-layout_mode = 2
 custom_minimum_size = Vector2(0, 64)
-theme_override_font_sizes/font_size = 24
+layout_mode = 2
 text = "New Game"
 
 [node name="ExitButton" type="Button" parent="Center/VBox"]
-layout_mode = 2
 custom_minimum_size = Vector2(0, 64)
-theme_override_font_sizes/font_size = 24
+layout_mode = 2
 text = "Exit"
