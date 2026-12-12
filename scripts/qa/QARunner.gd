@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "raid_timing", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -515,6 +515,32 @@ func scenario_villager_hurt():
 	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
+
+func scenario_raid_timing():
+	## Goblin raids: first wave at 5 min, then every 90 s (REQ-ENEMY-01, D-013). Regression for #20.
+	var bases := get_tree().get_nodes_in_group("enemy_base")
+	if not check(bases.size() >= 1, "REQ-ENEMY-01", "goblin base exists"):
+		return
+	var base = bases[0]
+	var t := 0.0
+	var first_at := -1.0
+	var second_at := -1.0
+	Engine.time_scale = 20.0  # fast-forward; timings below are measured in game time
+	while t < 420.0 and second_at < 0.0 and is_instance_valid(base):
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if first_at < 0.0 and base.wave_number >= 1:
+			first_at = t
+		if base.wave_number >= 2:
+			second_at = t
+	Engine.time_scale = speed
+	if town_center() != null:
+		camera.position = town_center().global_position
+	await snap("raid_timing")
+	# The base's timer started a moment before this scenario (game setup), so allow a few seconds early.
+	check(first_at >= 290.0 and first_at <= 305.0, "REQ-ENEMY-01", "first goblin wave at ~5 min (game time %.1f s)" % first_at)
+	var gap := second_at - first_at if first_at >= 0.0 and second_at >= 0.0 else -1.0
+	check(gap >= 85.0 and gap <= 95.0, "REQ-ENEMY-01", "second goblin wave ~90 s after the first (gap %.1f s)" % gap)
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
