@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1135,6 +1135,126 @@ func scenario_touch_targets_more():
 	await snap("touch_game_over")
 	_check_touch_targets("game over screen")
 	ui.game_over_screen.visible = false
+
+# ─── REQ-BLD-04/05/06, REQ-MIL-01, REQ-TC-04, REQ-WIZ-01, REQ-BARR-01 (D-008, D-017), #58 ───
+func _qa_building(btype: int, min_d: float) -> Node:
+	var b = gm.build_manager._create_building_instance(btype) if gm.get("build_manager") else load("res://scripts/Building.gd").new()
+	b.building_type = btype
+	main.get_buildings_layer().add_child(b)
+	b.global_position = walkable_spot(town_center().global_position, min_d, min_d + 300)
+	await frames(3)
+	b._complete_construction()
+	await frames(2)
+	return b
+
+func _upgrade_btn() -> Button:
+	await frames(3)
+	return find_button("Upgrade Lv") as Button
+
+func _ui_has(node_name: String) -> bool:
+	var n = ui.abilities_container.get_node_or_null(node_name)
+	return n != null and is_instance_valid(n) and not n.is_queued_for_deletion() and n.is_visible_in_tree()
+
+func scenario_building_upgrade():
+	give_resources(500)
+	var tc := town_center()
+	var mill = await _qa_building(3, 220)   # Lumber Mill
+	var house = await _qa_building(1, 330)  # House
+	var wiz = await _qa_building(9, 440)    # Wizard's Tower
+	var bar = await _qa_building(7, 560)    # Barracks
+
+	# Lumber Mill at TC L1: Upgrade shown but disabled (TC cap)
+	await tap_world(mill.global_position)
+	var ub: Button = await _upgrade_btn()
+	check(ub != null, "REQ-BLD-04", "Lumber Mill shows an Upgrade button")
+	if ub:
+		check(ub.disabled, "REQ-BLD-04", "Lumber Mill upgrade to L2 disabled while Town Center is L1")
+		check(ub.get_global_rect().size.y >= TOUCH_MIN, "REQ-CORE-02", "Upgrade button >= 48 px tall")
+	# House: no levels
+	await tap_world(house.global_position)
+	check(await _upgrade_btn() == null, "REQ-BLD-04", "House shows no Upgrade button")
+	# Wizard's Tower L1: Mage yes, Warlock no
+	await tap_world(wiz.global_position)
+	await frames(3)
+	var warlock := find_button("Train Warlock")
+	check(warlock != null and warlock.disabled, "REQ-WIZ-01", "Train Warlock unavailable at Wizard's Tower L1")
+	var mage := find_button("Train Mage")
+	check(mage != null and not mage.disabled, "REQ-WIZ-01", "Train Mage available at Wizard's Tower L1")
+
+	# Town Center L1 -> L2 through the UI: 200 each + 4 champions, timed 30 s (REQ-TC-04, REQ-BLD-06)
+	var CScript = load("res://scripts/Champion.gd")
+	for i in 4:
+		var c = CScript.new()
+		c.champion_class = 1
+		c.unit_name = "QA Knight %d" % i
+		main.get_units_layer().add_child(c)
+		c.global_position = walkable_spot(tc.global_position, 800 + 40 * i, 1300)  # away from the test buildings
+	await frames(3)
+	await tap_world(tc.global_position)
+	ub = await _upgrade_btn()
+	check(ub != null and not ub.disabled, "REQ-TC-04", "TC Upgrade enabled with 200 each and 4 champions")
+	var food0: int = gm.resources["food"]
+	await tap_button("Upgrade Lv")
+	check(gm.resources["food"] == food0 - 200, "REQ-TC-04", "TC upgrade spends 200 food (%d -> %d)" % [food0, gm.resources["food"]])
+	await frames(4)
+	check(_ui_has("UpgradeBar"), "REQ-BLD-06", "TC info panel shows an upgrade progress bar")
+	await wait(20.0)
+	check(tc.level == 1, "REQ-BLD-06", "TC still L1 after 20 s")
+	await wait_until(func(): return tc.level == 2, 15.0)
+	check(tc.level == 2, "REQ-BLD-06", "TC reaches L2 after ~30 s")
+	give_resources(500)
+
+	# Lumber Mill: now enabled; pay 60 wood once; L2 after 30 s, not before
+	await tap_world(mill.global_position)
+	ub = await _upgrade_btn()
+	check(ub != null and not ub.disabled, "REQ-BLD-04", "Lumber Mill Upgrade enabled at TC L2")
+	var wood0: int = gm.resources["wood"]
+	await tap_button("Upgrade Lv")
+	check(gm.resources["wood"] == wood0 - 60, "REQ-BLD-05", "Lumber Mill L2 costs 60 wood (2x 30): %d -> %d" % [wood0, gm.resources["wood"]])
+	await frames(4)
+	check(find_button("Upgrade Lv") == null, "REQ-BLD-06", "No Upgrade button while an upgrade runs")
+	await tap_button("Upgrade Lv")  # no-op: nothing to tap
+	check(gm.resources["wood"] == wood0 - 60, "REQ-BLD-05", "Cost paid only once")
+	await wait(12.0)
+	check(_ui_has("UpgradeBar"), "REQ-BLD-06", "Upgrade progress bar visible mid-upgrade")
+	var pb = ui.abilities_container.get_node_or_null("UpgradeBar")
+	if pb:
+		check(pb.value > 0.0 and pb.value < pb.max_value, "REQ-BLD-06", "Progress bar is filling (%.1f/%.1f)" % [pb.value, pb.max_value])
+	await snap("upgrade_progress")
+	await wait(13.0)
+	check(mill.level == 1, "REQ-BLD-06", "Lumber Mill still L1 at ~25 s")
+	await wait_until(func(): return mill.level == 2, 8.0)
+	check(mill.level == 2, "REQ-BLD-06", "Lumber Mill L2 after ~30 s, no villagers")
+	await frames(6)
+	check(not _ui_has("UpgradeBar"), "REQ-BLD-06", "Progress bar gone when done")
+	ub = await _upgrade_btn()
+	check(ub != null and ub.disabled, "REQ-BLD-04", "Lumber Mill L3 blocked while TC is L2")
+	if ub:
+		check(ub.text.contains("90 Wood"), "REQ-BLD-05", "L3 cost shown as 90 wood (3x 30): '%s'" % ub.text.replace("\n", " "))
+
+	# Wizard's Tower and Barracks to L2 (40 wood + 40 stone each, REQ-MIL-01)
+	give_resources(500)
+	await tap_world(wiz.global_position)
+	await tap_button("Upgrade Lv")
+	check(gm.resources["wood"] == 460 and gm.resources["stone"] == 460, "REQ-MIL-01", "Military L2 costs 40 wood + 40 stone")
+	await tap_world(bar.global_position)
+	await tap_button("Upgrade Lv")
+	await wait_until(func(): return wiz.level == 2 and bar.level == 2, 40.0)
+	check(wiz.level == 2 and bar.level == 2, "REQ-BLD-06", "Wizard's Tower and Barracks reach L2")
+	await tap_world(wiz.global_position)
+	await frames(3)
+	warlock = find_button("Train Warlock")
+	check(warlock != null and not warlock.disabled, "REQ-WIZ-01", "Train Warlock available at Wizard's Tower L2")
+	await tap_world(bar.global_position)
+	await frames(3)
+	var pal := find_button("Train Paladin")
+	check(pal != null and pal.disabled, "REQ-BARR-01", "Paladin unavailable at Barracks L2 without a Sanctum")
+	await _qa_building(12, 680)  # Sanctum
+	await tap_world(bar.global_position)
+	await frames(3)
+	pal = find_button("Train Paladin")
+	check(pal != null and not pal.disabled, "REQ-BARR-01", "Paladin available at Barracks L2 with a Sanctum")
+	await snap("upgrade_barracks_l2")
 
 func _check_start_screen(where: String):
 	var ng := find_button("New Game")

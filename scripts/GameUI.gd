@@ -276,23 +276,11 @@ func _build_building_buttons(building):
 				cv.disabled = not can_train
 				cv.pressed.connect(func(): _train_villager(building))
 				to_add.append(cv)
-			var tc_lvl = building.get("level") if building.get("level") else 1
-			if tc_lvl < 3:
-				to_add.append(HSeparator.new())
-				var champs = get_tree().get_nodes_in_group("player_units").filter(
-					func(u): return not u.is_in_group("villagers"))
-				var need = 4 if tc_lvl == 1 else 10
-				var cost_each = 200 if tc_lvl == 1 else 500
-				var need_res = {"food":cost_each,"wood":cost_each,"gold":cost_each,"stone":cost_each}
-				var can_up = champs.size() >= need and (gm and gm.can_afford(need_res))
-				var up = Button.new()
-				up.text = "Upgrade Lv%d→%d\n%d each, %d champions" % [tc_lvl, tc_lvl+1, cost_each, need]
-				up.custom_minimum_size = Vector2(160, TOUCH_MIN)
-				up.add_theme_font_size_override("font_size", BTN_FONT)
-				up.disabled = not can_up
-				up.modulate = Color(1,1,1) if can_up else Color(0.6,0.6,0.6)
-				up.pressed.connect(func(): _upgrade_tc(building, gm, need_res))
-				to_add.append(up)
+
+		# REQ-BLD-04/05/06 (D-017): every leveled building, the Town Center included
+		if building.has_method("has_levels") and building.has_levels():
+			to_add.append(HSeparator.new())
+			_add_upgrade_ui(building, to_add)
 
 		# Military buildings: add champion training UI
 		if btype in MILITARY_CONFIG:
@@ -304,10 +292,11 @@ func _build_building_buttons(building):
 
 # Military building config: [class_enum, class_name, min_building_level]
 # Paladin (1) requires Sanctum to be built
+# D-008: Paladins need Barracks L2 (REQ-BARR-01), Warlocks need Wizard's Tower L2 (REQ-WIZ-01).
 const MILITARY_CONFIG = {
-	7: [[1, "Knight", 1], [2, "Paladin", 1]],       # Barracks
+	7: [[1, "Knight", 1], [2, "Paladin", 2]],       # Barracks
 	8: [[5, "Archer", 1]],                            # Archery Range
-	9: [[0, "Mage", 1], [4, "Warlock", 1]],           # Wizard's Tower
+	9: [[0, "Mage", 1], [4, "Warlock", 2]],           # Wizard's Tower
 	10: [[6, "Rogue", 1]],                            # Thieves Den
 	11: [[7, "Treant", 1]],                           # Grove
 	12: [[3, "Priest", 1]]                            # Sanctum
@@ -354,15 +343,22 @@ func _add_military_training_buttons(building, btype: int, to_add: Array):
 		var has_sanctum = get_tree().get_nodes_in_group("sanctums").any(
 			func(b): return is_instance_valid(b) and b.get("build_state") == 2)
 		var missing_sanctum = requires_sanctum and not has_sanctum
+		var min_level: int = cinfo[2]
+		var b_level: int = building.get("level") if building.get("level") else 1
+		var level_locked = b_level < min_level
 		var can_afford = gold_amt >= 20
 		var has_pop = pop < cap
-		var can_train = can_afford and has_pop and trained < max_champions and not missing_sanctum
+		var can_train = can_afford and has_pop and trained < max_champions and not missing_sanctum and not level_locked
 		var btn = Button.new()
 		btn.text = "Train %s (20 Gold)" % cname
+		if level_locked:
+			btn.text = "Train %s (needs Lv%d)" % [cname, min_level]
 		btn.custom_minimum_size = Vector2(180, TOUCH_MIN)
 		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		btn.disabled = not can_train
-		if missing_sanctum:
+		if level_locked:
+			btn.tooltip_text = "Requires building level %d" % min_level
+		elif missing_sanctum:
 			btn.tooltip_text = "Requires a completed Sanctum"
 		elif not has_pop:
 			btn.tooltip_text = "Population cap reached"
@@ -442,9 +438,68 @@ func _schedule_rebuild(unit):
 	for c in stance_buttons.get_children(): c.queue_free()
 	for c in abilities_container.get_children(): c.queue_free()
 
-func _upgrade_tc(building, gm, cost):
-	if gm and gm.spend_resources(cost):
-		building.level += 1
+const RES_ORDER := ["food", "wood", "gold", "stone"]
+
+func _cost_text(cost: Dictionary) -> String:
+	var parts = []
+	for k in RES_ORDER:
+		if cost.has(k):
+			parts.append("%d %s" % [cost[k], k.capitalize()])
+	return ", ".join(parts)
+
+# REQ-BLD-04/05/06, REQ-TC-04 (D-017): level, Upgrade button, and a progress bar while upgrading.
+func _add_upgrade_ui(building, to_add: Array):
+	var lv_lbl = Label.new()
+	lv_lbl.name = "BuildingLevelLbl"
+	lv_lbl.text = "Level %d/%d" % [building.level, building.MAX_LEVEL]
+	lv_lbl.add_theme_font_size_override("font_size", 11)
+	to_add.append(lv_lbl)
+	if building.is_upgrading():
+		var prog_lbl = Label.new()
+		prog_lbl.name = "UpgradeLbl"
+		prog_lbl.text = "Upgrading to Lv%d... %.0fs" % [building.level + 1, max(building.upgrade_time_left, 0.0)]
+		prog_lbl.add_theme_font_size_override("font_size", 11)
+		to_add.append(prog_lbl)
+		var bar = ProgressBar.new()
+		bar.name = "UpgradeBar"
+		bar.max_value = building.upgrade_time_total
+		bar.value = building.upgrade_time_total - building.upgrade_time_left
+		bar.custom_minimum_size = Vector2(160, 16)
+		to_add.append(bar)
+		return
+	if building.level >= building.MAX_LEVEL:
+		return
+	var cost = building.get_upgrade_cost()
+	var reason = building.upgrade_block_reason()
+	var txt = "Upgrade Lv%d→%d\n%s" % [building.level, building.level + 1, _cost_text(cost)]
+	var need = building.get_upgrade_champions_needed()
+	if need > 0:
+		txt += ", %d champions" % need
+	var up = Button.new()
+	up.name = "UpgradeButton"
+	up.text = txt
+	up.custom_minimum_size = Vector2(180, TOUCH_MIN)
+	up.add_theme_font_size_override("font_size", BTN_FONT)
+	up.disabled = reason != ""
+	up.tooltip_text = reason
+	up.modulate = Color(1,1,1) if reason == "" else Color(0.6,0.6,0.6)
+	up.pressed.connect(func(): _upgrade_building(building))
+	to_add.append(up)
+	if reason.begins_with("Needs"):
+		var why = Label.new()
+		why.text = reason
+		why.add_theme_font_size_override("font_size", 10)
+		to_add.append(why)
+
+func _upgrade_building(building):
+	if not is_instance_valid(building):
+		return
+	if not building.start_upgrade():
+		var reason = building.upgrade_block_reason()
+		if reason != "":
+			_show_resource_msg(reason)
+		return
+	_schedule_rebuild(building)
 
 func _ungarrison_all(building):
 	if building.has_method("ungarrison_all"):
@@ -720,6 +775,15 @@ func _update_building_live(building):
 		if prog_lbl:
 			var cname = building.get_meta("training_class") if building.has_meta("training_class") else "Champion"
 			prog_lbl.text = "Training %s... %.1fs" % [cname, champ_timer.time_left]
+	# Building upgrade (D-017)
+	var up_bar = abilities_container.get_node_or_null("UpgradeBar")
+	if up_bar and building.has_method("is_upgrading") and not building.is_upgrading() and _rebuild_target == null:
+		_schedule_rebuild(building)  # upgrade finished: drop the bar, show the new level
+		return
+	if building.has_method("is_upgrading") and building.is_upgrading():
+		var up_lbl = abilities_container.get_node_or_null("UpgradeLbl")
+		if up_bar: up_bar.value = building.upgrade_time_total - building.upgrade_time_left
+		if up_lbl: up_lbl.text = "Upgrading to Lv%d... %.0fs" % [building.level + 1, max(building.upgrade_time_left, 0.0)]
 	var bstate = building.get("build_state")
 	if bstate == 1:
 		var status_lbl = abilities_container.get_node_or_null("ConstructionLbl")
