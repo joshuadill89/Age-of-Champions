@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -580,7 +580,13 @@ func scenario_combat():
 	check(gm.get_selected_units().has(k), "REQ-CMB-02", "tapping a champion selects it")
 	if not check(is_instance_valid(g), "REQ-CMB-02", "goblin still alive before the attack order"):
 		return
+	# Hold the goblin still while the order is tapped: at low CI fps x QA speed
+	# it walks ~60 px (beyond the tap radius) between reading its position and
+	# the tap landing. The pursuit after the order is what this scenario tests.
+	g.set_process(false)
 	await tap_world(g.global_position)
+	if is_instance_valid(g):
+		g.set_process(true)
 	await snap("combat_start")
 	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 30.0)
 	check(ok, "REQ-CMB-02", "champion attacks the tapped enemy")
@@ -590,6 +596,75 @@ func scenario_combat():
 	if is_instance_valid(k):
 		var xp: Dictionary = k.get("role_xp")
 		check(xp != null and (xp.get("Tank", 0.0) + xp.get("DPS", 0.0) + xp.get("Healer", 0.0)) > 0.0, "REQ-CMB-03", "champion gained XP from combat")
+
+func scenario_champion_orders():
+	## Owner playtest: a champion ordered to attack must walk up and actually hit
+	## (even a melee DPS in the default Defensive stance), and a move order must
+	## pull it out of a fight (REQ-CMB-02).
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	var EScript = load("res://scripts/Enemy.gd")
+	var k = CScript.new()
+	k.champion_class = 1  # Knight
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.set_role("DPS")
+	k.set_stance("Defensive")
+	k.global_position = walkable_spot(tc.global_position, 160, 400)
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(k.global_position, 240, 400)
+	g.set_process(false)  # a dummy: stands still, does not fight back
+	g.max_health = 100000.0; g.health = 100000.0  # survives, so the fight goes on
+	await frames(5)
+	var ghp0: float = g.health
+	await tap_world(k.global_position)
+	await tap_world(g.global_position)
+	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 25.0)
+	if not check(ok, "REQ-CMB-02", "Defensive melee champion walks to the tapped enemy and damages it"):
+		return
+	await frames(10)
+	check(k.state == k.State.ATTACKING, "REQ-CMB-02", "champion is attacking the enemy")
+	var start: Vector2 = k.global_position
+	var dest := walkable_spot(start, 260, 420)
+	if not (k in gm.get_selected_units()):
+		await tap_world(k.global_position)
+	await tap_world(dest)
+	ok = await wait_until(func(): return k.global_position.distance_to(start) > 120.0, 12.0)
+	check(ok, "REQ-CMB-02", "a move order pulls an attacking champion away (moved %d px)" % int(k.global_position.distance_to(start)))
+	if is_instance_valid(g):
+		g.queue_free()
+
+func scenario_goblin_raid_attacks():
+	## Owner playtest: raiding goblins walked around the Town Center without
+	## attacking anything (REQ-ENEMY-01). A marching goblin must reach and damage
+	## the Town Center or a unit near it.
+	var tc := town_center()
+	for v in get_tree().get_nodes_in_group("player_units"):
+		if is_instance_valid(v) and v is Node2D:
+			v.set_process(false)  # villagers stand still so the TC is the goblin's goal
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(tc.global_position, 380, 520)
+	await frames(2)
+	g.set_march_target(tc)
+	var hp0 := 0.0
+	for n in get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("player_buildings"):
+		hp0 += float(n.get("health")) if n.get("health") != null else 0.0
+	var ok := await wait_until(func():
+		var hp := 0.0
+		for n in get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("player_buildings"):
+			hp += float(n.get("health")) if n.get("health") != null else 0.0
+		return hp < hp0, 40.0)
+	check(ok, "REQ-ENEMY-01", "a raiding goblin attacks the Town Center or a unit (goblin %s, %d px from TC)" % [str(g.get("state")) if is_instance_valid(g) else "gone", int(g.global_position.distance_to(tc.global_position)) if is_instance_valid(g) else -1])
+	if is_instance_valid(g):
+		g.queue_free()
+	for v in get_tree().get_nodes_in_group("player_units"):
+		if is_instance_valid(v):
+			v.set_process(true)
 
 func scenario_villager_hurt():
 	## Goblins must be able to hurt villagers (REQ-ENEMY-01, REQ-VIL-04). Regression for #12:
