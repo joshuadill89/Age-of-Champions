@@ -1,30 +1,5 @@
 {
   "_comment": "QA checks that are known to fail and are tracked by an open issue. Remove the entry in the PR that fixes the issue. scenario '*invariant*' matches invariant violations by message.",
-  "known": [
-    {
-      "scenario": "combat",
-      "req": "REQ-CMB-02",
-      "msg_contains": "champion attacks the tapped enemy",
-      "issue": "#11"
-    },
-    {
-      "scenario": "combat",
-      "req": "REQ-CMB-02",
-      "msg_contains": "fight resolves",
-      "issue": "#11"
-    },
-    {
-      "scenario": "combat",
-      "req": "REQ-CMB-03",
-      "msg_contains": "champion gained XP",
-      "issue": "#11"
-    },
-    {
-      "scenario": "monkey",
-      "req": "REQ-CORE-02",
-      "msg_contains": "game still running after",
-      "issue": "#16"
-    }
-  ],
+  "known": [],
   "script_errors": []
 }
