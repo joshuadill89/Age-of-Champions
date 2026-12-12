@@ -62,6 +62,10 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-015: Touch target size (owner, 2026-12-12, #2)
 - **Decision:** Make the buttons bigger so they're easy to tap on a phone: at least **48 px** at 1280x720 (CLAUDE.md rule; REQ-CORE-02).
 
+### D-016: Game numbers (owner, 2026-12-12, #14, Q-005)
+- **Decision:** Use the **v5 numbers** (the owner's Phase4_v5 build, merged in #15) for HP, damage, attack range and speed, armor and magic bypass, and enemy stats. `docs/spec/NUMBERS.md` lists them and is now part of the spec; QA may assert them. Later decisions still apply (farm 30 food: D-010; raids at 5 min / 90 s: D-013).
+- Values the doc and v5 don't set (ability damage, XP curve, tower and building HP, construction times; see NUMBERS.md "Not yet specified") stay as the game has them until the owner sets them.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
@@ -72,4 +76,3 @@ Until decided, agents must not change these behaviors.
 ## Open: questions the spec doesn't answer
 | ID | Question | Issue |
 |---|---|---|
-| Q-005 | Numbers pass: confirm or adjust the current values for HP, damage, armor, gather rates, ability effects (`docs/spec/NUMBERS.md`) | #14 |
