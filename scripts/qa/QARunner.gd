@@ -610,7 +610,44 @@ func scenario_train_villager():
 	check(ok, "REQ-TC-02", "a new villager appears")
 	check(gm.population == pop0 + 1, "REQ-VIL-01", "population increases by 1")
 
+## #56: tapping a building you can't afford shows a message a player can actually read on a phone.
+func _check_not_enough_resources_msg():
+	give_resources(0)
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	if not check(await tap_button("Lumber"), "REQ-CORE-02", "Lumber Mill button visible with a villager selected"):
+		return
+	await frames(3)
+	await snap("not_enough_resources")
+	var p: Control = ui.resource_msg_panel
+	var l: Label = ui.resource_msg_label
+	if not check(p != null and p.is_visible_in_tree(), "REQ-CORE-02", "not-enough-resources message shown after tapping an unaffordable building"):
+		return
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var r := p.get_global_rect()
+	check(vs.grow(-8.0).encloses(r), "REQ-CORE-02", "message fully inside the viewport (%s)" % r)
+	check(absf(r.get_center().x - vs.size.x / 2.0) < 2.0, "REQ-CORE-02", "message centred horizontally (centre x %.0f)" % r.get_center().x)
+	var covered: Array[String] = []
+	for c in [ui.build_panel, ui.info_panel, ui.group_panel, ui.get_node("ResourceBar"), ui.pause_button]:
+		if c is Control and c.is_visible_in_tree() and c.get_global_rect().intersects(r):
+			covered.append(str(c.name))
+	check(covered.is_empty() and p.z_index > ui.build_panel.z_index, "REQ-CORE-02", "message not behind or under other panels (overlaps %s)" % [covered])
+	var fs := l.get_theme_font_size("font_size")
+	check(fs >= 18, "REQ-CORE-02", "message text large enough for a phone (%d px)" % fs)
+	var fg: Color = l.get_theme_color("font_color")
+	var bg: Color = (p.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+	var lum := func(c: Color): return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+	var ratio: float = (lum.call(fg) + 0.05) / (lum.call(bg) + 0.05)
+	check(ratio >= 4.5, "REQ-CORE-02", "message contrast >= 4.5:1 (%.1f)" % ratio)
+	check("Wood" in l.text and "30" in l.text, "REQ-CORE-02", "message says what is missing ('%s')" % l.text)
+	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "no build mode for an unaffordable building")
+	await get_tree().create_timer(2.0, true, false, true).timeout
+	check(p.is_visible_in_tree(), "REQ-CORE-02", "message still readable after 2 s")
+	await get_tree().create_timer(1.5, true, false, true).timeout
+	check(not p.visible, "REQ-CORE-02", "message hides itself after about 3 s")
+
 func scenario_build_house():
+	await _check_not_enough_resources_msg()
 	give_resources(500)
 	var tc := town_center()
 	var v = get_tree().get_nodes_in_group("villagers")[0]

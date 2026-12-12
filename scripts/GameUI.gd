@@ -27,6 +27,8 @@ var build_manager: Node = null
 var current_selected = null
 var build_panel: PanelContainer = null
 var resource_msg_label: Label = null
+var resource_msg_panel: PanelContainer = null
+var _resource_msg_serial := 0
 var cancel_build_button: Button = null
 var garrison_button: Button = null
 var _is_in_build_mode: bool = false
@@ -661,12 +663,38 @@ func _create_build_panel():
 	vbox.add_child(cancel)
 	cancel_build_button = cancel
 
+	_create_resource_msg()
+
+# #56 / REQ-CORE-02: the "not enough resources" message used to be 10 px text at the bottom edge of the
+# build panel (in the phone's rounded corner, under the finger that tapped). It is now a toast at the
+# top centre of the screen, drawn above every panel, large and high-contrast.
+func _create_resource_msg():
+	resource_msg_panel = PanelContainer.new()
+	resource_msg_panel.name = "ResourceMsg"
+	resource_msg_panel.anchor_left = 0.5
+	resource_msg_panel.anchor_right = 0.5
+	resource_msg_panel.offset_top = 60
+	resource_msg_panel.offset_bottom = 60
+	resource_msg_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	resource_msg_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resource_msg_panel.z_index = 50
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.12, 0.02, 0.02, 0.9)
+	sb.border_color = Color(1, 0.3, 0.3)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(12)
+	resource_msg_panel.add_theme_stylebox_override("panel", sb)
+	resource_msg_panel.visible = false
+	add_child(resource_msg_panel)
 	resource_msg_label = Label.new()
-	resource_msg_label.add_theme_font_size_override("font_size", 10)
-	resource_msg_label.modulate = Color(1, 0.3, 0.3)
-	resource_msg_label.visible = false
-	resource_msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vbox.add_child(resource_msg_label)
+	resource_msg_label.add_theme_font_size_override("font_size", 22)
+	resource_msg_label.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
+	resource_msg_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	resource_msg_label.add_theme_constant_override("outline_size", 4)
+	resource_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	resource_msg_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resource_msg_panel.add_child(resource_msg_label)
 
 func _try_build(btype: int):
 	if not build_manager: return
@@ -685,17 +713,27 @@ func _try_build(btype: int):
 			var need = cost[res]
 			if have < need:
 				missing.append("%d more %s" % [need - have, res.capitalize()])
-		_show_resource_msg("Need: " + ", ".join(missing))
+		_show_resource_msg("Not enough resources: need " + ", ".join(missing))
 		return
 	build_manager.enter_build_mode(btype)
 
+const RESOURCE_MSG_SECONDS := 3.0
+
 func _show_resource_msg(msg: String):
-	if not resource_msg_label: return
+	if not resource_msg_panel: return
 	resource_msg_label.text = msg
-	resource_msg_label.visible = true
-	get_tree().create_timer(3.0).timeout.connect(func():
-		if is_instance_valid(resource_msg_label):
-			resource_msg_label.visible = false
+	# Size to the new text and keep it centred under the resource bar.
+	var w: float = resource_msg_panel.get_combined_minimum_size().x
+	resource_msg_panel.offset_left = -w / 2.0
+	resource_msg_panel.offset_right = w / 2.0
+	resource_msg_panel.visible = true
+	# Each message gets the full time; an older message's timer must not hide a newer one.
+	# Real seconds (ignore_time_scale), so it stays readable whatever the game speed.
+	_resource_msg_serial += 1
+	var serial := _resource_msg_serial
+	get_tree().create_timer(RESOURCE_MSG_SECONDS, true, false, true).timeout.connect(func():
+		if is_instance_valid(resource_msg_panel) and serial == _resource_msg_serial:
+			resource_msg_panel.visible = false
 	)
 
 func _process(_delta):
