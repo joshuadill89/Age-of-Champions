@@ -23,12 +23,6 @@
       "req": "REQ-CMB-03",
       "msg_contains": "champion gained XP",
       "issue": "#11"
-    },
-    {
-      "scenario": "monkey",
-      "req": "REQ-CORE-02",
-      "msg_contains": "game still running after",
-      "issue": "#16"
     }
   ],
   "script_errors": []

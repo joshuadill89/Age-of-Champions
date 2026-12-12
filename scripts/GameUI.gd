@@ -463,12 +463,17 @@ func hide_selection_box():
 	selection_box.visible = false
 
 func show_game_over(won: bool):
+	# Game over is the end state: only the game-over screen accepts input (REQ-CORE-02, #16)
+	pause_button.visible = false
+	pause_menu.visible = false
 	game_over_screen.visible = true
 	$GameOverScreen/VBox/GameOverTitle.text = "VICTORY!" if won else "DEFEAT"
 	$GameOverScreen/VBox/GameOverMessage.text = "You defeated all enemies!" if won else "Your town center was destroyed!"
 
 func _on_game_over(won: bool): show_game_over(won)
 func _on_pause_pressed():
+	if game_manager and (game_manager.game_won or game_manager.game_lost):
+		return
 	pause_menu.visible = true
 	if game_manager: game_manager.pause_game()
 func _on_resume_pressed():
