@@ -1,0 +1,46 @@
+{
+  "_comment": "QA checks that are known to fail and are tracked by an open issue. Remove the entry in the PR that fixes the issue. scenario '*invariant*' matches invariant violations by message.",
+  "known": [
+    {
+      "scenario": "train_villager",
+      "req": "REQ-CORE-02",
+      "msg_contains": "tapping the Town Center selects it",
+      "issue": "#1"
+    },
+    {
+      "scenario": "train_villager",
+      "req": "REQ-VIL-01",
+      "msg_contains": "Train Villager button visible",
+      "issue": "#1"
+    },
+    {
+      "scenario": "*invariant*",
+      "msg_contains": "touch targets should be >= 48 px",
+      "issue": "#2"
+    },
+    {
+      "scenario": "combat",
+      "req": "REQ-CMB-02",
+      "msg_contains": "champion attacks the tapped enemy",
+      "issue": "#11"
+    },
+    {
+      "scenario": "combat",
+      "req": "REQ-CMB-02",
+      "msg_contains": "fight resolves",
+      "issue": "#11"
+    },
+    {
+      "scenario": "combat",
+      "req": "REQ-CMB-03",
+      "msg_contains": "champion gained XP",
+      "issue": "#11"
+    }
+  ],
+  "script_errors": [
+    {
+      "contains": "Invalid call to function 'take_damage' in base 'Node2D (Villager)'",
+      "issue": "#12"
+    }
+  ]
+}

@@ -381,7 +381,10 @@ func move_to(world_pos: Vector2):
 	if map_gen:
 		var tile = map_gen.world_to_tile(world_pos)
 		if not map_gen.is_walkable(tile):
-			return
+			var alt = map_gen.find_nearest_walkable_tile(world_pos, 6)
+			if alt.x < 0:
+				return
+			world_pos = map_gen.tile_to_world(alt)
 	_cancel_current_task()
 	set_state(State.MOVING)
 	_move_to_pos(world_pos)

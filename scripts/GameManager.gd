@@ -9,11 +9,12 @@ var combat_manager = null
 
 # Game state
 var selected_units: Array = []
+const STARTING_RESOURCES: int = 20  # REQ-START-03 / D-001 (QA mode may raise this for testing)
 var resources: Dictionary = {
-	"food": 500,
-	"wood": 500,
-	"gold": 500,
-	"stone": 500
+	"food": STARTING_RESOURCES,
+	"wood": STARTING_RESOURCES,
+	"gold": STARTING_RESOURCES,
+	"stone": STARTING_RESOURCES
 }
 var population: int = 0
 var population_cap: int = 5
@@ -114,31 +115,46 @@ func _spawn_starting_entities():
 	_spawn_goblin_base(start_pos)
 
 func _spawn_goblin_base(start_pos: Vector2):
-	# Place base in the far corner from the player start
-	var map_center = map_generator.tile_to_world(Vector2i(MAP_WIDTH / 2, MAP_HEIGHT / 2))
-	var away_dir = (map_center - start_pos).normalized()
-	# Pick a tile near the opposite corner
+	# Place base in tile space: pick a corner offset 13 tiles diagonally from start.
+	# start_cell is map center (20,20) on a 40x40 map.
+	# We pick the *opposite* diagonal so it's roughly equidistant from edges.
+	var sc = map_generator.start_cell
+	# Diagonal offset (normalized in tile space)
+	var dx = 13
+	var dy = 13
+	# Random pick of which diagonal (NE, NW, SE, SW) for replayability
+	if randi() % 2 == 0: dx = -dx
+	if randi() % 2 == 0: dy = -dy
+
 	var target_tile = Vector2i(
-		clampi(int(MAP_WIDTH / 2 + away_dir.x * 14), 4, MAP_WIDTH - 5),
-		clampi(int(MAP_HEIGHT / 2 + away_dir.y * 14), 4, MAP_HEIGHT - 5)
+		clampi(sc.x + dx, 5, MAP_WIDTH - 6),
+		clampi(sc.y + dy, 5, MAP_HEIGHT - 6)
 	)
 	# Find a walkable tile nearby
-	for dx in range(-3, 4):
-		for dy in range(-3, 4):
-			var try_tile = Vector2i(target_tile.x + dx, target_tile.y + dy)
+	var found = false
+	for dxi in range(-3, 4):
+		for dyi in range(-3, 4):
+			var try_tile = Vector2i(target_tile.x + dxi, target_tile.y + dyi)
 			if map_generator.is_walkable(try_tile):
 				target_tile = try_tile
+				found = true
 				break
+		if found: break
 
 	var base_pos = map_generator.tile_to_world(target_tile)
 	var GoblinBaseScript = load("res://scripts/GoblinBase.gd")
 	var goblin_base = GoblinBaseScript.new()
 	goblin_base.name = "GoblinBase"
-	goblin_base.global_position = base_pos
 	goblin_base.base_destroyed.connect(_on_enemy_base_destroyed)
 	main_scene.get_buildings_layer().add_child(goblin_base)
-	# Mark tile as unwalkable
-	map_generator.walkable[target_tile.x][target_tile.y] = false
+	goblin_base.global_position = base_pos
+	# Mark a small footprint (3x3) as unwalkable around the base
+	for fx in range(-1, 2):
+		for fy in range(-1, 2):
+			var tx = target_tile.x + fx
+			var ty = target_tile.y + fy
+			if tx >= 0 and tx < MAP_WIDTH and ty >= 0 and ty < MAP_HEIGHT:
+				map_generator.walkable[tx][ty] = false
 
 func _setup_minimap():
 	var MinimapScript = load("res://scripts/Minimap.gd")
@@ -300,7 +316,11 @@ func _move_selected_units(target_pos: Vector2):
 	if map_generator:
 		var tile = map_generator.world_to_tile(target_pos)
 		if not map_generator.is_walkable(tile):
-			return
+			# Find a nearby walkable tile instead of silently rejecting
+			var alt_tile = map_generator.find_nearest_walkable_tile(target_pos, 6)
+			if alt_tile.x < 0:
+				return  # Truly unreachable
+			target_pos = map_generator.tile_to_world(alt_tile)
 	var count = selected_units.size()
 	for i in range(count):
 		var offset = _get_formation_offset(i, count)
