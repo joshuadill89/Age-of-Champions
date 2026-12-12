@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "win_condition", "touch_targets", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "win_condition", "touch_targets", "touch_targets_more", "monkey"]
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
 const MIN_BTN_FONT := 12
 
@@ -587,6 +587,57 @@ func scenario_win_condition():
 	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
 	check(gm.game_won, "REQ-FLOW-02", "victory once enemy buildings and bosses are destroyed")
 	check(ui.game_over_screen.visible, "REQ-FLOW-02", "victory screen is shown")
+
+## More touch-target coverage (D-015, #2): champion role/stance, Barracks training, group panel, Cancel Build, game over.
+func scenario_touch_targets_more():
+	give_resources(500)
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	var BScript = load("res://scripts/Building.gd")
+	var ks: Array = []
+	for i in 2:
+		var k = CScript.new()
+		k.champion_class = 1
+		k.unit_name = "QA Knight %d" % i
+		main.get_units_layer().add_child(k)
+		k.global_position = walkable_spot(tc.global_position, 160, 400)
+		ks.append(k)
+	var b = BScript.new()
+	b.building_type = 7  # BARRACKS
+	main.get_buildings_layer().add_child(b)
+	b.global_position = walkable_spot(tc.global_position, 260, 500)
+	await frames(3)
+	b._complete_construction()
+	await frames(3)
+	await tap_world(ks[0].global_position)
+	await frames(4)
+	await snap("touch_champion")
+	_check_touch_targets("champion selected (role/stance)")
+	await tap_world(b.global_position)
+	await frames(4)
+	await snap("touch_barracks")
+	check(find_button("Train") != null, "REQ-CORE-02", "Barracks shows a Train button")
+	_check_touch_targets("Barracks selected")
+	gm.selected_units = ks.duplicate()
+	gm.emit_signal("unit_selected", gm.selected_units)
+	await frames(4)
+	await snap("touch_group")
+	_check_touch_targets("group of 2 champions selected")
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(2)
+	if await tap_button("House"):
+		await frames(4)
+		await snap("touch_build_mode")
+		check(find_button("Cancel") != null, "REQ-CORE-02", "Cancel Build visible in build mode")
+		_check_touch_targets("build mode")
+		await tap_button("Cancel")
+	var ui = main.game_ui
+	ui.show_game_over(false)
+	await frames(4)
+	await snap("touch_game_over")
+	_check_touch_targets("game over screen")
+	ui.game_over_screen.visible = false
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
