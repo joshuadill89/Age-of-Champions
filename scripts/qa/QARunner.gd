@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "damage_numbers", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -452,6 +452,24 @@ func scenario_build_house():
 	if not check(pressed, "REQ-HOUSE-01", "House button visible with a villager selected"):
 		return
 	var wood0: int = gm.get_resources()["wood"]
+	# Placing on a resource deposit must be refused (#17)
+	var deposit = null
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and int(n.get("resource_type")) in [1, 2]:  # gold / stone
+			if deposit == null or n.global_position.distance_to(tc.global_position) < deposit.global_position.distance_to(tc.global_position):
+				deposit = n
+	if deposit != null:
+		# A walkable tile right next to the deposit: the house would overlap its rocks
+		var mg = gm.build_manager.map_generator
+		var spot = null
+		for off in [Vector2(-32, 17), Vector2(32, 17), Vector2(-32, -17), Vector2(32, -17)]:
+			if mg.is_walkable(mg.world_to_tile(deposit.global_position + off)):
+				spot = deposit.global_position + off
+				break
+		if spot != null:
+			await tap_world(spot)
+			check(gm.build_manager.is_in_build_mode and gm.get_resources()["wood"] == wood0,
+				"REQ-HOUSE-01", "house placement overlapping a gold/stone deposit is refused")
 	# Find a free spot near the TC
 	var placed := false
 	for off in [Vector2(220, 60), Vector2(-220, 60), Vector2(0, 200), Vector2(260, -80), Vector2(-260, -80), Vector2(120, 260)]:
@@ -558,6 +576,47 @@ func scenario_damage_numbers():
 	await snap("damage_numbers")
 	if is_instance_valid(g):
 		g.queue_free()
+
+func scenario_game_over_pause():
+	## After the game ends only the game-over screen takes input: Pause is hidden and can't open
+	## the pause menu on top of it (REQ-CORE-02). Regression for #16.
+	gm.notify_game_over(false)
+	await frames(3)
+	check(not ui.pause_button.is_visible_in_tree(), "REQ-CORE-02", "Pause button hidden after game over")
+	ui._on_pause_pressed()  # even if a stale press arrives, the menu must not open
+	await frames(3)
+	check(not ui.pause_menu.visible and not get_tree().paused, "REQ-CORE-02", "pause menu stays closed and game not paused after game over")
+	check(find_button("Resume") == null and find_button("Quit to Menu") == null, "REQ-CORE-02", "no pause-menu buttons over the game-over screen")
+	check(ui.game_over_screen.visible, "REQ-CORE-02", "game-over screen shown")
+
+func scenario_win_condition():
+	## REQ-FLOW-02 (D-007): victory once all enemy buildings and bosses are destroyed, even with
+	## regular goblins left alive. Regression for #18.
+	var bases := get_tree().get_nodes_in_group("enemy_buildings")
+	if not check(bases.size() >= 1, "REQ-FLOW-02", "an enemy building exists at start"):
+		return
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0  # regular goblin, left alive at the goblin base, far from the player's units
+	main.get_units_layer().add_child(g)
+	g.global_position = bases[0].global_position + Vector2(-60, 40)
+	var boss = EScript.new()
+	boss.enemy_type = 3  # GOBLIN_BOSS
+	main.get_units_layer().add_child(boss)
+	boss.global_position = bases[0].global_position + Vector2(60, 40)
+	await frames(5)
+	check(not gm.game_won, "REQ-FLOW-02", "no victory while enemy buildings stand")
+	for b in bases:
+		b.take_damage(1.0e9, null)
+	await wait(0.5)
+	check(get_tree().get_nodes_in_group("enemy_buildings").is_empty(), "REQ-FLOW-02", "enemy buildings destroyed")
+	check(not gm.game_won, "REQ-FLOW-02", "no victory while a boss is alive")
+	boss.die()
+	await wait(0.5)
+	await snap("win_condition_end")
+	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
+	check(gm.game_won, "REQ-FLOW-02", "victory once enemy buildings and bosses are destroyed")
+	check(ui.game_over_screen.visible, "REQ-FLOW-02", "victory screen is shown")
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
