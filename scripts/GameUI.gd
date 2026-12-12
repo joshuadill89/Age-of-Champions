@@ -27,6 +27,8 @@ var build_manager: Node = null
 var current_selected = null
 var build_panel: PanelContainer = null
 var resource_msg_label: Label = null
+var resource_msg_panel: PanelContainer = null
+var _resource_msg_serial := 0
 var cancel_build_button: Button = null
 var garrison_button: Button = null
 var _is_in_build_mode: bool = false
@@ -36,6 +38,9 @@ var _rebuild_frame: int = 0  # Countdown frames before rebuild
 # D-015 / REQ-CORE-02: every button at least 48 px at 1280x720; button text at least 12.
 const TOUCH_MIN := 48
 const BTN_FONT := 12
+# #57: the resource bar starts inside the phone's safe area (camera cutout, rounded corners) plus padding.
+const BAR_PAD := 16
+const BAR_GAP := 32
 
 func _ready():
 	# Make UI panels consume mouse events so they don't reach the game world
@@ -53,6 +58,8 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_menu.process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	apply_safe_area()
+	get_viewport().size_changed.connect(apply_safe_area)
 	await get_tree().process_frame
 	game_manager = get_node_or_null("/root/Main/GameManager")
 	if game_manager:
@@ -61,6 +68,30 @@ func _ready():
 		game_manager.unit_selected.connect(_on_unit_selected)
 		game_manager.unit_deselected.connect(_on_unit_deselected)
 		game_manager.game_over.connect(_on_game_over)
+
+# #57 / REQ-CORE-02: keep the resource bar and Pause button clear of the display cutout and rounded
+# corners. DisplayServer gives the safe area in window pixels; the UI works in 1280x720-based units.
+func apply_safe_area():
+	var left := 0.0
+	var right := 0.0
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if win.x > 0 and safe.size.x > 0:
+		var wpos := DisplayServer.window_get_position()
+		var to_ui: float = get_viewport().get_visible_rect().size.x / float(win.x)
+		left = clampf(safe.position.x - wpos.x, 0.0, win.x * 0.25) * to_ui
+		right = clampf((wpos.x + win.x) - safe.end.x, 0.0, win.x * 0.25) * to_ui
+	layout_resource_bar(left, right)
+
+func layout_resource_bar(left_inset: float, right_inset: float):
+	var bar: PanelContainer = $ResourceBar
+	var sb: StyleBox = bar.get_theme_stylebox("panel").duplicate()
+	sb.content_margin_left = left_inset + BAR_PAD
+	sb.content_margin_right = right_inset + BAR_PAD
+	bar.add_theme_stylebox_override("panel", sb)
+	$ResourceBar/HBoxContainer.add_theme_constant_override("separation", BAR_GAP)
+	pause_button.offset_left = -88 - right_inset
+	pause_button.offset_right = -8 - right_inset
 
 func _on_resources_changed(resources: Dictionary):
 	food_label.text = "Food: %d" % resources.get("food", 0)
@@ -143,6 +174,12 @@ func _rebuild_info_panel():
 		current_role = unit.get_property("current_role") if unit.get_property("current_role") else ""
 	unit_role_label.text = "Role: %s" % current_role
 
+	# #55: role and stance rows are unit-only; buildings lay out their status and actions in one column.
+	var is_building = unit.has_method("garrison_unit")
+	for row in [$InfoPanel/InfoContent/RoleLabel, role_buttons, $InfoPanel/InfoContent/StanceLabel, stance_buttons]:
+		row.visible = not is_building
+	abilities_container.columns = 1 if is_building else 3
+
 	var is_champion = unit.has_method("get_current_level")
 	level_label.visible = is_champion
 	xp_bar.visible = is_champion
@@ -210,7 +247,9 @@ func _build_dynamic_buttons(unit):
 func _build_building_buttons(building):
 	var btype = building.get("building_type")
 	var bstate = building.get("build_state")
-	var to_add: Array = []
+	var to_add: Array = []    # status lines (build state, garrison, farm food), grouped at the top
+	var actions: Array = []   # action buttons, below one separator, in one column (#55)
+	var ungarrison_btn: Button = null
 
 	var status_lbl = Label.new()
 	status_lbl.name = "ConstructionLbl"
@@ -235,8 +274,9 @@ func _build_building_buttons(building):
 				var ug = Button.new()
 				ug.text = "Ungarrison All"
 				ug.custom_minimum_size = Vector2(130, TOUCH_MIN)
+				ug.add_theme_font_size_override("font_size", BTN_FONT)  # same text size as the other actions
 				ug.pressed.connect(func(): _ungarrison_all(building))
-				to_add.append(ug)
+				ungarrison_btn = ug
 
 		if btype == 2:  # FARM
 			for child in building.get_children():
@@ -248,8 +288,9 @@ func _build_building_buttons(building):
 						to_add.append(fl)
 						break
 
-		if btype == 0:  # TOWN CENTER
-			to_add.append(HSeparator.new())
+		if btype != 0 and ungarrison_btn:
+			actions.append(ungarrison_btn)
+		if btype == 0:  # TOWN CENTER: Train Villager, Ungarrison All, Upgrade
 			var gm = get_node_or_null("/root/Main/GameManager")
 			var food_amt = gm.get_resources().get("food", 0) if gm else 0
 			var pop = gm.population if gm else 0
@@ -260,13 +301,13 @@ func _build_building_buttons(building):
 				prog_lbl.name = "TrainingLbl"
 				prog_lbl.text = "Training villager... %.1fs" % timer_node.time_left
 				prog_lbl.add_theme_font_size_override("font_size", 11)
-				to_add.append(prog_lbl)
+				actions.append(prog_lbl)
 				var prog_bar = ProgressBar.new()
 				prog_bar.name = "TrainingBar"
 				prog_bar.max_value = 8.0
 				prog_bar.value = 8.0 - timer_node.time_left
 				prog_bar.custom_minimum_size = Vector2(160, 16)
-				to_add.append(prog_bar)
+				actions.append(prog_bar)
 			else:
 				var can_train = food_amt >= 20 and pop < cap
 				var cv = Button.new()
@@ -275,19 +316,24 @@ func _build_building_buttons(building):
 				cv.add_theme_font_size_override("font_size", BTN_FONT)
 				cv.disabled = not can_train
 				cv.pressed.connect(func(): _train_villager(building))
-				to_add.append(cv)
+				actions.append(cv)
+			if ungarrison_btn:
+				actions.append(ungarrison_btn)
 
 		# REQ-BLD-04/05/06 (D-017): every leveled building, the Town Center included
 		if building.has_method("has_levels") and building.has_levels():
-			to_add.append(HSeparator.new())
-			_add_upgrade_ui(building, to_add)
+			_add_upgrade_ui(building, to_add, actions)
 
 		# Military buildings: add champion training UI
 		if btype in MILITARY_CONFIG:
-			to_add.append(HSeparator.new())
-			_add_military_training_buttons(building, btype, to_add)
+			_add_military_training_buttons(building, btype, actions)
 
+	if not actions.is_empty():
+		to_add.append(HSeparator.new())
+		to_add.append_array(actions)
 	for n in to_add:
+		if n is Control and not (n is Label):
+			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # buttons and bars share one column width
 		abilities_container.call_deferred("add_child", n)
 
 # Military building config: [class_enum, class_name, min_building_level]
@@ -448,24 +494,24 @@ func _cost_text(cost: Dictionary) -> String:
 	return ", ".join(parts)
 
 # REQ-BLD-04/05/06, REQ-TC-04 (D-017): level, Upgrade button, and a progress bar while upgrading.
-func _add_upgrade_ui(building, to_add: Array):
+func _add_upgrade_ui(building, to_add: Array, actions: Array):
 	var lv_lbl = Label.new()
 	lv_lbl.name = "BuildingLevelLbl"
 	lv_lbl.text = "Level %d/%d" % [building.level, building.MAX_LEVEL]
 	lv_lbl.add_theme_font_size_override("font_size", 11)
-	to_add.append(lv_lbl)
+	to_add.append(lv_lbl)  # status line
 	if building.is_upgrading():
 		var prog_lbl = Label.new()
 		prog_lbl.name = "UpgradeLbl"
 		prog_lbl.text = "Upgrading to Lv%d... %.0fs" % [building.level + 1, max(building.upgrade_time_left, 0.0)]
 		prog_lbl.add_theme_font_size_override("font_size", 11)
-		to_add.append(prog_lbl)
+		actions.append(prog_lbl)
 		var bar = ProgressBar.new()
 		bar.name = "UpgradeBar"
 		bar.max_value = building.upgrade_time_total
 		bar.value = building.upgrade_time_total - building.upgrade_time_left
 		bar.custom_minimum_size = Vector2(160, 16)
-		to_add.append(bar)
+		actions.append(bar)
 		return
 	if building.level >= building.MAX_LEVEL:
 		return
@@ -484,12 +530,12 @@ func _add_upgrade_ui(building, to_add: Array):
 	up.tooltip_text = reason
 	up.modulate = Color(1,1,1) if reason == "" else Color(0.6,0.6,0.6)
 	up.pressed.connect(func(): _upgrade_building(building))
-	to_add.append(up)
+	actions.append(up)
 	if reason.begins_with("Needs"):
 		var why = Label.new()
 		why.text = reason
 		why.add_theme_font_size_override("font_size", 10)
-		to_add.append(why)
+		actions.append(why)
 
 func _upgrade_building(building):
 	if not is_instance_valid(building):
@@ -687,12 +733,38 @@ func _create_build_panel():
 	vbox.add_child(cancel)
 	cancel_build_button = cancel
 
+	_create_resource_msg()
+
+# #56 / REQ-CORE-02: the "not enough resources" message used to be 10 px text at the bottom edge of the
+# build panel (in the phone's rounded corner, under the finger that tapped). It is now a toast at the
+# top centre of the screen, drawn above every panel, large and high-contrast.
+func _create_resource_msg():
+	resource_msg_panel = PanelContainer.new()
+	resource_msg_panel.name = "ResourceMsg"
+	resource_msg_panel.anchor_left = 0.5
+	resource_msg_panel.anchor_right = 0.5
+	resource_msg_panel.offset_top = 60
+	resource_msg_panel.offset_bottom = 60
+	resource_msg_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	resource_msg_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resource_msg_panel.z_index = 50
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.12, 0.02, 0.02, 0.9)
+	sb.border_color = Color(1, 0.3, 0.3)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(12)
+	resource_msg_panel.add_theme_stylebox_override("panel", sb)
+	resource_msg_panel.visible = false
+	add_child(resource_msg_panel)
 	resource_msg_label = Label.new()
-	resource_msg_label.add_theme_font_size_override("font_size", 10)
-	resource_msg_label.modulate = Color(1, 0.3, 0.3)
-	resource_msg_label.visible = false
-	resource_msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vbox.add_child(resource_msg_label)
+	resource_msg_label.add_theme_font_size_override("font_size", 22)
+	resource_msg_label.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
+	resource_msg_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	resource_msg_label.add_theme_constant_override("outline_size", 4)
+	resource_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	resource_msg_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resource_msg_panel.add_child(resource_msg_label)
 
 func _try_build(btype: int):
 	if not build_manager: return
@@ -711,17 +783,27 @@ func _try_build(btype: int):
 			var need = cost[res]
 			if have < need:
 				missing.append("%d more %s" % [need - have, res.capitalize()])
-		_show_resource_msg("Need: " + ", ".join(missing))
+		_show_resource_msg("Not enough resources: need " + ", ".join(missing))
 		return
 	build_manager.enter_build_mode(btype)
 
+const RESOURCE_MSG_SECONDS := 3.0
+
 func _show_resource_msg(msg: String):
-	if not resource_msg_label: return
+	if not resource_msg_panel: return
 	resource_msg_label.text = msg
-	resource_msg_label.visible = true
-	get_tree().create_timer(3.0).timeout.connect(func():
-		if is_instance_valid(resource_msg_label):
-			resource_msg_label.visible = false
+	# Size to the new text and keep it centred under the resource bar.
+	var w: float = resource_msg_panel.get_combined_minimum_size().x
+	resource_msg_panel.offset_left = -w / 2.0
+	resource_msg_panel.offset_right = w / 2.0
+	resource_msg_panel.visible = true
+	# Each message gets the full time; an older message's timer must not hide a newer one.
+	# Real seconds (ignore_time_scale), so it stays readable whatever the game speed.
+	_resource_msg_serial += 1
+	var serial := _resource_msg_serial
+	get_tree().create_timer(RESOURCE_MSG_SECONDS, true, false, true).timeout.connect(func():
+		if is_instance_valid(resource_msg_panel) and serial == _resource_msg_serial:
+			resource_msg_panel.visible = false
 	)
 
 func _process(_delta):

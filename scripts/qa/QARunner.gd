@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -441,6 +441,52 @@ func scenario_boot():
 			check(n != null and n.global_position.distance_to(tc.global_position) < 900.0, "REQ-RES-0%d" % {"wood": 4, "gold": 5, "stone": 6}[key],
 				"%s close to starting base (%.0f px)" % [key, n.global_position.distance_to(tc.global_position) if n else -1.0])
 
+## #57: every resource label sits inside the viewport with a margin, isn't clipped, doesn't overlap
+## its neighbours or the Pause button, and the labels are evenly spaced.
+func _check_resource_bar(where: String, left_inset := 0.0, right_inset := 0.0):
+	var vs := get_viewport().get_visible_rect().size
+	var margin := 12.0
+	var names := ["FoodLabel", "WoodLabel", "GoldLabel", "StoneLabel", "PopLabel"]
+	var bad: Array[String] = []
+	var gaps: Array = []
+	var prev: Rect2 = Rect2()
+	var pause_r: Rect2 = ui.pause_button.get_global_rect()
+	for i in names.size():
+		var l: Label = ui.get_node("ResourceBar/HBoxContainer/" + names[i])
+		var r := l.get_global_rect()
+		if not l.is_visible_in_tree():
+			bad.append("%s hidden" % names[i])
+		if r.position.x < left_inset + margin or r.end.x > vs.x - right_inset - margin or r.position.y < 0 or r.end.y > vs.y:
+			bad.append("%s outside safe area+%d px at %s" % [names[i], margin, r])
+		if r.size.x + 0.5 < l.get_minimum_size().x or l.clip_text:
+			bad.append("%s clipped (%d < %d px)" % [names[i], r.size.x, l.get_minimum_size().x])
+		if r.intersects(pause_r):
+			bad.append("%s under the Pause button" % names[i])
+		if i > 0:
+			gaps.append(r.position.x - prev.end.x)
+		prev = r
+	check(bad.is_empty(), "REQ-CORE-02", "%s: resource labels fully visible inside the safe area with a %d px margin (%s)" % [where, margin, bad])
+	check(gaps.all(func(g): return g >= 16.0 and absf(g - gaps[0]) < 1.0), "REQ-CORE-02", "%s: resource labels are separate and evenly spaced (gaps %s)" % [where, gaps])
+	check(pause_r.end.x <= vs.x - right_inset and pause_r.position.x >= 0, "REQ-CORE-02", "%s: Pause button inside the safe area (%s)" % [where, pause_r])
+
+func scenario_resource_bar():
+	## #57: the top bar must not start at x=0 where rounded corners and the camera cutout hide "Food".
+	_check_resource_bar("default safe area")
+	# Real touch use: select the Town Center, train a villager (food changes), check again.
+	var tc := town_center()
+	await tap_world(tc.global_position)
+	await tap_button("Train Villager")
+	await frames(4)
+	await snap("resource_bar")
+	_check_resource_bar("after touch play")
+	# A phone with a 110 px camera cutout on the left and 40 px of insets on the right.
+	ui.layout_resource_bar(110.0, 40.0)
+	await frames(3)
+	await snap("resource_bar_cutout")
+	_check_resource_bar("simulated cutout 110 px left / 40 px right", 110.0, 40.0)
+	ui.apply_safe_area()
+	await frames(2)
+
 func scenario_gather():
 	var tc := town_center()
 	var v = get_tree().get_nodes_in_group("villagers")[0]
@@ -564,7 +610,44 @@ func scenario_train_villager():
 	check(ok, "REQ-TC-02", "a new villager appears")
 	check(gm.population == pop0 + 1, "REQ-VIL-01", "population increases by 1")
 
+## #56: tapping a building you can't afford shows a message a player can actually read on a phone.
+func _check_not_enough_resources_msg():
+	give_resources(0)
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	if not check(await tap_button("Lumber"), "REQ-CORE-02", "Lumber Mill button visible with a villager selected"):
+		return
+	await frames(3)
+	await snap("not_enough_resources")
+	var p: Control = ui.resource_msg_panel
+	var l: Label = ui.resource_msg_label
+	if not check(p != null and p.is_visible_in_tree(), "REQ-CORE-02", "not-enough-resources message shown after tapping an unaffordable building"):
+		return
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var r := p.get_global_rect()
+	check(vs.grow(-8.0).encloses(r), "REQ-CORE-02", "message fully inside the viewport (%s)" % r)
+	check(absf(r.get_center().x - vs.size.x / 2.0) < 2.0, "REQ-CORE-02", "message centred horizontally (centre x %.0f)" % r.get_center().x)
+	var covered: Array[String] = []
+	for c in [ui.build_panel, ui.info_panel, ui.group_panel, ui.get_node("ResourceBar"), ui.pause_button]:
+		if c is Control and c.is_visible_in_tree() and c.get_global_rect().intersects(r):
+			covered.append(str(c.name))
+	check(covered.is_empty() and p.z_index > ui.build_panel.z_index, "REQ-CORE-02", "message not behind or under other panels (overlaps %s)" % [covered])
+	var fs := l.get_theme_font_size("font_size")
+	check(fs >= 18, "REQ-CORE-02", "message text large enough for a phone (%d px)" % fs)
+	var fg: Color = l.get_theme_color("font_color")
+	var bg: Color = (p.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+	var lum := func(c: Color): return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+	var ratio: float = (lum.call(fg) + 0.05) / (lum.call(bg) + 0.05)
+	check(ratio >= 4.5, "REQ-CORE-02", "message contrast >= 4.5:1 (%.1f)" % ratio)
+	check("Wood" in l.text and "30" in l.text, "REQ-CORE-02", "message says what is missing ('%s')" % l.text)
+	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "no build mode for an unaffordable building")
+	await get_tree().create_timer(2.0, true, false, true).timeout
+	check(p.is_visible_in_tree(), "REQ-CORE-02", "message still readable after 2 s")
+	await get_tree().create_timer(1.5, true, false, true).timeout
+	check(not p.visible, "REQ-CORE-02", "message hides itself after about 3 s")
+
 func scenario_build_house():
+	await _check_not_enough_resources_msg()
 	give_resources(500)
 	var tc := town_center()
 	var v = get_tree().get_nodes_in_group("villagers")[0]
@@ -862,6 +945,59 @@ func scenario_touch_targets():
 		_check_touch_targets("pause menu")
 		await tap_button("Resume")
 	check(not get_tree().paused, "REQ-CORE-02", "game resumes after pause menu")
+	await _check_tc_panel_layout()
+
+## #55: the Town Center panel groups its status lines, then lists its action buttons in one aligned
+## column (every button >= 48 px, D-015), and hides the unit-only Set Role / Stance rows.
+func _check_tc_panel_layout():
+	var tc := town_center()
+	# A garrisoned villager, so "Ungarrison All" shows too. (Garrisoned through the game, not the Garrison
+	# button: that button is drawn off-screen after re-selecting a villager, tracked separately.)
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(4)
+	var role_row: Control = ui.get_node("InfoPanel/InfoContent/RoleLabel")
+	check(role_row.is_visible_in_tree(), "REQ-CORE-02", "villager panel still shows its Set Role row")
+	v.command_garrison(tc)
+	check(await wait_until(func(): return tc.garrisoned_units.has(v), 60.0), "REQ-VIL-04", "villager garrisoned in the Town Center")
+	await tap_world(tc.global_position)
+	await frames(6)
+	await snap("tc_panel_layout")
+	var hidden_rows: Array[String] = []
+	for path in ["RoleLabel", "RoleButtons", "StanceLabel", "StanceButtons"]:
+		if (ui.get_node("InfoPanel/InfoContent/" + path) as Control).is_visible_in_tree():
+			hidden_rows.append(path)
+	check(hidden_rows.is_empty(), "REQ-CORE-02", "Town Center panel hides unit-only rows (shown: %s)" % [hidden_rows])
+	var items: Array = ui.abilities_container.get_children().filter(func(c): return c is Control and c.visible and not c.is_queued_for_deletion())
+	var btns: Array = items.filter(func(c): return c is Button)
+	var names: Array = btns.map(func(b): return b.text.replace("\n", " ").get_slice(" (", 0).get_slice(" 200", 0))
+	check(names.size() >= 3 and names[0].begins_with("Train Villager") and names[1] == "Ungarrison All" and names[2].begins_with("Upgrade"),
+		"REQ-CORE-02", "Town Center actions listed in order: Train Villager, Ungarrison All, Upgrade (%s)" % [names])
+	var col_ok := true
+	var small: Array[String] = []
+	for b in btns:
+		var r: Rect2 = b.get_global_rect()
+		if absf(r.position.x - btns[0].get_global_rect().position.x) > 0.5 or absf(r.size.x - btns[0].get_global_rect().size.x) > 0.5:
+			col_ok = false
+		if r.size.y < TOUCH_MIN or r.size.x < TOUCH_MIN:
+			small.append("%s %dx%d" % [b.text, r.size.x, r.size.y])
+	check(col_ok, "REQ-CORE-02", "Town Center buttons aligned in one column of equal width")
+	check(small.is_empty(), "REQ-CORE-02", "Town Center buttons >= 48 px (D-015) (too small: %s)" % [small])
+	# Status lines (labels) come before the separator, actions after it; nothing overlaps; all inside the panel.
+	var first_btn := items.find(btns[0]) if btns.size() > 0 else items.size()
+	var sep := items.find_custom(func(c): return c is HSeparator)
+	var labels_ok: bool = items.slice(0, first_btn).all(func(c): return c is Label or c is HSeparator) and sep >= 0 and sep < first_btn
+	check(labels_ok, "REQ-CORE-02", "status lines grouped above the action buttons")
+	var panel_r: Rect2 = ui.info_panel.get_global_rect()
+	var bad: Array[String] = []
+	for i in items.size():
+		var r: Rect2 = items[i].get_global_rect()
+		if not panel_r.encloses(r):
+			bad.append("%s outside panel" % items[i].name)
+		if i > 0 and items[i - 1].get_global_rect().end.y > r.position.y + 0.5:
+			bad.append("%s overlaps the row above" % items[i].name)
+	check(bad.is_empty(), "REQ-CORE-02", "Town Center panel rows stacked without overlap inside the panel (%s)" % [bad])
+	await tap_button("Ungarrison All")
 
 func scenario_damage_numbers():
 	## Floating combat text colors (REQ-CMB-04, D-009). Regression for #19: normal hits were yellow,
