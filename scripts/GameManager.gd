@@ -284,6 +284,11 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 			for unit in selected_units:
 				if unit.has_method("set_attack_target"):
 					unit.set_attack_target(tapped_unit)
+	elif tapped_building != null and tapped_building.is_in_group("player_buildings") \
+			and tapped_building.get("build_state") == 1 and _selection_can_build():
+		# With villagers selected, a tap on your own construction site sends them
+		# to build it; a phone has no right-click (issue #46, REQ-VIL-03, REQ-BLD-03).
+		_command_selected_build(tapped_building)
 	elif tapped_building != null and tapped_building.is_in_group("player_buildings"):
 		_deselect_all()
 		_select_building(tapped_building)
@@ -315,6 +320,21 @@ func _selection_can_move() -> bool:
 		if is_instance_valid(unit) and unit.has_method("move_to"):
 			return true
 	return false
+
+func _selection_can_build() -> bool:
+	for unit in selected_units:
+		if is_instance_valid(unit) and unit.has_method("command_build"):
+			return true
+	return false
+
+# Selected villagers build the site; ones already building it stay on it.
+func _command_selected_build(site: Node):
+	for unit in selected_units:
+		if not is_instance_valid(unit) or not unit.has_method("command_build"):
+			continue
+		if unit.get("build_target") == site and unit.get("state") == 3:  # Villager.State.BUILDING
+			continue
+		unit.command_build(site)
 
 func _selection_can_gather() -> bool:
 	for unit in selected_units:
