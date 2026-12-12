@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "game_over_pause", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -515,6 +515,18 @@ func scenario_villager_hurt():
 	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
+
+func scenario_game_over_pause():
+	## After the game ends only the game-over screen takes input: Pause is hidden and can't open
+	## the pause menu on top of it (REQ-CORE-02). Regression for #16.
+	gm.notify_game_over(false)
+	await frames(3)
+	check(not ui.pause_button.is_visible_in_tree(), "REQ-CORE-02", "Pause button hidden after game over")
+	ui._on_pause_pressed()  # even if a stale press arrives, the menu must not open
+	await frames(3)
+	check(not ui.pause_menu.visible and not get_tree().paused, "REQ-CORE-02", "pause menu stays closed and game not paused after game over")
+	check(find_button("Resume") == null and find_button("Quit to Menu") == null, "REQ-CORE-02", "no pause-menu buttons over the game-over screen")
+	check(ui.game_over_screen.visible, "REQ-CORE-02", "game-over screen shown")
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
