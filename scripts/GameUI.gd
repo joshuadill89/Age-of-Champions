@@ -484,7 +484,10 @@ func _on_pause_pressed():
 func _on_resume_pressed():
 	if game_manager: game_manager.resume_game()
 	pause_menu.visible = false
-func _on_quit_pressed(): get_tree().quit()
+func _on_quit_pressed():
+	# Pause-menu Quit returns to the start screen (REQ-FLOW-10, D-014); the old game is freed with its scene.
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/StartScreen.tscn")
 func _on_new_game_pressed(): get_tree().reload_current_scene()
 func _on_exit_pressed(): get_tree().quit()
 
