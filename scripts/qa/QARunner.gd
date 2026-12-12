@@ -10,7 +10,9 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "touch_targets", "monkey"]
+const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
+const MIN_BTN_FONT := 12
 
 var active := false
 var out_dir := "user://qa"
@@ -316,7 +318,7 @@ func tap_button(prefix: String) -> bool:
 	if b == null:
 		return false
 	var r: Rect2 = b.get_global_rect()
-	if r.size.y < 40.0 or r.size.x < 40.0:
+	if r.size.y < TOUCH_MIN or r.size.x < TOUCH_MIN:
 		_violation("small_btn_" + prefix, "button '%s' is %dx%d px; touch targets should be >= 48 px (CLAUDE.md)" % [prefix, r.size.x, r.size.y])
 	await tap_screen(r.get_center())
 	return true
@@ -515,6 +517,47 @@ func scenario_villager_hurt():
 	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
+
+## Every visible button is touch-sized (>= 48 px), fully on screen, with readable text (D-015, #2).
+func _check_touch_targets(where: String):
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var small: Array[String] = []
+	var off: Array[String] = []
+	var tiny_font: Array[String] = []
+	var n := 0
+	for b in visible_buttons():
+		if not (b is Button) or not is_instance_valid(b):
+			continue
+		n += 1
+		var r: Rect2 = b.get_global_rect()
+		var label: String = b.text.replace("\n", " ")
+		if r.size.x < TOUCH_MIN or r.size.y < TOUCH_MIN:
+			small.append("%s %dx%d" % [label, r.size.x, r.size.y])
+		if not vs.encloses(r.grow(-1.0)):
+			off.append("%s at %s" % [label, r.position])
+		if b.get_theme_font_size("font_size") < MIN_BTN_FONT:
+			tiny_font.append("%s %d" % [label, b.get_theme_font_size("font_size")])
+	check(n > 0 and small.is_empty(), "REQ-CORE-02", "%s: %d buttons, all >= 48 px (too small: %s)" % [where, n, small])
+	check(off.is_empty(), "REQ-CORE-02", "%s: all buttons fully on screen (off: %s)" % [where, off])
+	check(tiny_font.is_empty(), "REQ-CORE-02", "%s: button text >= %d (too small: %s)" % [where, MIN_BTN_FONT, tiny_font])
+
+func scenario_touch_targets():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(4)
+	await snap("touch_villager")
+	_check_touch_targets("villager selected (build panel)")
+	await tap_world(tc.global_position)
+	await frames(4)
+	await snap("touch_tc")
+	_check_touch_targets("Town Center selected")
+	if await tap_button("Pause"):
+		await frames(4)
+		await snap("touch_pause")
+		_check_touch_targets("pause menu")
+		await tap_button("Resume")
+	check(not get_tree().paused, "REQ-CORE-02", "game resumes after pause menu")
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.

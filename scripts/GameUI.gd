@@ -32,6 +32,10 @@ var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
 
+# D-015 / REQ-CORE-02: every button at least 48 px at 1280x720; button text at least 12.
+const TOUCH_MIN := 48
+const BTN_FONT := 12
+
 func _ready():
 	# Make UI panels consume mouse events so they don't reach the game world
 	mouse_filter = Control.MOUSE_FILTER_IGNORE  # Root ignores - children handle
@@ -157,7 +161,7 @@ func _build_dynamic_buttons(unit):
 	for role in available_roles:
 		var btn = Button.new()
 		btn.text = role
-		btn.custom_minimum_size = Vector2(60, 28)
+		btn.custom_minimum_size = Vector2(60, TOUCH_MIN)
 		if role == current_role: btn.modulate = Color(1,1,0)
 		var r = role
 		btn.pressed.connect(func():
@@ -175,7 +179,7 @@ func _build_dynamic_buttons(unit):
 			if stance == "Aggressive" and current_role == "Healer": continue
 			var btn = Button.new()
 			btn.text = stance
-			btn.custom_minimum_size = Vector2(70, 28)
+			btn.custom_minimum_size = Vector2(70, TOUCH_MIN)
 			if stance == current_stance: btn.modulate = Color(1,1,0)
 			var s = stance
 			btn.pressed.connect(func():
@@ -213,7 +217,7 @@ func _build_building_buttons(building):
 			if gcount > 0:
 				var ug = Button.new()
 				ug.text = "Ungarrison All"
-				ug.custom_minimum_size = Vector2(130, 28)
+				ug.custom_minimum_size = Vector2(130, TOUCH_MIN)
 				ug.pressed.connect(func(): _ungarrison_all(building))
 				to_add.append(ug)
 
@@ -250,8 +254,8 @@ func _build_building_buttons(building):
 				var can_train = food_amt >= 20 and pop < cap
 				var cv = Button.new()
 				cv.text = "Train Villager (20 Food)"
-				cv.custom_minimum_size = Vector2(160, 30)
-				cv.add_theme_font_size_override("font_size", 11)
+				cv.custom_minimum_size = Vector2(160, TOUCH_MIN)
+				cv.add_theme_font_size_override("font_size", BTN_FONT)
 				cv.disabled = not can_train
 				cv.pressed.connect(func(): _train_villager(building))
 				to_add.append(cv)
@@ -266,8 +270,8 @@ func _build_building_buttons(building):
 				var can_up = champs.size() >= need and (gm and gm.can_afford(need_res))
 				var up = Button.new()
 				up.text = "Upgrade Lv%d→%d\n%d each, %d champions" % [tc_lvl, tc_lvl+1, cost_each, need]
-				up.custom_minimum_size = Vector2(160, 42)
-				up.add_theme_font_size_override("font_size", 10)
+				up.custom_minimum_size = Vector2(160, TOUCH_MIN)
+				up.add_theme_font_size_override("font_size", BTN_FONT)
 				up.disabled = not can_up
 				up.modulate = Color(1,1,1) if can_up else Color(0.6,0.6,0.6)
 				up.pressed.connect(func(): _upgrade_tc(building, gm, need_res))
@@ -338,8 +342,8 @@ func _add_military_training_buttons(building, btype: int, to_add: Array):
 		var can_train = can_afford and has_pop and trained < max_champions and not missing_sanctum
 		var btn = Button.new()
 		btn.text = "Train %s (20 Gold)" % cname
-		btn.custom_minimum_size = Vector2(180, 28)
-		btn.add_theme_font_size_override("font_size", 10)
+		btn.custom_minimum_size = Vector2(180, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		btn.disabled = not can_train
 		if missing_sanctum:
 			btn.tooltip_text = "Requires a completed Sanctum"
@@ -448,6 +452,7 @@ func _show_group_panel(units: Array):
 		c.add_child(hp)
 		var btn = Button.new()
 		btn.text = "Select"
+		btn.custom_minimum_size = Vector2(0, TOUCH_MIN)
 		btn.pressed.connect(func(): if game_manager: game_manager.handle_tap(unit.global_position, Vector2.ZERO))
 		c.add_child(btn)
 		group_hbox.add_child(c)
@@ -513,6 +518,7 @@ func _create_build_panel():
 	build_panel.offset_top = -260
 	build_panel.offset_right = 310
 	build_panel.offset_bottom = -8
+	build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # taller buttons: grow upward, stay on screen
 	build_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	build_panel.z_index = 10
 	add_child(build_panel)
@@ -546,8 +552,8 @@ func _create_build_panel():
 	for b in civ_buildings:
 		var btn = Button.new()
 		btn.text = b[1]
-		btn.custom_minimum_size = Vector2(95, 36)
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.custom_minimum_size = Vector2(95, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		var btype = b[0]
 		btn.pressed.connect(func(): _try_build(btype))
 		civ_grid.add_child(btn)
@@ -572,15 +578,15 @@ func _create_build_panel():
 	for b in mil_buildings:
 		var btn = Button.new()
 		btn.text = b[1]
-		btn.custom_minimum_size = Vector2(95, 36)
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.custom_minimum_size = Vector2(95, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		var btype = b[0]
 		btn.pressed.connect(func(): _try_build(btype))
 		mil_grid.add_child(btn)
 
 	var cancel = Button.new()
 	cancel.text = "Cancel Build"
-	cancel.custom_minimum_size = Vector2(0, 30)
+	cancel.custom_minimum_size = Vector2(0, TOUCH_MIN)
 	cancel.mouse_filter = Control.MOUSE_FILTER_STOP
 	cancel.visible = false
 	cancel.pressed.connect(func(): if build_manager: build_manager.exit_build_mode())
