@@ -9,9 +9,10 @@ var level: int         = 1
 var armor_type: String = ""  # No armor reduction
 
 # Wave spawning
-const WAVE_SPAWN_INTERVAL: float = 90.0   # seconds between goblin attack waves
+const FIRST_WAVE_DELAY: float    = 300.0  # first wave at 5 min (REQ-ENEMY-01, D-013)
+const WAVE_SPAWN_INTERVAL: float = 90.0   # then one every 90 s (REQ-ENEMY-01, D-013)
 const MAX_ENEMIES_ALIVE: int     = 16
-var wave_timer: float  = 120.0  # First wave after 2 min
+var wave_timer: float  = FIRST_WAVE_DELAY
 var wave_number: int   = 0
 var boss_spawned: bool = false
 

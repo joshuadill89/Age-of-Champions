@@ -10,7 +10,11 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "champion_cap", "building_fire_and_builders", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
+const GAME_SCENE := "res://scenes/Main.tscn"
+const START_SCENE := "res://scenes/StartScreen.tscn"
+const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
+const MIN_BTN_FONT := 12
 
 var active := false
 var out_dir := "user://qa"
@@ -30,6 +34,7 @@ var screenshots: Array = []
 var _violation_keys := {}
 var _stuck_track := {}           # unit instance_id -> {pos, since}
 var _touch_id := 0
+var _monkey_recent: Array[String] = []  # last monkey actions, for exit diagnostics
 
 # ─────────────────────────────────────────────────────────────────────────
 func _ready():
@@ -47,6 +52,22 @@ func _ready():
 	seed(rng.seed)  # reproducible map generation for the first game
 	print("[QA] starting scenarios=%s seed=%d speed=%.1f out=%s" % [scenarios, rng.seed, speed, out_dir])
 	_run.call_deferred()
+
+## Game code calls this before closing the app or leaving the game (Exit / Quit buttons).
+## Returns true when the caller must NOT close the app: in QA mode an app exit is recorded as a
+## failure (with the monkey's last actions) instead of ending the run without a report.
+## `closes_app` = false is Quit to Menu, which only the start_screen scenario expects.
+func exit_requested(source: String, closes_app: bool) -> bool:
+	if not active:
+		return false
+	var expected: bool = not closes_app and current.get("scenario", "") == "start_screen"
+	if not expected:
+		var msg := "app %s requested by %s (last monkey actions: %s)" % [
+			"exit" if closes_app else "quit to menu", source, ", ".join(_monkey_recent)]
+		print("[QA]   ! " + msg)
+		if not current.is_empty():
+			check(false, "REQ-CORE-02", "unexpected " + msg)
+	return closes_app
 
 func _parse_args() -> Dictionary:
 	var d := {}
@@ -78,18 +99,27 @@ func _run():
 	_write_report((Time.get_ticks_msec() - t0) / 1000.0)
 
 func _fresh_game():
+	## QA skips the start screen (REQ-FLOW-10): it loads the game scene directly, like New Game does.
 	Engine.time_scale = 1.0
 	get_tree().paused = false
-	var old_main = main
-	if old_main != null:
-		seed(rng.seed)  # same map for every scenario in a run
-		get_tree().reload_current_scene()  # deferred: wait until the old scene is really gone
+	seed(rng.seed)  # same map for every scenario in a run
+	var old_scene = get_tree().current_scene
+	get_tree().change_scene_to_file(GAME_SCENE)  # deferred: wait until the old scene is really gone
+	if not await _await_game(old_scene):
+		push_error("[QA] game did not start")
+		return
+	await wait(0.5)
+	print("[QA]   (fresh game: resources=%s villagers=%d)" % [gm.get_resources(), _count_in(main, "villagers")])
+	Engine.time_scale = speed
+
+## Waits until a new game scene (not `old_scene`) is fully set up, then points main/gm/ui/camera at it.
+func _await_game(old_scene) -> bool:
 	main = null
 	gm = null
 	for i in 900:
 		await get_tree().process_frame
 		var cs = get_tree().current_scene
-		if cs == null or (old_main != null and is_instance_valid(old_main) and cs == old_main):
+		if cs == null or (is_instance_valid(old_scene) and cs == old_scene):
 			continue
 		if cs.has_node("GameManager"):
 			var g = cs.get_node("GameManager")
@@ -98,14 +128,24 @@ func _fresh_game():
 				gm = g
 				break
 	if main == null:
-		push_error("[QA] game did not start")
-		return
+		return false
 	ui = main.get_game_ui()
 	camera = main.get_camera()
 	_stuck_track.clear()
-	await wait(0.5)
-	print("[QA]   (fresh game: resources=%s villagers=%d)" % [gm.get_resources(), _count_in(main, "villagers")])
-	Engine.time_scale = speed
+	return true
+
+## Waits until the start screen is the current scene; points `ui` at it so button helpers work there.
+func _await_start_screen() -> bool:
+	for i in 900:
+		await get_tree().process_frame
+		var cs = get_tree().current_scene
+		if cs != null and cs.is_in_group("start_screen"):
+			main = null
+			gm = null
+			ui = cs
+			await frames(2)
+			return true
+	return false
 
 func _count_in(scene: Node, group: String) -> int:
 	var n := 0
@@ -246,9 +286,17 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 	Input.parse_input_event(ev)
 
 func tap_screen(pos: Vector2):
+	# A real tap lasts ~0.1 s whatever the frame rate. Deliver press and release right away with a real
+	# 80 ms gap; waiting whole frames made taps "long presses" on slow CI runners (Main.gd: >= 0.28 s).
+	var t0 := Time.get_ticks_msec()
 	touch(pos, true)
-	await frames(2)
+	Input.flush_buffered_events()
+	OS.delay_msec(80)
 	touch(pos, false)
+	Input.flush_buffered_events()
+	var held := Time.get_ticks_msec() - t0
+	if held >= 250:
+		print("[QA]   ! slow tap: held %d ms (Main.gd ignores taps >= 280 ms; fps=%d)" % [held, Engine.get_frames_per_second()])
 	await frames(3)
 
 func tap_world(world: Vector2):
@@ -316,7 +364,7 @@ func tap_button(prefix: String) -> bool:
 	if b == null:
 		return false
 	var r: Rect2 = b.get_global_rect()
-	if r.size.y < 40.0 or r.size.x < 40.0:
+	if r.size.y < TOUCH_MIN or r.size.x < TOUCH_MIN:
 		_violation("small_btn_" + prefix, "button '%s' is %dx%d px; touch targets should be >= 48 px (CLAUDE.md)" % [prefix, r.size.x, r.size.y])
 	await tap_screen(r.get_center())
 	return true
@@ -560,6 +608,95 @@ func scenario_build_house():
 	await snap("house_built")
 	check(ok, "REQ-HOUSE-01", "completed house adds +5 population cap (cap %d → %d)" % [cap0, gm.population_cap])
 
+func scenario_build_existing_site():
+	## #46: on touch, villagers selected after a building was placed must still be able to build it
+	## (REQ-VIL-03), so more builders can be added to a site (REQ-BLD-03). A phone has no right-click.
+	give_resources(500)
+	var tc := town_center()
+	var vs := get_tree().get_nodes_in_group("villagers")
+	if not check(vs.size() >= 2, "REQ-VIL-03", "two villagers to work with"):
+		return
+	var v = vs[0]
+	var v2 = vs[1]
+	gm._deselect_all()
+	var site = gm.build_manager._create_building_instance(1)  # House
+	site.global_position = walkable_spot(tc.global_position, 260, 520)
+	site.start_construction()
+	main.get_buildings_layer().add_child(site)
+	site.max_health = 5000.0  # keep it under construction for the whole scenario
+	await frames(3)
+	check(v.get("build_target") == null and v2.get("build_target") == null, "REQ-VIL-03", "no villager is building the site yet")
+
+	await tap_world(v.global_position)
+	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
+		return
+	var hp0: float = site.health
+	await tap_world(site.global_position)
+	await snap("build_site_tapped")
+	var ok := await wait_until(func(): return v.get("build_target") == site, 5.0)
+	check(ok and not gm.get_selected_units().has(site) and gm.get_selected_units().has(v), "REQ-VIL-03",
+		"tapping a construction site with a villager selected orders it to build (build_target=%s, state=%s)" % [str(v.get("build_target")), str(v.get("state"))])
+	ok = await wait_until(func(): return site.health > hp0 + 10.0, 60.0)
+	check(ok, "REQ-VIL-03", "the site's HP rises once the villager arrives (%.0f → %.0f)" % [hp0, site.health])
+
+	# Tapping the site again leaves a villager that is already building on it.
+	await wait_until(func(): return v.global_position.distance_to(site.global_position) < 70.0, 10.0)
+	var away: Vector2 = (site.global_position - v.global_position).normalized() * 20.0
+	await tap_world(site.global_position + away)
+	await wait(1.0)
+	check(v.get("build_target") == site and v.get("state") == 3 and v.global_position.distance_to(site.global_position) < 70.0,
+		"REQ-VIL-03", "a villager already building stays on the site when it is tapped again (state=%s, dist %.0f)" % [str(v.get("state")), v.global_position.distance_to(site.global_position)])
+
+	# A second villager can be added to the site later (REQ-BLD-03).
+	await tap_world(v2.global_position)
+	if not check(gm.get_selected_units().has(v2) and not gm.get_selected_units().has(v), "REQ-CORE-02", "tapping the second villager selects only it"):
+		return
+	await tap_world(site.global_position + away)
+	ok = await wait_until(func(): return v2.get("build_target") == site, 5.0)
+	check(ok and v.get("build_target") == site, "REQ-BLD-03", "a second villager is added to an existing site by touch (builders: %s, %s)" % [str(v.get("build_target")), str(v2.get("build_target"))])
+	await wait_until(func(): return v2.global_position.distance_to(site.global_position) < 70.0, 30.0)
+	var h1: float = site.health
+	await wait(2.0)
+	await snap("build_site_two_builders")
+	check(site.health - h1 > 0.0, "REQ-BLD-03", "two villagers build the site (+%.0f HP in 2 s)" % (site.health - h1))
+
+	# A tap on a completed building still selects it, even with a villager selected.
+	await tap_world(tc.global_position)
+	check(gm.get_selected_units().has(tc) and v2.get("build_target") == site, "REQ-CORE-02",
+		"with a villager selected, tapping a completed building selects it (selected=%s)" % str(gm.get_selected_units()))
+	gm._deselect_all()
+
+func scenario_garrison_touch():
+	## #49 / D-018: with villagers selected, a Garrison button sends them into the nearest Town Center
+	## with room (REQ-VIL-04); with the Town Center selected, "Ungarrison All" lets them out again.
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	gm._deselect_all()
+	v.global_position = walkable_spot(tc.global_position, 220, 400)  # make it walk there
+	await frames(2)
+	check(find_button("Garrison") == null, "REQ-VIL-04", "no Garrison button with nothing selected")
+	await tap_world(v.global_position)
+	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
+		return
+	await snap("garrison_button")
+	if not check(await tap_button("Garrison"), "REQ-VIL-04", "a Garrison button shows while a villager is selected (D-018)"):
+		return
+	check(v.get("garrison_target") == tc, "REQ-VIL-04", "tapping Garrison sends the villager to the Town Center (target=%s)" % str(v.get("garrison_target")))
+	var ok := await wait_until(func(): return v.get("state") == 6 and tc.garrisoned_units.has(v), 60.0)
+	check(ok and not v.visible, "REQ-VIL-04", "the villager ends up garrisoned in the Town Center (state=%s, garrison %d/%d)" % [str(v.get("state")), tc.garrisoned_units.size(), tc.max_garrison])
+
+	# Let it out again by touch: tap the Town Center, then "Ungarrison All".
+	await tap_world(tc.global_position)
+	if not check(gm.get_selected_units() == [tc], "REQ-CORE-02", "tapping the Town Center selects it (selected=%s)" % str(gm.get_selected_units())):
+		return
+	await snap("garrison_tc_panel")
+	if not check(await tap_button("Ungarrison All"), "REQ-VIL-04", "the selected Town Center shows an Ungarrison All button"):
+		return
+	await frames(3)
+	check(tc.garrisoned_units.is_empty() and v.visible and v.get("state") == 0, "REQ-VIL-04",
+		"Ungarrison All lets the villager out (state=%s, visible=%s, garrison %d)" % [str(v.get("state")), str(v.visible), tc.garrisoned_units.size()])
+	gm._deselect_all()
+
 func scenario_combat():
 	give_resources(500)
 	var tc := town_center()
@@ -684,6 +821,47 @@ func scenario_villager_hurt():
 	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
+
+## Every visible button is touch-sized (>= 48 px), fully on screen, with readable text (D-015, #2).
+func _check_touch_targets(where: String):
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var small: Array[String] = []
+	var off: Array[String] = []
+	var tiny_font: Array[String] = []
+	var n := 0
+	for b in visible_buttons():
+		if not (b is Button) or not is_instance_valid(b):
+			continue
+		n += 1
+		var r: Rect2 = b.get_global_rect()
+		var label: String = b.text.replace("\n", " ")
+		if r.size.x < TOUCH_MIN or r.size.y < TOUCH_MIN:
+			small.append("%s %dx%d" % [label, r.size.x, r.size.y])
+		if not vs.encloses(r.grow(-1.0)):
+			off.append("%s at %s" % [label, r.position])
+		if b.get_theme_font_size("font_size") < MIN_BTN_FONT:
+			tiny_font.append("%s %d" % [label, b.get_theme_font_size("font_size")])
+	check(n > 0 and small.is_empty(), "REQ-CORE-02", "%s: %d buttons, all >= 48 px (too small: %s)" % [where, n, small])
+	check(off.is_empty(), "REQ-CORE-02", "%s: all buttons fully on screen (off: %s)" % [where, off])
+	check(tiny_font.is_empty(), "REQ-CORE-02", "%s: button text >= %d (too small: %s)" % [where, MIN_BTN_FONT, tiny_font])
+
+func scenario_touch_targets():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(4)
+	await snap("touch_villager")
+	_check_touch_targets("villager selected (build panel)")
+	await tap_world(tc.global_position)
+	await frames(4)
+	await snap("touch_tc")
+	_check_touch_targets("Town Center selected")
+	if await tap_button("Pause"):
+		await frames(4)
+		await snap("touch_pause")
+		_check_touch_targets("pause menu")
+		await tap_button("Resume")
+	check(not get_tree().paused, "REQ-CORE-02", "game resumes after pause menu")
 
 func scenario_damage_numbers():
 	## Floating combat text colors (REQ-CMB-04, D-009). Regression for #19: normal hits were yellow,
@@ -878,6 +1056,147 @@ func scenario_building_fire_and_builders():
 	var ratio: float = db / da if da > 0.0 else 0.0
 	check(da > 0.0 and ratio > 1.6 and ratio < 2.4, "REQ-BLD-03", "2 builders build ~2x as fast as 1 (+%.1f vs +%.1f HP in 2 s, ratio %.2f)" % [da, db, ratio])
 
+func scenario_raid_timing():
+	## Goblin raids: first wave at 5 min, then every 90 s (REQ-ENEMY-01, D-013). Regression for #20.
+	var bases := get_tree().get_nodes_in_group("enemy_base")
+	if not check(bases.size() >= 1, "REQ-ENEMY-01", "goblin base exists"):
+		return
+	var base = bases[0]
+	var t := 0.0
+	var first_at := -1.0
+	var second_at := -1.0
+	var seen_waves := 0
+	Engine.time_scale = 20.0  # fast-forward; timings below are measured in game time
+	while t < 420.0 and second_at < 0.0 and is_instance_valid(base):
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if first_at < 0.0 and base.wave_number >= 1:
+			first_at = t
+		if base.wave_number >= 2:
+			second_at = t
+		if base.wave_number > seen_waves:
+			seen_waves = base.wave_number
+			# Remove the raiders so they can't destroy the undefended base before the next wave is timed.
+			for e in get_tree().get_nodes_in_group("enemy_units"):
+				e.queue_free()
+	Engine.time_scale = speed
+	# The base's timer started a moment before this scenario (game setup), so allow a few seconds early.
+	check(first_at >= 290.0 and first_at <= 305.0, "REQ-ENEMY-01", "first goblin wave at ~5 min (game time %.1f s)" % first_at)
+	var gap := second_at - first_at if first_at >= 0.0 and second_at >= 0.0 else -1.0
+	check(gap >= 85.0 and gap <= 95.0, "REQ-ENEMY-01", "second goblin wave ~90 s after the first (gap %.1f s)" % gap)
+
+## More touch-target coverage (D-015, #2): champion role/stance, Barracks training, group panel, Cancel Build, game over.
+func scenario_touch_targets_more():
+	give_resources(500)
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	var BScript = load("res://scripts/Building.gd")
+	var ks: Array = []
+	for i in 2:
+		var k = CScript.new()
+		k.champion_class = 1
+		k.unit_name = "QA Knight %d" % i
+		main.get_units_layer().add_child(k)
+		k.global_position = walkable_spot(tc.global_position, 160, 400)
+		ks.append(k)
+	var b = BScript.new()
+	b.building_type = 7  # BARRACKS
+	main.get_buildings_layer().add_child(b)
+	b.global_position = walkable_spot(tc.global_position, 260, 500)
+	await frames(3)
+	b._complete_construction()
+	await frames(3)
+	await tap_world(ks[0].global_position)
+	await frames(4)
+	await snap("touch_champion")
+	_check_touch_targets("champion selected (role/stance)")
+	await tap_world(b.global_position)
+	await frames(4)
+	await snap("touch_barracks")
+	check(find_button("Train") != null, "REQ-CORE-02", "Barracks shows a Train button")
+	_check_touch_targets("Barracks selected")
+	gm.selected_units = ks.duplicate()
+	gm.emit_signal("unit_selected", gm.selected_units)
+	await frames(4)
+	await snap("touch_group")
+	_check_touch_targets("group of 2 champions selected")
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(2)
+	if await tap_button("House"):
+		await frames(4)
+		await snap("touch_build_mode")
+		check(find_button("Cancel") != null, "REQ-CORE-02", "Cancel Build visible in build mode")
+		_check_touch_targets("build mode")
+		await tap_button("Cancel")
+	var ui = main.game_ui
+	ui.show_game_over(false)
+	await frames(4)
+	await snap("touch_game_over")
+	_check_touch_targets("game over screen")
+	ui.game_over_screen.visible = false
+
+func _check_start_screen(where: String):
+	var ng := find_button("New Game")
+	var ex := find_button("Exit")
+	check(ng != null and ex != null, "REQ-FLOW-10", "%s: start screen shows New Game and Exit" % where)
+	_check_touch_targets("start screen (%s)" % where)
+
+func _check_fresh_game(where: String):
+	var r: Dictionary = gm.get_resources()
+	check(get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "%s: exactly one Town Center" % where)
+	check(r["food"] == 20 and r["wood"] == 20 and r["gold"] == 20 and r["stone"] == 20, "REQ-START-03", "%s: 20 of each resource (got %s)" % [where, r])
+	check(_count_in(main, "villagers") == 2 and get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "%s: 2 villagers, no leftover units" % where)
+	check(get_tree().get_nodes_in_group("enemy_units").size() == 0, "REQ-FLOW-10", "%s: no leftover goblins" % where)
+	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-10", "%s: game not paused" % where)
+	check(not gm.game_lost and not gm.game_won and not ui.pause_menu.visible, "REQ-FLOW-10", "%s: no game-over or pause menu showing" % where)
+
+func scenario_start_screen():
+	## REQ-FLOW-10 / D-014: the app opens on a start screen (New Game + Exit, touch-sized); New Game starts
+	## a normal game; Pause -> Quit returns to the start screen; New Game again gives a fresh game.
+	Engine.time_scale = 1.0
+	check(ProjectSettings.get_setting("application/run/main_scene") == START_SCENE, "REQ-FLOW-10", "the app opens on the start screen")
+	get_tree().change_scene_to_file(START_SCENE)
+	if not check(await _await_start_screen(), "REQ-FLOW-10", "start screen loads"):
+		return
+	await snap("start_screen")
+	_check_start_screen("at launch")
+	var old_scene = get_tree().current_scene
+	check(await tap_button("New Game"), "REQ-FLOW-10", "tap New Game")
+	if not check(await _await_game(old_scene), "REQ-FLOW-10", "New Game starts a game"):
+		return
+	await wait(0.5)
+	_check_fresh_game("first New Game")
+	# Dirty the game: extra resources, a goblin, time passing, then pause.
+	give_resources(500)
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(town_center().global_position, 300, 500)
+	Engine.time_scale = speed
+	await wait(2.0)
+	Engine.time_scale = 1.0
+	check(await tap_button("Pause"), "REQ-FLOW-06", "tap Pause")
+	await frames(3)
+	check(get_tree().paused, "REQ-FLOW-06", "game paused")
+	await snap("start_pause_menu")
+	old_scene = get_tree().current_scene
+	check(await tap_button("Quit to Menu"), "REQ-FLOW-07", "tap Quit to Menu")
+	if not check(await _await_start_screen(), "REQ-FLOW-10", "Quit returns to the start screen (app still running)"):
+		return
+	check(not get_tree().paused, "REQ-FLOW-10", "tree not paused on the start screen")
+	check(not is_instance_valid(old_scene), "REQ-FLOW-10", "the quit game was freed")
+	await snap("start_screen_after_quit")
+	_check_start_screen("after Quit")
+	old_scene = get_tree().current_scene
+	check(await tap_button("New Game"), "REQ-FLOW-10", "tap New Game again")
+	if not check(await _await_game(old_scene), "REQ-FLOW-10", "second New Game starts a game"):
+		return
+	await wait(0.5)
+	_check_fresh_game("second New Game")
+	Engine.time_scale = speed
+
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
 	give_resources(500)
@@ -885,7 +1204,8 @@ func scenario_monkey():
 	var tc := town_center()
 	var steps := 400
 	var done := 0
-	var recent: Array[String] = []
+	var recent: Array[String] = _monkey_recent
+	recent.clear()
 	for i in steps:
 		if not is_instance_valid(gm) or gm.game_lost or gm.game_won:
 			break  # game over: stop so a random tap can't hit the Defeat screen's Exit button

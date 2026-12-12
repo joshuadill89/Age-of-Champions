@@ -28,9 +28,14 @@ var current_selected = null
 var build_panel: PanelContainer = null
 var resource_msg_label: Label = null
 var cancel_build_button: Button = null
+var garrison_button: Button = null
 var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
+
+# D-015 / REQ-CORE-02: every button at least 48 px at 1280x720; button text at least 12.
+const TOUCH_MIN := 48
+const BTN_FONT := 12
 
 func _ready():
 	# Make UI panels consume mouse events so they don't reach the game world
@@ -74,6 +79,7 @@ func _on_unit_selected(units: Array):
 	var all_villagers = units.size() > 0 and units.all(func(u): return u.is_in_group("villagers"))
 	if build_panel:
 		build_panel.visible = all_villagers or _is_in_build_mode
+	_refresh_garrison_button()
 	if units.size() == 1:
 		current_selected = units[0]
 		info_panel.visible = true
@@ -96,6 +102,21 @@ func _hide_panels():
 	current_selected = null
 	if build_panel and not _is_in_build_mode:
 		build_panel.visible = false
+	_refresh_garrison_button()
+
+# D-018 / REQ-VIL-04: the Garrison button shows only while villagers are selected.
+func _refresh_garrison_button():
+	if not garrison_button:
+		return
+	var has_vil = game_manager != null and game_manager.get_selected_units().any(
+		func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
+	garrison_button.visible = has_vil
+
+func _on_garrison_pressed():
+	if not game_manager or not game_manager.has_method("garrison_selected_villagers"):
+		return
+	if game_manager.garrison_selected_villagers() == 0:
+		_show_resource_msg("No Town Center with room")
 
 func _rebuild_info_panel():
 	if not current_selected or not is_instance_valid(current_selected):
@@ -157,7 +178,7 @@ func _build_dynamic_buttons(unit):
 	for role in available_roles:
 		var btn = Button.new()
 		btn.text = role
-		btn.custom_minimum_size = Vector2(60, 28)
+		btn.custom_minimum_size = Vector2(60, TOUCH_MIN)
 		if role == current_role: btn.modulate = Color(1,1,0)
 		var r = role
 		btn.pressed.connect(func():
@@ -175,7 +196,7 @@ func _build_dynamic_buttons(unit):
 			if stance == "Aggressive" and current_role == "Healer": continue
 			var btn = Button.new()
 			btn.text = stance
-			btn.custom_minimum_size = Vector2(70, 28)
+			btn.custom_minimum_size = Vector2(70, TOUCH_MIN)
 			if stance == current_stance: btn.modulate = Color(1,1,0)
 			var s = stance
 			btn.pressed.connect(func():
@@ -213,7 +234,7 @@ func _build_building_buttons(building):
 			if gcount > 0:
 				var ug = Button.new()
 				ug.text = "Ungarrison All"
-				ug.custom_minimum_size = Vector2(130, 28)
+				ug.custom_minimum_size = Vector2(130, TOUCH_MIN)
 				ug.pressed.connect(func(): _ungarrison_all(building))
 				to_add.append(ug)
 
@@ -250,8 +271,8 @@ func _build_building_buttons(building):
 				var can_train = food_amt >= 20 and pop < cap
 				var cv = Button.new()
 				cv.text = "Train Villager (20 Food)"
-				cv.custom_minimum_size = Vector2(160, 30)
-				cv.add_theme_font_size_override("font_size", 11)
+				cv.custom_minimum_size = Vector2(160, TOUCH_MIN)
+				cv.add_theme_font_size_override("font_size", BTN_FONT)
 				cv.disabled = not can_train
 				cv.pressed.connect(func(): _train_villager(building))
 				to_add.append(cv)
@@ -266,8 +287,8 @@ func _build_building_buttons(building):
 				var can_up = champs.size() >= need and (gm and gm.can_afford(need_res))
 				var up = Button.new()
 				up.text = "Upgrade Lv%d→%d\n%d each, %d champions" % [tc_lvl, tc_lvl+1, cost_each, need]
-				up.custom_minimum_size = Vector2(160, 42)
-				up.add_theme_font_size_override("font_size", 10)
+				up.custom_minimum_size = Vector2(160, TOUCH_MIN)
+				up.add_theme_font_size_override("font_size", BTN_FONT)
 				up.disabled = not can_up
 				up.modulate = Color(1,1,1) if can_up else Color(0.6,0.6,0.6)
 				up.pressed.connect(func(): _upgrade_tc(building, gm, need_res))
@@ -338,8 +359,8 @@ func _add_military_training_buttons(building, btype: int, to_add: Array):
 		var can_train = can_afford and has_pop and trained < max_champions and not missing_sanctum
 		var btn = Button.new()
 		btn.text = "Train %s (20 Gold)" % cname
-		btn.custom_minimum_size = Vector2(180, 28)
-		btn.add_theme_font_size_override("font_size", 10)
+		btn.custom_minimum_size = Vector2(180, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		btn.disabled = not can_train
 		if missing_sanctum:
 			btn.tooltip_text = "Requires a completed Sanctum"
@@ -448,6 +469,7 @@ func _show_group_panel(units: Array):
 		c.add_child(hp)
 		var btn = Button.new()
 		btn.text = "Select"
+		btn.custom_minimum_size = Vector2(0, TOUCH_MIN)
 		btn.pressed.connect(func(): if game_manager: game_manager.handle_tap(unit.global_position, Vector2.ZERO))
 		c.add_child(btn)
 		group_hbox.add_child(c)
@@ -479,9 +501,16 @@ func _on_pause_pressed():
 func _on_resume_pressed():
 	if game_manager: game_manager.resume_game()
 	pause_menu.visible = false
-func _on_quit_pressed(): get_tree().quit()
+func _on_quit_pressed():
+	# Pause-menu Quit returns to the start screen (REQ-FLOW-10, D-014); the old game is freed with its scene.
+	QA.exit_requested("pause-menu Quit to Menu", false)
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/StartScreen.tscn")
 func _on_new_game_pressed(): get_tree().reload_current_scene()
-func _on_exit_pressed(): get_tree().quit()
+func _on_exit_pressed():
+	if QA.exit_requested("game-over Exit", true):
+		return
+	get_tree().quit()
 
 func setup_build_manager(bm: Node):
 	build_manager = bm
@@ -518,6 +547,7 @@ func _create_build_panel():
 	build_panel.offset_top = -260
 	build_panel.offset_right = 310
 	build_panel.offset_bottom = -8
+	build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # taller buttons: grow upward, stay on screen
 	build_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	build_panel.z_index = 10
 	add_child(build_panel)
@@ -551,8 +581,8 @@ func _create_build_panel():
 	for b in civ_buildings:
 		var btn = Button.new()
 		btn.text = b[1]
-		btn.custom_minimum_size = Vector2(95, 36)
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.custom_minimum_size = Vector2(95, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		var btype = b[0]
 		btn.pressed.connect(func(): _try_build(btype))
 		civ_grid.add_child(btn)
@@ -577,15 +607,25 @@ func _create_build_panel():
 	for b in mil_buildings:
 		var btn = Button.new()
 		btn.text = b[1]
-		btn.custom_minimum_size = Vector2(95, 36)
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.custom_minimum_size = Vector2(95, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		var btype = b[0]
 		btn.pressed.connect(func(): _try_build(btype))
 		mil_grid.add_child(btn)
 
+	var garrison = Button.new()
+	garrison.text = "Garrison"
+	garrison.custom_minimum_size = Vector2(0, TOUCH_MIN)
+	garrison.add_theme_font_size_override("font_size", BTN_FONT)
+	garrison.mouse_filter = Control.MOUSE_FILTER_STOP
+	garrison.visible = false
+	garrison.pressed.connect(_on_garrison_pressed)
+	vbox.add_child(garrison)
+	garrison_button = garrison
+
 	var cancel = Button.new()
 	cancel.text = "Cancel Build"
-	cancel.custom_minimum_size = Vector2(0, 30)
+	cancel.custom_minimum_size = Vector2(0, TOUCH_MIN)
 	cancel.mouse_filter = Control.MOUSE_FILTER_STOP
 	cancel.visible = false
 	cancel.pressed.connect(func(): if build_manager: build_manager.exit_build_mode())

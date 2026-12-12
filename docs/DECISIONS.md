@@ -66,6 +66,13 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** Use the **v5 numbers** (the owner's Phase4_v5 build, merged in #15) for HP, damage, attack range and speed, armor and magic bypass, and enemy stats. `docs/spec/NUMBERS.md` lists them and is now part of the spec; QA may assert them. Later decisions still apply (farm 30 food: D-010; raids at 5 min / 90 s: D-013).
 - Values the doc and v5 don't set (ability damage, XP curve, tower and building HP, construction times; see NUMBERS.md "Not yet specified") stay as the game has them until the owner sets them.
 
+### D-017: Building upgrade time (owner, 2026-12-12, #45)
+- **Decision:** Option B. An upgrade is **timed and needs no villagers**: tap Upgrade, pay, and it finishes on its own. Times: **30 s for L2, 60 s for L3** (the values proposed in #45; the owner may change them).
+- While an upgrade runs, the building's info panel shows an **upgrade progress bar**.
+
+### D-018: Garrison by touch (owner, 2026-12-12, #49)
+- **Decision:** Option B. With villagers selected, the command panel shows a **Garrison** button (at least 48 px, D-015) that sends them into the nearest Town Center with room (REQ-VIL-04). Tapping buildings keeps its current meaning (selects a completed building; builds a construction site, #46).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
