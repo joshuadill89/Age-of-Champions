@@ -469,15 +469,19 @@ func scenario_monkey():
 	var tc := town_center()
 	var steps := 400
 	var done := 0
+	var recent: Array[String] = []
 	for i in steps:
 		if not is_instance_valid(gm) or gm.game_lost or gm.game_won:
 			break  # game over: stop so a random tap can't hit the Defeat screen's Exit button
 		done += 1
 		var roll := rng.randf()
+		recent.append("%d:%s" % [i, "tap" if roll < 0.45 else ("button" if roll < 0.75 else ("swipe" if roll < 0.9 else "pinch"))])
+		if recent.size() > 8:
+			recent.pop_front()
 		if roll < 0.45:
 			var pt := Vector2(rng.randf_range(0, vs.x), rng.randf_range(0, vs.y))
 			# never fuzz-tap a quit/exit control (it would close the game, not crash it)
-			var on_exit := visible_buttons().any(func(b): return b is Button and is_instance_valid(b) and b.get_global_rect().has_point(pt) and (b.text.to_lower().contains("quit") or b.text.to_lower().contains("exit")))
+			var on_exit := visible_buttons().any(func(b): return b is Button and is_instance_valid(b) and b.get_global_rect().has_point(pt) and (b.text.to_lower().contains("quit") or b.text.to_lower().contains("exit") or b.text.to_lower().contains("new game")))
 			if not on_exit:
 				await tap_screen(pt)
 		elif roll < 0.75:
@@ -501,5 +505,5 @@ func scenario_monkey():
 		if i % 50 == 0 and is_instance_valid(tc):
 			camera.position = tc.global_position
 	# Losing to a goblin wave during random play is legitimate (v5 waves march on the base); only crashes count.
-	check(is_instance_valid(gm), "REQ-CORE-02", "game still running after %d/%d random touch actions (lost=%s)" % [done, steps, gm.game_lost if is_instance_valid(gm) else "?"])
+	check(is_instance_valid(gm), "REQ-CORE-02", "game still running after %d/%d random touch actions (lost=%s; last actions: %s)" % [done, steps, gm.game_lost if is_instance_valid(gm) else "?", ", ".join(recent)])
 	check(true, "REQ-CORE-02", "no crash during touch fuzzing (script errors are checked from the log)")
