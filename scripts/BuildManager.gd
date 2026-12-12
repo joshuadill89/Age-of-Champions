@@ -53,7 +53,7 @@ func exit_build_mode():
 func update_preview(world_pos: Vector2):
 	if preview_node and is_instance_valid(preview_node):
 		preview_node.global_position = _snap_to_grid(world_pos)
-		var can_place = _can_place_at(world_pos)
+		var can_place = _can_place_at(preview_node.global_position)
 		var diamond = preview_node.get_node_or_null("Rect")
 		if diamond:
 			diamond.color = Color(0.3, 0.9, 0.3, 0.5) if can_place else Color(0.9, 0.2, 0.2, 0.5)
@@ -182,7 +182,33 @@ func _can_place_at(world_pos: Vector2) -> bool:
 		if is_instance_valid(building):
 			if building.global_position.distance_to(world_pos) < 40:
 				return false
+	# Footprint must not overlap a resource node or any other building (#17).
+	var half = _get_preview_size(pending_building_type) / 2.0
+	var tile_half = Vector2(map_generator.TILE_WIDTH, map_generator.TILE_HEIGHT) / 2.0
+	for node in get_tree().get_nodes_in_group("resource_nodes"):
+		if not is_instance_valid(node):
+			continue
+		# Trees etc. sit on one tile; a gold/stone deposit is a cluster of rocks
+		# that spills over onto its neighbouring tiles.
+		var node_half = tile_half
+		if int(node.get("resource_type")) in [1, 2]:
+			node_half = tile_half * 2.0
+		if _footprints_overlap(world_pos, half, node.global_position, node_half):
+			return false
+	for group in ["player_buildings", "enemy_buildings"]:
+		for building in get_tree().get_nodes_in_group(group):
+			if not is_instance_valid(building) or not building.has_method("get_footprint_size"):
+				continue
+			if _footprints_overlap(world_pos, half, building.global_position, building.get_footprint_size() / 2.0):
+				return false
 	return true
+
+# Two isometric diamonds overlap when the offset between centers lies strictly
+# inside the diamond whose half-extents are the sums of both (edges may touch).
+func _footprints_overlap(pos_a: Vector2, half_a: Vector2, pos_b: Vector2, half_b: Vector2) -> bool:
+	var d = (pos_a - pos_b).abs()
+	var h = half_a + half_b
+	return d.x / h.x + d.y / h.y < 1.0
 
 func _create_building_instance(building_type: int) -> Building:
 	var BuildingScript = load("res://scripts/Building.gd")
