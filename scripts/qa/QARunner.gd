@@ -142,13 +142,38 @@ func _write_report(total: float):
 #  Checks & invariants
 # ─────────────────────────────────────────────────────────────────────────
 func check(ok: bool, req: String, msg: String) -> bool:
-	current["checks"].append({"ok": ok, "req": req, "msg": msg})
+	var entry := {"ok": ok, "req": req, "msg": msg}
+	if not ok:
+		entry["diag"] = _diag()
+	current["checks"].append(entry)
 	if not ok:
 		current["passed"] = false
 		print("[QA]   ✗ %s %s" % [req, msg])
+		print("[QA]     diag: %s" % entry["diag"])
 	else:
 		print("[QA]   ✓ %s %s" % [req, msg])
 	return ok
+
+## Compact state dump for a failed check (CI screenshots aren't always reachable, so this goes in the PR comment).
+func _diag() -> String:
+	if gm == null or not is_instance_valid(gm):
+		return "game manager gone"
+	var parts: Array[String] = []
+	parts.append("fps=%d scale=%.0f lost=%s won=%s" % [Engine.get_frames_per_second(), Engine.time_scale, gm.game_lost, gm.game_won])
+	var sel: Array[String] = []
+	for u in gm.get_selected_units():
+		if is_instance_valid(u):
+			sel.append(String(u.get("building_name") if u.get("building_name") != null else u.name))
+	parts.append("selected=[%s]" % ", ".join(sel))
+	var tc = town_center()
+	var origin: Vector2 = tc.global_position if tc != null else Vector2.ZERO
+	for grp in ["villagers", "champions"]:
+		for u in get_tree().get_nodes_in_group(grp):
+			if not is_instance_valid(u):
+				continue
+			var cr = u.get("current_resource")
+			parts.append("%s(st=%s rel=%s wp=%d res=%s carry=%s)" % [grp.left(4), str(u.get("state")), str((u.global_position - origin).round()), (u.get("waypoints") as Array).size() if u.get("waypoints") != null else -1, "y" if (cr != null and is_instance_valid(cr)) else "n", str(u.get("carry_amount"))])
+	return "; ".join(parts)
 
 func _violation(key: String, msg: String):
 	if _violation_keys.has(key):
