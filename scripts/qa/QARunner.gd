@@ -450,6 +450,24 @@ func scenario_build_house():
 	if not check(pressed, "REQ-HOUSE-01", "House button visible with a villager selected"):
 		return
 	var wood0: int = gm.get_resources()["wood"]
+	# Placing on a resource deposit must be refused (#17)
+	var deposit = null
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and int(n.get("resource_type")) in [1, 2]:  # gold / stone
+			if deposit == null or n.global_position.distance_to(tc.global_position) < deposit.global_position.distance_to(tc.global_position):
+				deposit = n
+	if deposit != null:
+		# A walkable tile right next to the deposit: the house would overlap its rocks
+		var mg = gm.build_manager.map_generator
+		var spot = null
+		for off in [Vector2(-32, 17), Vector2(32, 17), Vector2(-32, -17), Vector2(32, -17)]:
+			if mg.is_walkable(mg.world_to_tile(deposit.global_position + off)):
+				spot = deposit.global_position + off
+				break
+		if spot != null:
+			await tap_world(spot)
+			check(gm.build_manager.is_in_build_mode and gm.get_resources()["wood"] == wood0,
+				"REQ-HOUSE-01", "house placement overlapping a gold/stone deposit is refused")
 	# Find a free spot near the TC
 	var placed := false
 	for off in [Vector2(220, 60), Vector2(-220, 60), Vector2(0, 200), Vector2(260, -80), Vector2(-260, -80), Vector2(120, 260)]:
