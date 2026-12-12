@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "damage_numbers", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -515,6 +515,47 @@ func scenario_villager_hurt():
 	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
+
+func scenario_damage_numbers():
+	## Floating combat text colors (REQ-CMB-04, D-009). Regression for #19: normal hits were yellow,
+	## crits red but not bold. Crit chance is forced via crit_bonus, misses via miss_reduction.
+	var cm = gm.combat_manager
+	var layer: CanvasLayer = cm._canvas_layer
+	var tc := town_center()
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(tc.global_position, 300, 500)
+	await frames(5)
+	var red := Color(1.0, 0.25, 0.15)
+	var sizes := {}
+	for crit in [false, true]:
+		var before := layer.get_child_count()
+		cm.resolve_attack(null, g, 1.0, 2.0 if crit else -2.0, 1.0)
+		if not check(layer.get_child_count() == before + 1, "REQ-CMB-04", "a damage number spawns (crit=%s)" % crit):
+			continue
+		var lbl: Label = layer.get_child(layer.get_child_count() - 1)
+		var col: Color = lbl.get_theme_color("font_color")
+		var size: int = lbl.get_theme_font_size("font_size")
+		check(col.is_equal_approx(red), "REQ-CMB-04", "damage number is red (crit=%s, color=%s)" % [crit, col])
+		var bold := lbl.has_theme_font_override("font") and lbl.get_theme_font("font") is FontVariation \
+			and (lbl.get_theme_font("font") as FontVariation).variation_embolden > 0.0
+		check(bold == crit, "REQ-CMB-04", "damage number bold only on crit (crit=%s, bold=%s)" % [crit, bold])
+		sizes[crit] = size
+	if sizes.size() == 2:
+		check(sizes[true] > sizes[false], "REQ-CMB-04", "crit number larger than a normal hit (%d vs %d)" % [sizes[true], sizes[false]])
+	if is_instance_valid(g):
+		var before := layer.get_child_count()
+		g.health = max(1.0, g.health - 5.0)
+		cm.resolve_heal(null, g, 5.0)
+		if check(layer.get_child_count() == before + 1, "REQ-CMB-04", "a heal number spawns"):
+			var hl: Label = layer.get_child(layer.get_child_count() - 1)
+			var hc: Color = hl.get_theme_color("font_color")
+			check(hc.g > hc.r and hc.g > hc.b, "REQ-CMB-04", "heal number is green (color=%s)" % hc)
+	await snap("damage_numbers")
+	if is_instance_valid(g):
+		g.queue_free()
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
