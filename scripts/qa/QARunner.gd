@@ -525,6 +525,7 @@ func scenario_raid_timing():
 	var t := 0.0
 	var first_at := -1.0
 	var second_at := -1.0
+	var seen_waves := 0
 	Engine.time_scale = 20.0  # fast-forward; timings below are measured in game time
 	while t < 420.0 and second_at < 0.0 and is_instance_valid(base):
 		await get_tree().process_frame
@@ -533,10 +534,12 @@ func scenario_raid_timing():
 			first_at = t
 		if base.wave_number >= 2:
 			second_at = t
+		if base.wave_number > seen_waves:
+			seen_waves = base.wave_number
+			# Remove the raiders so they can't destroy the undefended base before the next wave is timed.
+			for e in get_tree().get_nodes_in_group("enemy_units"):
+				e.queue_free()
 	Engine.time_scale = speed
-	if town_center() != null:
-		camera.position = town_center().global_position
-	await snap("raid_timing")
 	# The base's timer started a moment before this scenario (game setup), so allow a few seconds early.
 	check(first_at >= 290.0 and first_at <= 305.0, "REQ-ENEMY-01", "first goblin wave at ~5 min (game time %.1f s)" % first_at)
 	var gap := second_at - first_at if first_at >= 0.0 and second_at >= 0.0 else -1.0
