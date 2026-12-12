@@ -945,6 +945,59 @@ func scenario_touch_targets():
 		_check_touch_targets("pause menu")
 		await tap_button("Resume")
 	check(not get_tree().paused, "REQ-CORE-02", "game resumes after pause menu")
+	await _check_tc_panel_layout()
+
+## #55: the Town Center panel groups its status lines, then lists its action buttons in one aligned
+## column (every button >= 48 px, D-015), and hides the unit-only Set Role / Stance rows.
+func _check_tc_panel_layout():
+	var tc := town_center()
+	# A garrisoned villager, so "Ungarrison All" shows too. (Garrisoned through the game, not the Garrison
+	# button: that button is drawn off-screen after re-selecting a villager, tracked separately.)
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(4)
+	var role_row: Control = ui.get_node("InfoPanel/InfoContent/RoleLabel")
+	check(role_row.is_visible_in_tree(), "REQ-CORE-02", "villager panel still shows its Set Role row")
+	v.command_garrison(tc)
+	check(await wait_until(func(): return tc.garrisoned_units.has(v), 60.0), "REQ-VIL-04", "villager garrisoned in the Town Center")
+	await tap_world(tc.global_position)
+	await frames(6)
+	await snap("tc_panel_layout")
+	var hidden_rows: Array[String] = []
+	for path in ["RoleLabel", "RoleButtons", "StanceLabel", "StanceButtons"]:
+		if (ui.get_node("InfoPanel/InfoContent/" + path) as Control).is_visible_in_tree():
+			hidden_rows.append(path)
+	check(hidden_rows.is_empty(), "REQ-CORE-02", "Town Center panel hides unit-only rows (shown: %s)" % [hidden_rows])
+	var items: Array = ui.abilities_container.get_children().filter(func(c): return c is Control and c.visible and not c.is_queued_for_deletion())
+	var btns: Array = items.filter(func(c): return c is Button)
+	var names: Array = btns.map(func(b): return b.text.replace("\n", " ").get_slice(" (", 0).get_slice(" 200", 0))
+	check(names.size() >= 3 and names[0].begins_with("Train Villager") and names[1] == "Ungarrison All" and names[2].begins_with("Upgrade"),
+		"REQ-CORE-02", "Town Center actions listed in order: Train Villager, Ungarrison All, Upgrade (%s)" % [names])
+	var col_ok := true
+	var small: Array[String] = []
+	for b in btns:
+		var r: Rect2 = b.get_global_rect()
+		if absf(r.position.x - btns[0].get_global_rect().position.x) > 0.5 or absf(r.size.x - btns[0].get_global_rect().size.x) > 0.5:
+			col_ok = false
+		if r.size.y < TOUCH_MIN or r.size.x < TOUCH_MIN:
+			small.append("%s %dx%d" % [b.text, r.size.x, r.size.y])
+	check(col_ok, "REQ-CORE-02", "Town Center buttons aligned in one column of equal width")
+	check(small.is_empty(), "REQ-CORE-02", "Town Center buttons >= 48 px (D-015) (too small: %s)" % [small])
+	# Status lines (labels) come before the separator, actions after it; nothing overlaps; all inside the panel.
+	var first_btn := items.find(btns[0]) if btns.size() > 0 else items.size()
+	var sep := items.find_custom(func(c): return c is HSeparator)
+	var labels_ok: bool = items.slice(0, first_btn).all(func(c): return c is Label or c is HSeparator) and sep >= 0 and sep < first_btn
+	check(labels_ok, "REQ-CORE-02", "status lines grouped above the action buttons")
+	var panel_r: Rect2 = ui.info_panel.get_global_rect()
+	var bad: Array[String] = []
+	for i in items.size():
+		var r: Rect2 = items[i].get_global_rect()
+		if not panel_r.encloses(r):
+			bad.append("%s outside panel" % items[i].name)
+		if i > 0 and items[i - 1].get_global_rect().end.y > r.position.y + 0.5:
+			bad.append("%s overlaps the row above" % items[i].name)
+	check(bad.is_empty(), "REQ-CORE-02", "Town Center panel rows stacked without overlap inside the panel (%s)" % [bad])
+	await tap_button("Ungarrison All")
 
 func scenario_damage_numbers():
 	## Floating combat text colors (REQ-CMB-04, D-009). Regression for #19: normal hits were yellow,
