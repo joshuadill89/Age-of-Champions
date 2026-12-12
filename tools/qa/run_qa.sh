@@ -76,6 +76,14 @@ open(sys.argv[3],"w").write("pass" if ok else "fail")
 PY
   else
     echo "**Result:** ❌ no report produced (Godot exit code $CODE). See godot.log."
+    # Agents can't download CI artifacts, so put the end of the log (QA steps + crash backtrace) in the summary.
+    echo
+    echo "<details><summary>Last lines of godot.log</summary>"
+    echo
+    echo '```'
+    grep -v "^ALSA lib" "$LOG" | tail -n 60
+    echo '```'
+    echo "</details>"
   fi
   echo
   echo "**Script errors in log:** $NERR new, $NKNOWN known (tracked in tools/qa/known_issues.json)"
