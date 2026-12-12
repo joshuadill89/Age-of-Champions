@@ -7,24 +7,6 @@
       "issue": "#2"
     },
     {
-      "scenario": "combat",
-      "req": "REQ-CMB-02",
-      "msg_contains": "champion attacks the tapped enemy",
-      "issue": "#11"
-    },
-    {
-      "scenario": "combat",
-      "req": "REQ-CMB-02",
-      "msg_contains": "fight resolves",
-      "issue": "#11"
-    },
-    {
-      "scenario": "combat",
-      "req": "REQ-CMB-03",
-      "msg_contains": "champion gained XP",
-      "issue": "#11"
-    },
-    {
       "scenario": "monkey",
       "req": "REQ-CORE-02",
       "msg_contains": "game still running after",
