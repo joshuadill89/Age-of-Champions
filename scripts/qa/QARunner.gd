@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "touch_targets", "touch_targets_more", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "monkey"]
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
 const MIN_BTN_FONT := 12
 
@@ -817,6 +817,35 @@ func scenario_win_condition():
 	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
 	check(gm.game_won, "REQ-FLOW-02", "victory once enemy buildings and bosses are destroyed")
 	check(ui.game_over_screen.visible, "REQ-FLOW-02", "victory screen is shown")
+
+func scenario_raid_timing():
+	## Goblin raids: first wave at 5 min, then every 90 s (REQ-ENEMY-01, D-013). Regression for #20.
+	var bases := get_tree().get_nodes_in_group("enemy_base")
+	if not check(bases.size() >= 1, "REQ-ENEMY-01", "goblin base exists"):
+		return
+	var base = bases[0]
+	var t := 0.0
+	var first_at := -1.0
+	var second_at := -1.0
+	var seen_waves := 0
+	Engine.time_scale = 20.0  # fast-forward; timings below are measured in game time
+	while t < 420.0 and second_at < 0.0 and is_instance_valid(base):
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if first_at < 0.0 and base.wave_number >= 1:
+			first_at = t
+		if base.wave_number >= 2:
+			second_at = t
+		if base.wave_number > seen_waves:
+			seen_waves = base.wave_number
+			# Remove the raiders so they can't destroy the undefended base before the next wave is timed.
+			for e in get_tree().get_nodes_in_group("enemy_units"):
+				e.queue_free()
+	Engine.time_scale = speed
+	# The base's timer started a moment before this scenario (game setup), so allow a few seconds early.
+	check(first_at >= 290.0 and first_at <= 305.0, "REQ-ENEMY-01", "first goblin wave at ~5 min (game time %.1f s)" % first_at)
+	var gap := second_at - first_at if first_at >= 0.0 and second_at >= 0.0 else -1.0
+	check(gap >= 85.0 and gap <= 95.0, "REQ-ENEMY-01", "second goblin wave ~90 s after the first (gap %.1f s)" % gap)
 
 ## More touch-target coverage (D-015, #2): champion role/stance, Barracks training, group panel, Cancel Build, game over.
 func scenario_touch_targets_more():
