@@ -463,6 +463,14 @@ func update_population_cap(delta: int):
 	emit_signal("population_changed", population, population_cap)
 
 func notify_game_over(player_won: bool):
+	# Record the result so game_won/game_lost match the game-over screen
+	# (the destroyed Town Center is freed before _check_lose_condition runs).
+	if game_won or game_lost:
+		return
+	if player_won:
+		game_won = true
+	else:
+		game_lost = true
 	emit_signal("game_over", player_won)
 
 func pause_game():
