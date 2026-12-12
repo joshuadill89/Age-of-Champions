@@ -19,7 +19,7 @@ they don't file bugs against them.
 | Priest | 75 | 8 | 150 | – | Cloth | Magic |
 | Warlock | 80 | 8 ~~12~~ | 140 ~~160~~ | – | Cloth | Magic |
 | Archer | 90 | 14 | 200 | – | Leather | Ranged |
-| Rogue | 105 ~~95~~ | 28 ~~20~~ | 60 | 2.0 | Leather *(Q-002)* | Melee *(Q-002)* |
+| Rogue | 105 ~~95~~ | 28 ~~20~~ | 60 | 2.0 | Leather *(D-012)* | Melee *(D-012)* |
 | Treant | 200 ~~180~~ | 28 ~~22~~ | 95 ~~90~~ | 1.4 | Bark | Melee |
 
 HP also changes with Role (DPS ×0.75, Healer ×0.60) and with level (+8% per level above 1; a level-up fully heals).
@@ -42,7 +42,7 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 | Goblin Warrior | 90 | 14 | 48 | leather armor |
 | Goblin Shaman | 55 | 12 (magic) | 45 | range 150 |
 | Goblin Warchief (boss) | 600 | 30 | 42 | range 80; spawns after wave 8 |
-| Goblin base | 800 HP | | | waves: first at 60 s, then every 45 s *(Q-003)*; waves now **march on the Town Center** (re-path every 2 s) |
+| Goblin base | 800 HP | | | waves: currently first at 60 s, then every 45 s; **D-013 sets 5 min / 90 s** (fix pending); waves now **march on the Town Center** (re-path every 2 s) |
 
 ## Economy
 | Item | Value |
@@ -51,7 +51,7 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 | Carry per trip | 5 (D-004) |
 | Food gather time | 2× wood (D-004) |
 | Wood per tree | 15–60 by tree type |
-| Farm total food | 30 *(spec says 50: C-004)* |
+| Farm total food | 30 *(D-010)* |
 | Villager training time | 8 s |
 | Champion training time | 10 s |
 | Town Center HP | 500 |
