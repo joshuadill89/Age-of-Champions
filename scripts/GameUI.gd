@@ -36,6 +36,9 @@ var _rebuild_frame: int = 0  # Countdown frames before rebuild
 # D-015 / REQ-CORE-02: every button at least 48 px at 1280x720; button text at least 12.
 const TOUCH_MIN := 48
 const BTN_FONT := 12
+# #57: the resource bar starts inside the phone's safe area (camera cutout, rounded corners) plus padding.
+const BAR_PAD := 16
+const BAR_GAP := 32
 
 func _ready():
 	# Make UI panels consume mouse events so they don't reach the game world
@@ -53,6 +56,8 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_menu.process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	apply_safe_area()
+	get_viewport().size_changed.connect(apply_safe_area)
 	await get_tree().process_frame
 	game_manager = get_node_or_null("/root/Main/GameManager")
 	if game_manager:
@@ -61,6 +66,30 @@ func _ready():
 		game_manager.unit_selected.connect(_on_unit_selected)
 		game_manager.unit_deselected.connect(_on_unit_deselected)
 		game_manager.game_over.connect(_on_game_over)
+
+# #57 / REQ-CORE-02: keep the resource bar and Pause button clear of the display cutout and rounded
+# corners. DisplayServer gives the safe area in window pixels; the UI works in 1280x720-based units.
+func apply_safe_area():
+	var left := 0.0
+	var right := 0.0
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if win.x > 0 and safe.size.x > 0:
+		var wpos := DisplayServer.window_get_position()
+		var to_ui: float = get_viewport().get_visible_rect().size.x / float(win.x)
+		left = clampf(safe.position.x - wpos.x, 0.0, win.x * 0.25) * to_ui
+		right = clampf((wpos.x + win.x) - safe.end.x, 0.0, win.x * 0.25) * to_ui
+	layout_resource_bar(left, right)
+
+func layout_resource_bar(left_inset: float, right_inset: float):
+	var bar: PanelContainer = $ResourceBar
+	var sb: StyleBox = bar.get_theme_stylebox("panel").duplicate()
+	sb.content_margin_left = left_inset + BAR_PAD
+	sb.content_margin_right = right_inset + BAR_PAD
+	bar.add_theme_stylebox_override("panel", sb)
+	$ResourceBar/HBoxContainer.add_theme_constant_override("separation", BAR_GAP)
+	pause_button.offset_left = -88 - right_inset
+	pause_button.offset_right = -8 - right_inset
 
 func _on_resources_changed(resources: Dictionary):
 	food_label.text = "Food: %d" % resources.get("food", 0)

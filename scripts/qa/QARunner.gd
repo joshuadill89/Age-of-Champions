@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -440,6 +440,52 @@ func scenario_boot():
 			var n := nearest_resource(key, tc.global_position)
 			check(n != null and n.global_position.distance_to(tc.global_position) < 900.0, "REQ-RES-0%d" % {"wood": 4, "gold": 5, "stone": 6}[key],
 				"%s close to starting base (%.0f px)" % [key, n.global_position.distance_to(tc.global_position) if n else -1.0])
+
+## #57: every resource label sits inside the viewport with a margin, isn't clipped, doesn't overlap
+## its neighbours or the Pause button, and the labels are evenly spaced.
+func _check_resource_bar(where: String, left_inset := 0.0, right_inset := 0.0):
+	var vs := get_viewport().get_visible_rect().size
+	var margin := 12.0
+	var names := ["FoodLabel", "WoodLabel", "GoldLabel", "StoneLabel", "PopLabel"]
+	var bad: Array[String] = []
+	var gaps: Array = []
+	var prev: Rect2 = Rect2()
+	var pause_r: Rect2 = ui.pause_button.get_global_rect()
+	for i in names.size():
+		var l: Label = ui.get_node("ResourceBar/HBoxContainer/" + names[i])
+		var r := l.get_global_rect()
+		if not l.is_visible_in_tree():
+			bad.append("%s hidden" % names[i])
+		if r.position.x < left_inset + margin or r.end.x > vs.x - right_inset - margin or r.position.y < 0 or r.end.y > vs.y:
+			bad.append("%s outside safe area+%d px at %s" % [names[i], margin, r])
+		if r.size.x + 0.5 < l.get_minimum_size().x or l.clip_text:
+			bad.append("%s clipped (%d < %d px)" % [names[i], r.size.x, l.get_minimum_size().x])
+		if r.intersects(pause_r):
+			bad.append("%s under the Pause button" % names[i])
+		if i > 0:
+			gaps.append(r.position.x - prev.end.x)
+		prev = r
+	check(bad.is_empty(), "REQ-CORE-02", "%s: resource labels fully visible inside the safe area with a %d px margin (%s)" % [where, margin, bad])
+	check(gaps.all(func(g): return g >= 16.0 and absf(g - gaps[0]) < 1.0), "REQ-CORE-02", "%s: resource labels are separate and evenly spaced (gaps %s)" % [where, gaps])
+	check(pause_r.end.x <= vs.x - right_inset and pause_r.position.x >= 0, "REQ-CORE-02", "%s: Pause button inside the safe area (%s)" % [where, pause_r])
+
+func scenario_resource_bar():
+	## #57: the top bar must not start at x=0 where rounded corners and the camera cutout hide "Food".
+	_check_resource_bar("default safe area")
+	# Real touch use: select the Town Center, train a villager (food changes), check again.
+	var tc := town_center()
+	await tap_world(tc.global_position)
+	await tap_button("Train Villager")
+	await frames(4)
+	await snap("resource_bar")
+	_check_resource_bar("after touch play")
+	# A phone with a 110 px camera cutout on the left and 40 px of insets on the right.
+	ui.layout_resource_bar(110.0, 40.0)
+	await frames(3)
+	await snap("resource_bar_cutout")
+	_check_resource_bar("simulated cutout 110 px left / 40 px right", 110.0, 40.0)
+	ui.apply_safe_area()
+	await frames(2)
 
 func scenario_gather():
 	var tc := town_center()
