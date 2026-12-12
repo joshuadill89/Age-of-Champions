@@ -59,8 +59,9 @@ Use `create_session` with no `source_url` (agents attach the repo themselves). P
 Start one QA explorer agent per cycle, unless one already ran in the last 12 hours (check the status issue).
 
 ## 6. Plan new work (only when the backlog is short)
+**Agents never propose features (D-005).** New work comes only from what the spec and decisions already say.
 If fewer than 3 issues are `agent-ready`, take requirements marked ❌ or 🟡 in `docs/spec/SPEC.md` that are not
-blocked by an open decision, and create up to **2** issues. Prefer core gameplay before polish: game flow, the
+blocked by an open decision, and create up to **2** issues that turn them into acceptance criteria. Prefer core gameplay before polish: game flow, the
 economy, then combat, then building spells.
 - Each issue: the requirement IDs, the spec text, acceptance criteria, and **how QA will verify it** (a new or
   extended scenario in `scripts/qa/QARunner.gd`).

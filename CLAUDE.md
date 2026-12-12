@@ -13,6 +13,7 @@ Godot 4.4 isometric RTS shipped as an Android APK. The owner plays on a Pixel 10
 ## Spec and decisions
 - `docs/spec/SPEC.md` (+ `ABILITIES.md`): numbered requirements (`REQ-…`) from the owner's design doc v1.1. Cite IDs in issues, PRs and tests.
 - `docs/DECISIONS.md`: the owner's decisions override the spec. **Behaviors listed under "Open" must not be changed** until decided.
+- Agents never propose features (D-005): work comes only from the spec and decisions.
 - Anything the spec doesn't settle is a design decision: open a `needs-decision` issue (options + recommendation). Never guess.
 
 ## Pipeline (agents)

@@ -19,6 +19,22 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-003: Platform (2026-12-12)
 - Android phone first (Pixel 10, touch only, landscape). Spec source of truth is design doc **v1.1**.
 
+### D-004: Economy corrections from earlier playtests (owner, May 2026 chat "Building Age of Champions Android app")
+- Villagers carry **5** resources per trip.
+- Gathering **food takes twice as long** as gathering wood.
+- Farms are **double the original size**.
+- **Villagers and buildings have no stance options** (stances are for champions only).
+
+### D-005: How agents work (owner, Aug 2026 chat "Automating game development pipeline")
+- **Agents do not propose features.** Their scope is turning the design doc into acceptance criteria, implementing what the doc says, testing, and filing clarifying questions.
+- Unresolved design questions are filed as labeled issues (`needs-decision`); agents move on to other work instead of blocking.
+- Answers are written back into the spec through PRs (this file + `docs/spec/`), so the doc never drifts from the game.
+- The repo (issues, labels, CI results) is the coordinator.
+- The design doc must be **quantified** (HP, damage, armor, rates, ability numbers) before automation can assert behavior: see Q-005.
+
+### D-006: Later, not now (from project history)
+- Web/HTML5 and multiplayer (Oct 2026 chat) and PixelLab-generated art (Dec 2026 chat) are **future** topics, not in scope until the owner raises them.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
@@ -35,4 +51,5 @@ Until decided, agents must not change these behaviors.
 | Q-001 | Smoke Bomb (Thieves Den L3): duration and cooldown? | #7 |
 | Q-002 | Rogue damage type and armor type? | #8 |
 | Q-003 | Goblin raid timing: currently first wave 60 s after start, then every 45 s, boss after wave 8. Keep? | #9 |
+| Q-005 | Numbers pass: confirm or adjust the current values for HP, damage, armor, gather rates, ability effects (`docs/spec/NUMBERS.md`) | #14 |
 | Q-004 | "Quit" currently closes the app. Should it return to a start screen instead (once one exists)? | #10 |
