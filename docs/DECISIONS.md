@@ -70,6 +70,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** Option B. An upgrade is **timed and needs no villagers**: tap Upgrade, pay, and it finishes on its own. Times: **30 s for L2, 60 s for L3** (the values proposed in #45; the owner may change them).
 - While an upgrade runs, the building's info panel shows an **upgrade progress bar**.
 
+### D-018: Garrison by touch (owner, 2026-12-12, #49)
+- **Decision:** Option B. With villagers selected, the command panel shows a **Garrison** button (at least 48 px, D-015) that sends them into the nearest Town Center with room (REQ-VIL-04). Tapping buildings keeps its current meaning (selects a completed building; builds a construction site, #46).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
