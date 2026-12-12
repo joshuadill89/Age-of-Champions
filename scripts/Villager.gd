@@ -144,7 +144,9 @@ func _update_movement(delta):
 	var step = dir.normalized()
 	if step.length() > 0.01:
 		_last_move_dir = step
-	var new_pos = global_position + step * move_speed * delta
+	# Don't step past the waypoint: at low fps a full step is larger than the
+	# arrival radius and the unit bounces around the waypoint forever (#11).
+	var new_pos = global_position + step * minf(move_speed * delta, dist)
 	new_pos.x = clamp(new_pos.x, -1200.0, 1200.0)
 	new_pos.y = clamp(new_pos.y, -200.0, 1400.0)
 	global_position = new_pos

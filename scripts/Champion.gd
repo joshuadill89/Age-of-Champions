@@ -694,7 +694,9 @@ func _update_movement(delta: float):
 	var step = dir.normalized()
 	if step.length() > 0.01:
 		_last_move_dir = step
-	global_position += step * move_speed * delta
+	# Don't step past the waypoint: at low fps a full step is larger than the
+	# arrival radius and the unit bounces around the waypoint forever (#11).
+	global_position += step * minf(move_speed * delta, dist)
 	z_index = int(global_position.y / 10) + 50
 
 func _chase_pos(world_pos: Vector2):
