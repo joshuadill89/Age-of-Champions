@@ -10,17 +10,29 @@ Godot 4.4 isometric RTS shipped as an Android APK. The owner plays on a Pixel 10
 - Input: touch is handled in `scripts/Main.gd` (`InputEventScreenTouch` / `InputEventScreenDrag`). Emulated mouse events are ignored there on purpose so taps are not handled twice. Any new UI must have touch-sized targets (at least ~48 px at 1280x720).
 - Art comes from the Tiny Swords pack (Pixel Frog). Do not commit the raw pack as a standalone bundle.
 
+## Spec and decisions
+- `docs/spec/SPEC.md` (+ `ABILITIES.md`): numbered requirements (`REQ-…`) from the owner's design doc v1.1. Cite IDs in issues, PRs and tests.
+- `docs/DECISIONS.md`: the owner's decisions override the spec. **Behaviors listed under "Open" must not be changed** until decided.
+- Anything the spec doesn't settle is a design decision: open a `needs-decision` issue (options + recommendation). Never guess.
+
+## Pipeline (agents)
+- Playbooks: `docs/agents/ORCHESTRATOR.md`, `DEVELOPER.md`, `QA.md`.
+- Merge policy (D-002): `bug` + `auto-merge-ok` PRs merge automatically after CI + `qa-approved`. Everything else needs the owner's approval.
+
 ## Verify before opening a PR
-With Godot 4.4.1 on PATH as `godot`:
 ```
+tools/setup_godot.sh                      # once per session: Godot 4.4.1 + xvfb
 godot --headless --import
-godot --headless --quit-after 600   # must print no SCRIPT ERROR / Parse Error
+tools/qa/run_qa.sh all qa_out 12345       # automated playtest: scenarios + invariants + screenshots
 ```
-CI (`.github/workflows/android.yml`) runs the same smoke test and builds the APK; merges to `main` publish a release.
+`run_qa.sh` must exit 0. Failures tracked by an open issue are listed in `tools/qa/known_issues.json`.
+QA mode lives in `scripts/qa/QARunner.gd` (autoload, inactive unless started with `-- --qa=…`).
+CI (`.github/workflows/android.yml`) builds the APK and runs QA on every PR (and posts a summary comment); merges to `main` publish a release only if both pass.
 
 ## Layout
 - `scripts/Main.gd`: input and camera; `GameManager.gd`: game state
 - `MapGenerator.gd`, `Pathfinding.gd`, `FogOfWar.gd`: map
 - `Champion.gd`, `Villager.gd`, `Enemy.gd`, `Building.gd`: entities; `*SpriteView.gd`: sprite rendering
 - `GameUI.gd` + `scenes/GameUI.tscn`: HUD
-- `docs/`: original design notes and art integration notes
+- `docs/`: spec, decisions, agent playbooks, original design notes
+- `scripts/qa/`, `tools/qa/`: automated QA mode and runner

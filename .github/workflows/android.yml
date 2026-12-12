@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
+  issues: write
 
 concurrency:
   group: android-${{ github.ref }}
@@ -19,6 +21,7 @@ env:
 
 jobs:
   build:
+    name: Build APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -109,19 +112,96 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AgeOfChampions-${{ steps.ver.outputs.name }}-apk
+          name: apk
           path: build/AgeOfChampions.apk
 
-      - name: Publish GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.export.outputs.signed == 'release'
+    outputs:
+      version: ${{ steps.ver.outputs.name }}
+      signed: ${{ steps.export.outputs.signed }}
+
+
+  qa:
+    name: QA playtest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-editor
+
+      - name: Install Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o /tmp/godot.zip "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp && mv /tmp/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+
+      - name: Install virtual display
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri >/dev/null
+
+      - name: Import project
+        run: timeout 600 ~/godot/godot --headless --import >/dev/null 2>&1 || true
+
+      - name: Run QA playtests
+        id: qa
+        env:
+          GODOT: /home/runner/godot/godot
+        run: |
+          set +e
+          tools/qa/run_qa.sh all qa_out 12345
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat qa_out/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-report-${{ github.run_number }}
+          path: qa_out/
+
+      - name: Comment QA summary on PR
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v${{ steps.ver.outputs.name }}"
+          {
+            echo "<!-- qa-bot -->"
+            cat qa_out/summary.md
+            echo
+            echo "_Screenshots and full logs: workflow run ${{ github.run_id }}, artifact \`qa-report-${{ github.run_number }}\`._"
+          } > comment.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md --edit-last 2>/dev/null \
+            || gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md
+
+      - name: Fail on QA failure
+        if: steps.qa.outputs.code != '0'
+        run: |
+          echo "::error::QA playtest failed (exit ${{ steps.qa.outputs.code }}). See the summary above."
+          exit 1
+
+  release:
+    name: Publish release
+    needs: [build, qa]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: build
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ needs.build.outputs.version }}"
           cp build/AgeOfChampions.apk "build/AgeOfChampions-${TAG}.apk"
           gh release create "$TAG" "build/AgeOfChampions-${TAG}.apk" build/AgeOfChampions.apk \
             --title "Age of Champions $TAG" \
-            --notes "Built from ${GITHUB_SHA::7}: $(git log -1 --pretty=%s)
+            --notes "Built from ${GITHUB_SHA::7}: $(git log -1 --pretty=%s). Passed automated QA.
 
           Install on Android: download **AgeOfChampions.apk** and open it." \
             --latest

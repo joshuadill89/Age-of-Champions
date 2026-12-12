@@ -9,11 +9,12 @@ var combat_manager = null
 
 # Game state
 var selected_units: Array = []
+const STARTING_RESOURCES: int = 20  # REQ-START-03 / D-001 (QA mode may raise this for testing)
 var resources: Dictionary = {
-	"food": 500,
-	"wood": 500,
-	"gold": 500,
-	"stone": 500
+	"food": STARTING_RESOURCES,
+	"wood": STARTING_RESOURCES,
+	"gold": STARTING_RESOURCES,
+	"stone": STARTING_RESOURCES
 }
 var population: int = 0
 var population_cap: int = 5
