@@ -246,6 +246,14 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 		return
 	var tapped_unit = _get_unit_at(world_pos)
 	var tapped_building = _get_building_at(world_pos)
+	# When both a unit and a building are in reach, the object the finger is
+	# actually on wins: compare the unit's distance with the distance to the
+	# building's footprint (0 when the tap is inside it). Issue #1.
+	if tapped_unit != null and tapped_building != null:
+		if _distance_to_footprint(tapped_building, world_pos) <= tapped_unit.global_position.distance_to(world_pos):
+			tapped_unit = null
+		else:
+			tapped_building = null
 
 	if tapped_unit != null and tapped_unit.is_in_group("player_units"):
 		_deselect_all()
@@ -399,6 +407,19 @@ func _get_building_at(world_pos: Vector2):
 		var d = building.global_position.distance_to(world_pos)
 		if d < closest_dist: closest_dist = d; closest = building
 	return closest
+
+# Distance from world_pos to a building's isometric footprint diamond (0 inside).
+func _distance_to_footprint(building: Node, world_pos: Vector2) -> float:
+	var local = (world_pos - building.global_position).abs()
+	var half = Vector2.ZERO
+	if building.has_method("get_footprint_size"):
+		half = building.get_footprint_size() / 2.0
+	if half.x <= 0.0 or half.y <= 0.0:
+		return local.length()
+	if local.x / half.x + local.y / half.y <= 1.0:
+		return 0.0
+	var edge = Geometry2D.get_closest_point_to_segment(local, Vector2(half.x, 0), Vector2(0, half.y))
+	return local.distance_to(edge)
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Resources / Population

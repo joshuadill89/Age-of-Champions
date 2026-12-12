@@ -137,6 +137,10 @@ func _destroy():
 		if is_instance_valid(self): queue_free()
 	)
 
+# Footprint (width, height) of the base diamond drawn in _setup_visual; used for tap picking.
+func get_footprint_size() -> Vector2:
+	return Vector2(80, 40)
+
 # ─────────────────────────────────────────────────────────────────────────
 #  Visuals
 # ─────────────────────────────────────────────────────────────────────────

@@ -386,6 +386,14 @@ func scenario_train_villager():
 	var tc := town_center()
 	var food0: int = gm.get_resources()["food"]
 	var pop0: int = gm.population
+	# A villager standing next to the Town Center must still be selectable (#1).
+	var near_v = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if near_v == null or v.global_position.distance_to(tc.global_position) < near_v.global_position.distance_to(tc.global_position):
+			near_v = v
+	if near_v != null:
+		await tap_world(near_v.global_position)
+		check(gm.get_selected_units().has(near_v), "REQ-CORE-02", "tapping a villager next to the Town Center selects the villager")
 	await tap_world(tc.global_position)
 	check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it")
 	await snap("tc_selected")

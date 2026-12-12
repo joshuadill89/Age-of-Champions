@@ -2,18 +2,6 @@
   "_comment": "QA checks that are known to fail and are tracked by an open issue. Remove the entry in the PR that fixes the issue. scenario '*invariant*' matches invariant violations by message.",
   "known": [
     {
-      "scenario": "train_villager",
-      "req": "REQ-CORE-02",
-      "msg_contains": "tapping the Town Center selects it",
-      "issue": "#1"
-    },
-    {
-      "scenario": "train_villager",
-      "req": "REQ-VIL-01",
-      "msg_contains": "Train Villager button visible",
-      "issue": "#1"
-    },
-    {
       "scenario": "*invariant*",
       "msg_contains": "touch targets should be >= 48 px",
       "issue": "#2"
