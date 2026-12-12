@@ -59,6 +59,11 @@ var is_reflecting: float      = 0.0
 # ── Movement ───────────────────────────────────────────────────────────────
 var waypoints: Array    = []
 var waypoint_index: int = 0
+# Goal of the current chase path; AI re-plans only when the target has moved
+# more than CHASE_REPATH_DIST from it (re-planning every frame resets
+# waypoint_index and the unit never leaves its own tile, issue #11).
+var _chase_goal: Vector2 = Vector2.INF
+const CHASE_REPATH_DIST := 32.0
 var is_moving_to_target: bool = false
 var arrival_radius: float     = 36.0
 var _map_gen: Node            = null
@@ -198,7 +203,7 @@ func _ai_tank():
 		set_state(State.ATTACKING)
 		_do_attack(current_target)
 	elif stance != "Hold" and not is_rooted:
-		_move_to_pos(current_target.global_position)
+		_chase_pos(current_target.global_position)
 
 func _ai_dps():
 	if _should_search():
@@ -221,7 +226,7 @@ func _ai_dps():
 		set_state(State.ATTACKING)
 		_do_attack(current_target)
 	elif stance == "Aggressive" and not is_rooted:
-		_move_to_pos(current_target.global_position)
+		_chase_pos(current_target.global_position)
 
 func _ai_healer():
 	# Throttled ally search - re-pick heal target every AI_SEARCH_INTERVAL seconds
@@ -247,7 +252,7 @@ func _ai_healer():
 		elif not is_rooted:
 			var dist = global_position.distance_to(heal_target.global_position)
 			if dist > 150.0:
-				_move_to_pos(heal_target.global_position)
+				_chase_pos(heal_target.global_position)
 
 func _do_attack(target: Node):
 	if target != null and is_instance_valid(target) and target is Node2D:
@@ -692,7 +697,15 @@ func _update_movement(delta: float):
 	global_position += step * minf(move_speed * delta, dist)  # never overshoot the waypoint (low fps = big steps)
 	z_index = int(global_position.y / 10) + 50
 
+func _chase_pos(world_pos: Vector2):
+	# For AI pursuit, called every frame: keep the current path unless it is
+	# finished or the target has moved about a tile away from its goal.
+	if not waypoints.is_empty() and _chase_goal.distance_to(world_pos) <= CHASE_REPATH_DIST:
+		return
+	_move_to_pos(world_pos)
+
 func _move_to_pos(world_pos: Vector2):
+	_chase_goal = world_pos
 	var map_gen = _get_map_gen()
 	if map_gen:
 		var path = PathfindingScript.find_path(map_gen, global_position, world_pos)

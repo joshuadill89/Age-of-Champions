@@ -52,6 +52,7 @@ const MARCH_REPATH_INTERVAL: float = 2.0
 # ── Movement ───────────────────────────────────────────────────────────────
 var waypoints: Array    = []
 var waypoint_index: int = 0
+var _chase_goal: Vector2 = Vector2.INF  # goal of the current path (chase re-plans only when the target moves away from it)
 var _map_gen: Node      = null
 
 # ── Visuals ────────────────────────────────────────────────────────────────
@@ -202,7 +203,10 @@ func _chase_tick():
 		waypoints.clear()
 		return
 	if not is_rooted:
-		_move_to_pos(current_target.global_position)
+		# Re-plan only when the path ran out or the target moved about a tile
+		# (re-planning every frame resets waypoint_index, issue #11).
+		if waypoints.is_empty() or _chase_goal.distance_to(current_target.global_position) > 32.0:
+			_move_to_pos(current_target.global_position)
 
 func _attack_tick(delta: float):
 	if current_target != null and is_instance_valid(current_target) and current_target is Node2D:
@@ -344,6 +348,7 @@ func _update_movement(delta: float):
 	z_index = int(global_position.y / 10) + 48
 
 func _move_to_pos(world_pos: Vector2):
+	_chase_goal = world_pos
 	if _map_gen == null:
 		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
 	if _map_gen:

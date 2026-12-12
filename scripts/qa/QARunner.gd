@@ -580,7 +580,13 @@ func scenario_combat():
 	check(gm.get_selected_units().has(k), "REQ-CMB-02", "tapping a champion selects it")
 	if not check(is_instance_valid(g), "REQ-CMB-02", "goblin still alive before the attack order"):
 		return
+	# Hold the goblin still while the order is tapped: at low CI fps x QA speed
+	# it walks ~60 px (beyond the tap radius) between reading its position and
+	# the tap landing. The pursuit after the order is what this scenario tests.
+	g.set_process(false)
 	await tap_world(g.global_position)
+	if is_instance_valid(g):
+		g.set_process(true)
 	await snap("combat_start")
 	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 30.0)
 	check(ok, "REQ-CMB-02", "champion attacks the tapped enemy")
