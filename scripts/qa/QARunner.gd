@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "monkey"]
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
 const MIN_BTN_FONT := 12
 
@@ -569,6 +569,64 @@ func scenario_build_house():
 	var ok := await wait_until(func(): return gm.population_cap >= cap0 + 5, 120.0)
 	await snap("house_built")
 	check(ok, "REQ-HOUSE-01", "completed house adds +5 population cap (cap %d → %d)" % [cap0, gm.population_cap])
+
+func scenario_build_existing_site():
+	## #46: on touch, villagers selected after a building was placed must still be able to build it
+	## (REQ-VIL-03), so more builders can be added to a site (REQ-BLD-03). A phone has no right-click.
+	give_resources(500)
+	var tc := town_center()
+	var vs := get_tree().get_nodes_in_group("villagers")
+	if not check(vs.size() >= 2, "REQ-VIL-03", "two villagers to work with"):
+		return
+	var v = vs[0]
+	var v2 = vs[1]
+	gm._deselect_all()
+	var site = gm.build_manager._create_building_instance(1)  # House
+	site.global_position = walkable_spot(tc.global_position, 260, 520)
+	site.start_construction()
+	main.get_buildings_layer().add_child(site)
+	site.max_health = 5000.0  # keep it under construction for the whole scenario
+	await frames(3)
+	check(v.get("build_target") == null and v2.get("build_target") == null, "REQ-VIL-03", "no villager is building the site yet")
+
+	await tap_world(v.global_position)
+	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
+		return
+	var hp0: float = site.health
+	await tap_world(site.global_position)
+	await snap("build_site_tapped")
+	var ok := await wait_until(func(): return v.get("build_target") == site, 5.0)
+	check(ok and not gm.get_selected_units().has(site) and gm.get_selected_units().has(v), "REQ-VIL-03",
+		"tapping a construction site with a villager selected orders it to build (build_target=%s, state=%s)" % [str(v.get("build_target")), str(v.get("state"))])
+	ok = await wait_until(func(): return site.health > hp0 + 10.0, 60.0)
+	check(ok, "REQ-VIL-03", "the site's HP rises once the villager arrives (%.0f → %.0f)" % [hp0, site.health])
+
+	# Tapping the site again leaves a villager that is already building on it.
+	await wait_until(func(): return v.global_position.distance_to(site.global_position) < 70.0, 10.0)
+	var away: Vector2 = (site.global_position - v.global_position).normalized() * 20.0
+	await tap_world(site.global_position + away)
+	await wait(1.0)
+	check(v.get("build_target") == site and v.get("state") == 3 and v.global_position.distance_to(site.global_position) < 70.0,
+		"REQ-VIL-03", "a villager already building stays on the site when it is tapped again (state=%s, dist %.0f)" % [str(v.get("state")), v.global_position.distance_to(site.global_position)])
+
+	# A second villager can be added to the site later (REQ-BLD-03).
+	await tap_world(v2.global_position)
+	if not check(gm.get_selected_units().has(v2) and not gm.get_selected_units().has(v), "REQ-CORE-02", "tapping the second villager selects only it"):
+		return
+	await tap_world(site.global_position + away)
+	ok = await wait_until(func(): return v2.get("build_target") == site, 5.0)
+	check(ok and v.get("build_target") == site, "REQ-BLD-03", "a second villager is added to an existing site by touch (builders: %s, %s)" % [str(v.get("build_target")), str(v2.get("build_target"))])
+	await wait_until(func(): return v2.global_position.distance_to(site.global_position) < 70.0, 30.0)
+	var h1: float = site.health
+	await wait(2.0)
+	await snap("build_site_two_builders")
+	check(site.health - h1 > 0.0, "REQ-BLD-03", "two villagers build the site (+%.0f HP in 2 s)" % (site.health - h1))
+
+	# A tap on a completed building still selects it, even with a villager selected.
+	await tap_world(tc.global_position)
+	check(gm.get_selected_units().has(tc) and v2.get("build_target") == site, "REQ-CORE-02",
+		"with a villager selected, tapping a completed building selects it (selected=%s)" % str(gm.get_selected_units()))
+	gm._deselect_all()
 
 func scenario_combat():
 	give_resources(500)
