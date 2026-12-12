@@ -296,11 +296,25 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	else:
 		var resource = _get_resource_at(world_pos)
 		if resource and selected_units.size() > 0:
+			# Villagers gather; champions can't, so they walk to the spot.
 			for unit in selected_units:
 				if unit.has_method("command_gather"):
 					unit.command_gather(resource)
+				elif is_instance_valid(unit) and unit.has_method("move_to"):
+					unit.move_to(world_pos)
+		elif _selection_can_move():
+			# A tap on open ground moves the selected units there; on a phone
+			# there is no right-click, so this is the only move order
+			# (REQ-CMB-02, owner playtest).
+			_move_selected_units(world_pos)
 		else:
 			_deselect_all()
+
+func _selection_can_move() -> bool:
+	for unit in selected_units:
+		if is_instance_valid(unit) and unit.has_method("move_to"):
+			return true
+	return false
 
 func _selection_can_gather() -> bool:
 	for unit in selected_units:

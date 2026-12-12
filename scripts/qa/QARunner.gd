@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "villager_hurt", "win_condition", "game_over_pause", "raid_timing", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -502,7 +502,9 @@ func scenario_train_villager():
 	await tap_world(vv.global_position)
 	check(gm.get_selected_units().has(vv), "REQ-CORE-02", "tapping right on a villager standing on the Town Center's base selects the villager")
 	vv.move_to(tc.global_position + Vector2(120, 80))
-	await wait(1.5)
+	# Wait on the condition, not a fixed time: on slow CI runners physics steps are capped and
+	# the villager may still be next to the Town Center after a fixed wait.
+	await wait_until(func(): return not is_instance_valid(vv) or vv.global_position.distance_to(tc.global_position) > 120.0, 15.0)
 	await tap_world(tc.global_position)
 	check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it")
 	await snap("tc_selected")
@@ -578,7 +580,13 @@ func scenario_combat():
 	check(gm.get_selected_units().has(k), "REQ-CMB-02", "tapping a champion selects it")
 	if not check(is_instance_valid(g), "REQ-CMB-02", "goblin still alive before the attack order"):
 		return
+	# Hold the goblin still while the order is tapped: at low CI fps x QA speed
+	# it walks ~60 px (beyond the tap radius) between reading its position and
+	# the tap landing. The pursuit after the order is what this scenario tests.
+	g.set_process(false)
 	await tap_world(g.global_position)
+	if is_instance_valid(g):
+		g.set_process(true)
 	await snap("combat_start")
 	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 30.0)
 	check(ok, "REQ-CMB-02", "champion attacks the tapped enemy")
@@ -588,6 +596,75 @@ func scenario_combat():
 	if is_instance_valid(k):
 		var xp: Dictionary = k.get("role_xp")
 		check(xp != null and (xp.get("Tank", 0.0) + xp.get("DPS", 0.0) + xp.get("Healer", 0.0)) > 0.0, "REQ-CMB-03", "champion gained XP from combat")
+
+func scenario_champion_orders():
+	## Owner playtest: a champion ordered to attack must walk up and actually hit
+	## (even a melee DPS in the default Defensive stance), and a move order must
+	## pull it out of a fight (REQ-CMB-02).
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	var EScript = load("res://scripts/Enemy.gd")
+	var k = CScript.new()
+	k.champion_class = 1  # Knight
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.set_role("DPS")
+	k.set_stance("Defensive")
+	k.global_position = walkable_spot(tc.global_position, 160, 400)
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(k.global_position, 240, 400)
+	g.set_process(false)  # a dummy: stands still, does not fight back
+	g.max_health = 100000.0; g.health = 100000.0  # survives, so the fight goes on
+	await frames(5)
+	var ghp0: float = g.health
+	await tap_world(k.global_position)
+	await tap_world(g.global_position)
+	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 25.0)
+	if not check(ok, "REQ-CMB-02", "Defensive melee champion walks to the tapped enemy and damages it"):
+		return
+	await frames(10)
+	check(k.state == k.State.ATTACKING, "REQ-CMB-02", "champion is attacking the enemy")
+	var start: Vector2 = k.global_position
+	var dest := walkable_spot(start, 260, 420)
+	if not (k in gm.get_selected_units()):
+		await tap_world(k.global_position)
+	await tap_world(dest)
+	ok = await wait_until(func(): return k.global_position.distance_to(start) > 120.0, 12.0)
+	check(ok, "REQ-CMB-02", "a move order pulls an attacking champion away (moved %d px)" % int(k.global_position.distance_to(start)))
+	if is_instance_valid(g):
+		g.queue_free()
+
+func scenario_goblin_raid_attacks():
+	## Owner playtest: raiding goblins walked around the Town Center without
+	## attacking anything (REQ-ENEMY-01). A marching goblin must reach and damage
+	## the Town Center or a unit near it.
+	var tc := town_center()
+	for v in get_tree().get_nodes_in_group("player_units"):
+		if is_instance_valid(v) and v is Node2D:
+			v.set_process(false)  # villagers stand still so the TC is the goblin's goal
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(tc.global_position, 380, 520)
+	await frames(2)
+	g.set_march_target(tc)
+	var hp0 := 0.0
+	for n in get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("player_buildings"):
+		hp0 += float(n.get("health")) if n.get("health") != null else 0.0
+	var ok := await wait_until(func():
+		var hp := 0.0
+		for n in get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("player_buildings"):
+			hp += float(n.get("health")) if n.get("health") != null else 0.0
+		return hp < hp0, 40.0)
+	check(ok, "REQ-ENEMY-01", "a raiding goblin attacks the Town Center or a unit (goblin %s, %d px from TC)" % [str(g.get("state")) if is_instance_valid(g) else "gone", int(g.global_position.distance_to(tc.global_position)) if is_instance_valid(g) else -1])
+	if is_instance_valid(g):
+		g.queue_free()
+	for v in get_tree().get_nodes_in_group("player_units"):
+		if is_instance_valid(v):
+			v.set_process(true)
 
 func scenario_villager_hurt():
 	## Goblins must be able to hurt villagers (REQ-ENEMY-01, REQ-VIL-04). Regression for #12:
@@ -607,6 +684,47 @@ func scenario_villager_hurt():
 	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
+
+func scenario_damage_numbers():
+	## Floating combat text colors (REQ-CMB-04, D-009). Regression for #19: normal hits were yellow,
+	## crits red but not bold. Crit chance is forced via crit_bonus, misses via miss_reduction.
+	var cm = gm.combat_manager
+	var layer: CanvasLayer = cm._canvas_layer
+	var tc := town_center()
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(tc.global_position, 300, 500)
+	await frames(5)
+	var red := Color(1.0, 0.25, 0.15)
+	var sizes := {}
+	for crit in [false, true]:
+		var before := layer.get_child_count()
+		cm.resolve_attack(null, g, 1.0, 2.0 if crit else -2.0, 1.0)
+		if not check(layer.get_child_count() == before + 1, "REQ-CMB-04", "a damage number spawns (crit=%s)" % crit):
+			continue
+		var lbl: Label = layer.get_child(layer.get_child_count() - 1)
+		var col: Color = lbl.get_theme_color("font_color")
+		var size: int = lbl.get_theme_font_size("font_size")
+		check(col.is_equal_approx(red), "REQ-CMB-04", "damage number is red (crit=%s, color=%s)" % [crit, col])
+		var bold := lbl.has_theme_font_override("font") and lbl.get_theme_font("font") is FontVariation \
+			and (lbl.get_theme_font("font") as FontVariation).variation_embolden > 0.0
+		check(bold == crit, "REQ-CMB-04", "damage number bold only on crit (crit=%s, bold=%s)" % [crit, bold])
+		sizes[crit] = size
+	if sizes.size() == 2:
+		check(sizes[true] > sizes[false], "REQ-CMB-04", "crit number larger than a normal hit (%d vs %d)" % [sizes[true], sizes[false]])
+	if is_instance_valid(g):
+		var before := layer.get_child_count()
+		g.health = max(1.0, g.health - 5.0)
+		cm.resolve_heal(null, g, 5.0)
+		if check(layer.get_child_count() == before + 1, "REQ-CMB-04", "a heal number spawns"):
+			var hl: Label = layer.get_child(layer.get_child_count() - 1)
+			var hc: Color = hl.get_theme_color("font_color")
+			check(hc.g > hc.r and hc.g > hc.b, "REQ-CMB-04", "heal number is green (color=%s)" % hc)
+	await snap("damage_numbers")
+	if is_instance_valid(g):
+		g.queue_free()
 
 func scenario_game_over_pause():
 	## After the game ends only the game-over screen takes input: Pause is hidden and can't open
