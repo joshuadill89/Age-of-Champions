@@ -5,12 +5,6 @@
       "scenario": "*invariant*",
       "msg_contains": "touch targets should be >= 48 px",
       "issue": "#2"
-    },
-    {
-      "scenario": "monkey",
-      "req": "REQ-CORE-02",
-      "msg_contains": "game still running after",
-      "issue": "#16"
     }
   ],
   "script_errors": []
