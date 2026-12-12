@@ -1,0 +1,6 @@
+[gd_resource type="TileSet" load_steps=2 format=3 uid="uid://tileset"]
+
+[ext_resource type="Texture2D" uid="uid://isotex" path="res://assets/tilesets/iso64x64outside.png" id="1"]
+
+[resource]
+tile_size = Vector2i(64, 32)

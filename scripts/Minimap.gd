@@ -1,0 +1,108 @@
+extends Node2D
+
+const MAP_WIDTH: int = 40
+const MAP_HEIGHT: int = 40
+const MM_W: float = 180.0
+const MM_H: float = 90.0  # Isometric diamond is half as tall as wide
+
+var fog_of_war = null
+var map_data: Array = []
+
+func setup(fog: Node, data: Array):
+	fog_of_war = fog
+	map_data = data
+
+func _draw():
+	# Black background sized to fit diamond
+	draw_rect(Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10)), Color(0.05, 0.05, 0.05))
+
+	if map_data.size() == 0:
+		return
+
+	# Each tile becomes a tiny diamond in the minimap
+	# Isometric grid: tile(x,y) maps to screen:
+	#   mm_x = center_x + (x - y) * half_tile_w
+	#   mm_y = center_y + (x + y) * half_tile_h
+	var cx = MM_W / 2.0
+	var cy = MM_H / 2.0
+	var tw = MM_W / float(MAP_WIDTH + MAP_HEIGHT)  # tile half-width in minimap
+	var th = MM_H / float(MAP_WIDTH + MAP_HEIGHT)  # tile half-height in minimap
+
+	for x in range(MAP_WIDTH):
+		for y in range(MAP_HEIGHT):
+			var fog_state = 2
+			if fog_of_war and fog_of_war.fog_state.size() > x and fog_of_war.fog_state[x].size() > y:
+				fog_state = fog_of_war.fog_state[x][y]
+
+			if fog_state == 0:
+				continue  # Don't draw hidden tiles at all - saves draw calls
+
+			var tile_type = 0
+			if map_data.size() > x and map_data[x].size() > y:
+				tile_type = map_data[x][y]
+
+			var mm_x = cx + float(x - y) * tw
+			var mm_y = cy + float(x + y) * th - MM_H * 0.5
+
+			var col = _get_tile_color(tile_type)
+			if fog_state == 1:
+				col = col.darkened(0.4)
+
+			# Tiny diamond per tile
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(mm_x,      mm_y - th),
+				Vector2(mm_x + tw, mm_y),
+				Vector2(mm_x,      mm_y + th),
+				Vector2(mm_x - tw, mm_y),
+			]), col)
+
+	# Player units
+	for unit in get_tree().get_nodes_in_group("player_units"):
+		if is_instance_valid(unit):
+			var mp = _world_to_minimap(unit.global_position)
+			if _in_bounds(mp):
+				draw_circle(mp, 2.5, Color(0.2, 1.0, 0.2))
+
+	# Player buildings
+	for building in get_tree().get_nodes_in_group("player_buildings"):
+		if is_instance_valid(building):
+			var mp = _world_to_minimap(building.global_position)
+			if _in_bounds(mp):
+				draw_rect(Rect2(mp - Vector2(2,2), Vector2(5,5)), Color(1.0, 0.85, 0.1))
+
+	# Visible enemies
+	for unit in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(unit) and fog_of_war and fog_of_war.is_visible_at(unit.global_position):
+			var mp = _world_to_minimap(unit.global_position)
+			if _in_bounds(mp):
+				draw_circle(mp, 2.5, Color(1.0, 0.2, 0.2))
+
+	# Border
+	draw_rect(Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10)), Color(0.6, 0.6, 0.6), false, 1.5)
+
+func _in_bounds(p: Vector2) -> bool:
+	return p.x >= 0 and p.x <= MM_W and p.y >= 0 and p.y <= MM_H + 10
+
+func _world_to_minimap(world_pos: Vector2) -> Vector2:
+	var TILE_WIDTH = 64.0
+	var TILE_HEIGHT = 34.0
+	var tx = (world_pos.x / (TILE_WIDTH / 2.0) + world_pos.y / (TILE_HEIGHT / 2.0)) / 2.0
+	var ty = (world_pos.y / (TILE_HEIGHT / 2.0) - world_pos.x / (TILE_WIDTH / 2.0)) / 2.0
+	var cx = MM_W / 2.0
+	var cy = MM_H / 2.0
+	var tw = MM_W / float(MAP_WIDTH + MAP_HEIGHT)
+	var th = MM_H / float(MAP_WIDTH + MAP_HEIGHT)
+	return Vector2(
+		cx + (tx - ty) * tw,
+		cy + (tx + ty) * th - MM_H * 0.5
+	)
+
+func _get_tile_color(tile_type: int) -> Color:
+	match tile_type:
+		0: return Color(0.43, 0.56, 0.22)
+		1: return Color(0.38, 0.55, 0.76)
+		2: return Color(0.45, 0.55, 0.21)
+	return Color(0.43, 0.56, 0.22)
+
+func _process(_delta):
+	queue_redraw()

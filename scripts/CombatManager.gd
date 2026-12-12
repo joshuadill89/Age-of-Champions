@@ -1,0 +1,163 @@
+extends Node
+class_name CombatManager
+
+# ── Constants ──────────────────────────────────────────────────────────────
+const BASE_CRIT_CHANCE: float    = 0.05   # 5%
+const BASE_MISS_CHANCE: float    = 0.05   # 5%
+const CRIT_MULTIPLIER: float     = 2.0
+const FLOATING_NUM_DURATION: float = 1.1
+const FLOATING_NUM_RISE: float   = 40.0
+
+# ── XP Tables ─────────────────────────────────────────────────────────────
+# XP needed to reach level N+1 (index 0 = level 1→2, index 9 = level 10→cap)
+const XP_PER_LEVEL: Array = [100, 200, 350, 550, 800, 1100, 1500, 2000, 2600, 9999]
+const XP_HIT: float    = 10.0
+const XP_KILL: float   = 50.0
+const XP_HEAL: float   = 8.0   # per point of healing done
+
+# Singleton-style reference stored on GameManager
+var _canvas_layer: CanvasLayer = null
+
+func _ready():
+	# Create a dedicated CanvasLayer for floating numbers so they always draw on top
+	_canvas_layer = CanvasLayer.new()
+	_canvas_layer.layer = 120
+	add_child(_canvas_layer)
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Public API
+# ─────────────────────────────────────────────────────────────────────────
+
+## resolve_attack: attacker deals damage to target.
+## Returns actual damage dealt (0 if miss).
+func resolve_attack(attacker: Node, target: Node, base_damage: float,
+					 crit_bonus: float = 0.0, miss_reduction: float = 0.0) -> float:
+	if not is_instance_valid(target):
+		return 0.0
+
+	# Snapshot the world position before damage in case target is freed
+	var target_pos: Vector2 = target.global_position
+
+	# Miss check
+	var miss_chance = max(0.0, BASE_MISS_CHANCE - miss_reduction)
+	if randf() < miss_chance:
+		_spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
+		return 0.0
+
+	# Crit check
+	var is_crit = randf() < (BASE_CRIT_CHANCE + crit_bonus)
+	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0)
+
+	# Apply armor reduction if target has armor_type
+	damage = _apply_armor(damage, attacker, target)
+	damage = max(1.0, damage)
+
+	# Deal damage (this may queue_free the target via die())
+	if target.has_method("take_damage"):
+		target.take_damage(damage, attacker)
+
+	# Floating number - use snapshot position so it works even if target died
+	var col = Color(1.0, 0.25, 0.15) if is_crit else Color(1.0, 0.85, 0.3)
+	_spawn_floating_text(target_pos, str(int(damage)), col, is_crit)
+
+	# Grant XP to attacker if it's a champion
+	if attacker != null and is_instance_valid(attacker) and attacker.has_method("grant_xp"):
+		attacker.grant_xp(XP_HIT)
+
+	return damage
+
+## resolve_kill_xp: called when a unit lands the killing blow.
+func resolve_kill_xp(killer: Node, killed: Node):
+	if killer == null or not is_instance_valid(killer):
+		return
+	if not killer.has_method("grant_xp"):
+		return
+	var bonus: float = XP_KILL
+	if killed != null and is_instance_valid(killed):
+		var k = killed.get("kill_xp_value")
+		if k != null:
+			bonus = float(k)
+	killer.grant_xp(bonus)
+
+## resolve_heal: healer heals target for amount.
+func resolve_heal(healer: Node, target: Node, base_heal: float) -> float:
+	if not is_instance_valid(target):
+		return 0.0
+	var max_hp = target.get("max_health") if target.get("max_health") != null else 100.0
+	var cur_hp  = target.get("health")    if target.get("health") != null else max_hp
+	var actual = min(base_heal, max_hp - cur_hp)
+	if actual <= 0:
+		return 0.0
+
+	if target.has_method("receive_heal"):
+		target.receive_heal(actual)
+	elif target.get("health") != null:
+		target.health = min(max_hp, cur_hp + actual)
+
+	_spawn_floating_text(target.global_position, "+%d" % int(actual), Color(0.25, 1.0, 0.45), false)
+
+	if healer != null and healer.has_method("grant_xp"):
+		healer.grant_xp(actual * XP_HEAL / 10.0)
+
+	return actual
+
+## xp_needed_for_next_level: how much total XP needed to reach level+1.
+static func xp_needed_for_level(level: int) -> float:
+	var idx = clamp(level - 1, 0, XP_PER_LEVEL.size() - 1)
+	return float(XP_PER_LEVEL[idx])
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Internal helpers
+# ─────────────────────────────────────────────────────────────────────────
+
+func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
+	# Rough armor reduction: Plate=30%, Leather=15%, Cloth=5%, None=0%
+	if not is_instance_valid(target):
+		return damage
+	var armor_v = target.get("armor_type")
+	var armor: String = str(armor_v) if armor_v != null else ""
+	var reduction = 0.0
+	match armor:
+		"Plate":   reduction = 0.30
+		"Leather": reduction = 0.15
+		"Cloth":   reduction = 0.05
+		"Bark":    reduction = 0.35  # Treant
+	# Magic damage ignores armor by 50%
+	var dmg_type: String = "Melee"
+	if attacker != null and is_instance_valid(attacker):
+		var dt = attacker.get("damage_type")
+		if dt != null:
+			dmg_type = str(dt)
+	if dmg_type == "Magic":
+		reduction *= 0.5
+	return damage * (1.0 - reduction)
+
+func _spawn_floating_text(world_pos: Vector2, text: String, color: Color, bold: bool):
+	var lbl = Label.new()
+	lbl.text = text
+	lbl.add_theme_color_override("font_color", color)
+	if bold:
+		lbl.add_theme_font_size_override("font_size", 16)
+	else:
+		lbl.add_theme_font_size_override("font_size", 13)
+	lbl.z_index = 200
+
+	# Convert world pos to screen pos via camera
+	var main = get_node_or_null("/root/Main")
+	var cam: Camera2D = main.get_camera() if main else null
+	var screen_pos = world_pos
+	if cam:
+		var vp = get_viewport()
+		var vp_size = vp.get_visible_rect().size
+		screen_pos = (world_pos - cam.global_position) * cam.zoom + vp_size / 2.0
+
+	lbl.position = screen_pos + Vector2(randf_range(-10, 10), -20)
+	_canvas_layer.add_child(lbl)
+
+	# Animate upward and fade
+	var tween = create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(lbl, "position", lbl.position + Vector2(0, -FLOATING_NUM_RISE),
+		FLOATING_NUM_DURATION)
+	tween.tween_property(lbl, "modulate:a", 0.0, FLOATING_NUM_DURATION)
+	tween.chain().tween_callback(lbl.queue_free)

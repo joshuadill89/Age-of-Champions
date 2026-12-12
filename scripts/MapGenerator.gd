@@ -1,0 +1,568 @@
+extends Node
+
+const MAP_WIDTH: int  = 40
+const MAP_HEIGHT: int = 40
+
+const TILE_WIDTH: float  = 64.0
+const TILE_HEIGHT: float = 34.0
+
+const TILE_GRASS = 0
+const TILE_WATER = 1
+const TILE_CLIFF = 2
+
+var tile_map: TileMapLayer
+var decoration_layer: Node2D
+var terrain_layer: Node2D
+var noise: FastNoiseLite
+var map_data: Array = []
+var walkable: Array = []
+var base_texture: Texture2D = null
+var props_texture: Texture2D = null
+var resource_nodes: Array = []
+
+var start_cell: Vector2i = Vector2i(int(MAP_WIDTH / 2.0), int(MAP_HEIGHT / 2.0))
+
+# ── Tiny Swords iso ground atlas (ts_iso_ground.png, 64x34 diamonds) ────
+# Row 0: grass (8), Row 1: sand/dirt (4), Row 2: water (6)
+const ISO_TILE_W: int = 64
+const ISO_TILE_H: int = 34
+const GRASS_TILES: int = 8
+const SAND_TILES: int  = 4
+const WATER_TILES: int = 6
+
+static func _ground_region(row: int, idx: int) -> Rect2:
+	return Rect2(idx * ISO_TILE_W, row * ISO_TILE_H, ISO_TILE_W, ISO_TILE_H)
+
+# ── Decoration sprites (non-tile, placed as AtlasTexture sprites) ────────
+enum DecorationType {
+	GRASS_SMALL,     # small grass clump
+	GRASS_PATCH1,    # medium grass patch
+	GRASS_PATCH2,    # wide grass patch
+	GRASS_PATCH3,    # another grass clump
+	SHRUB,           # small shrub
+	DEAD_TWIGS,      # dead branch cluster
+	BARE_TREE_SM,    # small bare-trunk tree
+	BARE_TREE_MD,    # medium bare-trunk tree
+	PINE_TREE_1,     # dark spruce/pine
+	PINE_TREE_2,     # narrower pine
+	SHRUB_SMALL,     # small woodland shrub
+	SHRUB_BUSH,      # larger bush
+	OAK_LARGE,       # large rounded oak tree (WOOD resource)
+}
+
+# Regions in ts_props.png (Tiny Swords props atlas)
+const DECO_REGIONS: Dictionary = {
+	DecorationType.GRASS_SMALL:  Rect2(743,934,46,42),
+	DecorationType.GRASS_PATCH1: Rect2(76,930,67,46),
+	DecorationType.GRASS_PATCH2: Rect2(305,942,46,34),
+	DecorationType.GRASS_PATCH3: Rect2(508,917,78,59),
+	DecorationType.SHRUB:        Rect2(531,462,32,26),
+	DecorationType.DEAD_TWIGS:   Rect2(741,452,50,36),
+	DecorationType.BARE_TREE_SM: Rect2(222,0,213,244),
+	DecorationType.BARE_TREE_MD: Rect2(445,98,205,146),
+	DecorationType.PINE_TREE_1:  Rect2(0,54,219,190),
+	DecorationType.PINE_TREE_2:  Rect2(666,122,200,122),
+	DecorationType.SHRUB_SMALL:  Rect2(966,459,39,29),
+	DecorationType.SHRUB_BUSH:   Rect2(1175,446,59,42),
+	DecorationType.OAK_LARGE:    Rect2(0,54,219,190),
+}
+
+# On-screen scale per decoration (source art is large; iso tile is 64x34)
+const DECO_SCALES: Dictionary = {
+	DecorationType.GRASS_SMALL:  0.42,
+	DecorationType.GRASS_PATCH1: 0.50,
+	DecorationType.GRASS_PATCH2: 0.50,
+	DecorationType.GRASS_PATCH3: 0.46,
+	DecorationType.SHRUB:        0.85,
+	DecorationType.DEAD_TWIGS:   0.85,
+	DecorationType.BARE_TREE_SM: 0.34,
+	DecorationType.BARE_TREE_MD: 0.34,
+	DecorationType.PINE_TREE_1:  0.36,
+	DecorationType.PINE_TREE_2:  0.32,
+	DecorationType.SHRUB_SMALL:  0.85,
+	DecorationType.SHRUB_BUSH:   0.90,
+	DecorationType.OAK_LARGE:    0.42,
+}
+
+# Stump regions shown after a tree is chopped
+const STUMP_REGIONS: Array = [
+	Rect2(961,204,48,40), Rect2(1183,209,43,35), Rect2(97,453,24,35), Rect2(315,462,26,26),
+]
+const GOLD_ROCK_REGIONS: Array = [
+	Rect2(93,703,32,29), Rect2(312,704,33,28), Rect2(518,680,58,52),
+	Rect2(735,677,63,55), Rect2(948,652,74,80), Rect2(1158,651,92,81),
+]
+const STONE_ROCK_REGIONS: Array = [
+	Rect2(531,462,32,26), Rect2(741,452,50,36), Rect2(966,459,39,29), Rect2(1175,446,59,42),
+]
+const SHEEP_REGION: Rect2 = Rect2(963,932,45,44)
+
+# Which decoration types are TREES (= resource nodes, blocking)
+const TREE_DECO_TYPES = [
+	DecorationType.BARE_TREE_SM,
+	DecorationType.BARE_TREE_MD,
+	DecorationType.PINE_TREE_1,
+	DecorationType.PINE_TREE_2,
+	DecorationType.OAK_LARGE,
+]
+
+# Ground fill colors (used under each tile sprite to prevent seams)
+const GROUND_FILL_COLOR   = Color(0.36, 0.46, 0.22)  # grass green
+const WATER_FILL_COLOR    = Color(0.22, 0.44, 0.62)  # water blue
+const CLIFF_FILL_COLOR    = Color(0.28, 0.28, 0.24)  # dark rock
+
+var tile_shader: Shader = null
+
+func generate(tm: TileMapLayer, deco: Node2D):
+	tile_map = tm
+	decoration_layer = deco
+
+	base_texture = load("res://assets/tilesets/ts_iso_ground.png") as Texture2D
+	props_texture = load("res://assets/tilesets/ts_props.png") as Texture2D
+	if base_texture == null:
+		push_warning("MapGenerator: Could not load tileset texture")
+	_load_shader()
+
+	terrain_layer = Node2D.new()
+	terrain_layer.name = "TerrainSprites"
+	tile_map.get_parent().add_child(terrain_layer)
+
+	_init_noise()
+	_generate_terrain()
+	_place_decorations()
+	_ensure_starting_area()
+	_place_deposits()
+	_place_starter_forests()
+	_add_border_mask()
+
+func _init_noise():
+	noise = FastNoiseLite.new()
+	noise.seed = randi()
+	noise.noise_type = FastNoiseLite.TYPE_PERLIN
+	noise.frequency = 0.05
+	noise.fractal_octaves = 4
+
+func _generate_terrain():
+	map_data.resize(MAP_WIDTH)
+	walkable.resize(MAP_WIDTH)
+	for x in range(MAP_WIDTH):
+		map_data[x] = []
+		walkable[x] = []
+		map_data[x].resize(MAP_HEIGHT)
+		walkable[x].resize(MAP_HEIGHT)
+		for y in range(MAP_HEIGHT):
+			var n = noise.get_noise_2d(float(x), float(y))
+			var tile_type = TILE_GRASS
+			if n < -0.28:
+				tile_type = TILE_WATER
+			elif n > 0.55:
+				tile_type = TILE_CLIFF  # elevated rock areas
+			map_data[x][y] = tile_type
+			walkable[x][y] = (tile_type == TILE_GRASS)
+			_place_tile_sprite(x, y, tile_type)
+
+func _load_shader():
+	tile_shader = load("res://assets/shaders/tile_alpha.gdshader") as Shader
+
+func _place_tile_sprite(x: int, y: int, tile_type: int):
+	var world_pos = tile_to_world(Vector2i(x, y))
+	var z = x + y
+
+	# 1. Solid-colour fill diamond underneath – eliminates any pinhole seams.
+	# Modest overscan; sprite is drawn on top by add-child order at same z_index.
+	var fill = Polygon2D.new()
+	var hw = TILE_WIDTH / 2.0 + 0.5
+	var hh = TILE_HEIGHT / 2.0 + 0.5
+	fill.polygon = PackedVector2Array([
+		Vector2(0.0, -hh), Vector2(hw, 0.0),
+		Vector2(0.0,  hh), Vector2(-hw, 0.0)
+	])
+	fill.color = _get_fill_color(tile_type)
+	fill.z_index = z
+	fill.position = world_pos
+	terrain_layer.add_child(fill)
+
+	if base_texture == null:
+		return
+
+	# 2. Tile sprite from tileset
+	var region = _pick_tile_region(x, y, tile_type)
+	if region == Rect2():
+		return
+
+	var sprite = Sprite2D.new()
+	sprite.texture = base_texture
+	sprite.region_enabled = true
+	sprite.region_rect = region
+	sprite.position = world_pos
+	sprite.centered = true
+	# Atlas diamonds are already 64x34 = exact iso grid spacing.
+	sprite.scale = Vector2(1.0, 1.0)
+	sprite.z_index = z
+	# No alpha shader needed: the Tiny Swords atlas has real transparency.
+	terrain_layer.add_child(sprite)
+
+func _get_fill_color(tile_type: int) -> Color:
+	match tile_type:
+		TILE_WATER: return WATER_FILL_COLOR
+		TILE_CLIFF: return CLIFF_FILL_COLOR
+	return GROUND_FILL_COLOR
+
+func _pick_tile_region(x: int, y: int, tile_type: int) -> Rect2:
+	var hash_val = (x * 7 + y * 13 + x * y) % 100
+	match tile_type:
+		TILE_WATER:
+			return _ground_region(2, hash_val % WATER_TILES)
+		TILE_CLIFF:
+			# no cliff art in the top-down pack; use sand/dirt as raised ground
+			return _ground_region(1, hash_val % SAND_TILES)
+		_:
+			return _ground_region(0, hash_val % GRASS_TILES)
+
+# ── Decorations ────────────────────────────────────────────────────────────
+func _place_decorations():
+	var deco_noise = FastNoiseLite.new()
+	deco_noise.seed = noise.seed + 1
+	deco_noise.frequency = 0.08
+
+	for x in range(MAP_WIDTH):
+		for y in range(MAP_HEIGHT):
+			if map_data[x][y] != TILE_GRASS:
+				continue
+			var n = deco_noise.get_noise_2d(float(x), float(y))
+			if n < 0.3:
+				continue  # Sparse placement
+
+			# Avoid start area
+			var dist = Vector2(float(x), float(y)).distance_to(
+				Vector2(float(start_cell.x), float(start_cell.y)))
+			if dist < 5.0:
+				continue
+
+			var hash_val = (x * 11 + y * 17) % 100
+			_place_decoration(x, y, n, hash_val)
+
+func _place_decoration(x: int, y: int, noise_val: float, hash_val: int):
+	var world_pos = tile_to_world(Vector2i(x, y))
+
+	var deco_type: int
+	if noise_val > 0.6:
+		# Dense area: trees or large grass patches
+		if hash_val < 40:
+			deco_type = DecorationType.OAK_LARGE
+		elif hash_val < 55:
+			deco_type = DecorationType.PINE_TREE_1
+		elif hash_val < 68:
+			deco_type = DecorationType.PINE_TREE_2
+		elif hash_val < 78:
+			deco_type = DecorationType.BARE_TREE_SM
+		elif hash_val < 86:
+			deco_type = DecorationType.BARE_TREE_MD
+		else:
+			deco_type = DecorationType.GRASS_PATCH2
+	elif noise_val > 0.45:
+		# Medium density: shrubs, small trees
+		if hash_val < 30:
+			deco_type = DecorationType.SHRUB_BUSH
+		elif hash_val < 50:
+			deco_type = DecorationType.SHRUB_SMALL
+		elif hash_val < 65:
+			deco_type = DecorationType.SHRUB
+		elif hash_val < 78:
+			deco_type = DecorationType.GRASS_PATCH1
+		elif hash_val < 89:
+			deco_type = DecorationType.GRASS_PATCH3
+		else:
+			deco_type = DecorationType.GRASS_SMALL
+	else:
+		# Sparse: grass patches, twigs
+		if hash_val < 40:
+			deco_type = DecorationType.GRASS_PATCH1
+		elif hash_val < 60:
+			deco_type = DecorationType.GRASS_SMALL
+		elif hash_val < 75:
+			deco_type = DecorationType.DEAD_TWIGS
+		else:
+			deco_type = DecorationType.GRASS_PATCH3
+
+	var is_tree = deco_type in TREE_DECO_TYPES
+	if is_tree:
+		walkable[x][y] = false
+
+	_place_deco_sprite(x, y, deco_type, world_pos, is_tree)
+
+func _place_deco_sprite(x: int, y: int, deco_type: int, world_pos: Vector2, is_tree: bool):
+	if props_texture == null:
+		return
+
+	var region = DECO_REGIONS[deco_type]
+	var sc = DECO_SCALES.get(deco_type, 0.5)
+
+	var sprite = Sprite2D.new()
+	sprite.texture = props_texture
+	sprite.region_enabled = true
+	sprite.region_rect = region
+	sprite.centered = false
+	sprite.scale = Vector2(sc, sc)
+	# bottom-center anchored on the tile
+	sprite.position = world_pos + Vector2(-region.size.x * sc * 0.5, -region.size.y * sc + 6.0)
+	sprite.z_index = x + y + 1
+
+	sprite.set_meta("tile_x", x)
+	sprite.set_meta("tile_y", y)
+	sprite.set_meta("deco_type", deco_type)
+
+	decoration_layer.add_child(sprite)
+
+	if is_tree:
+		var node = _place_resource_node(x, y, "tree", deco_type)
+		if node:
+			node.tree_sprite = sprite
+
+func _ensure_starting_area():
+	# Clear decorations and water near start, guarantee walkable grass
+	for dx in range(-6, 7):
+		for dy in range(-6, 7):
+			var cx = start_cell.x + dx
+			var cy = start_cell.y + dy
+			if cx < 0 or cx >= MAP_WIDTH or cy < 0 or cy >= MAP_HEIGHT:
+				continue
+			var dist = sqrt(float(dx*dx + dy*dy))
+			if dist <= 5.5:
+				map_data[cx][cy] = TILE_GRASS
+				walkable[cx][cy] = true
+			# Remove decoration sprites in start area
+			if dist <= 5.0:
+				for child in decoration_layer.get_children():
+					if child.has_meta("tile_x") and child.has_meta("tile_y"):
+						if child.get_meta("tile_x") == cx and child.get_meta("tile_y") == cy:
+							child.queue_free()
+
+func _place_starter_forests():
+	# Per design doc: "at least 2 forests close to the starting base".
+	# Place 3 forest clusters in different directions, 7-12 tiles from start.
+	var directions = [
+		Vector2(1, 0.3),    # East
+		Vector2(-0.3, 1),   # South
+		Vector2(-1, -0.3),  # West-North
+	]
+	for i in range(directions.size()):
+		var dir = directions[i].normalized()
+		var dist = 8 + (i * 2)
+		var center = Vector2i(
+			start_cell.x + int(dir.x * dist),
+			start_cell.y + int(dir.y * dist)
+		)
+		_spawn_forest_cluster(center, 6 + i)
+
+	# Also scatter a few more trees in a wider ring (15-18 tiles)
+	for i in range(8):
+		var angle = (float(i) / 8.0) * TAU
+		var tx = start_cell.x + int(cos(angle) * 16.0)
+		var ty = start_cell.y + int(sin(angle) * 16.0)
+		_spawn_forest_cluster(Vector2i(tx, ty), 3)
+
+func _spawn_forest_cluster(center: Vector2i, count: int):
+	var placed = 0
+	var attempts = 0
+	while placed < count and attempts < 30:
+		attempts += 1
+		var ox = randi_range(-3, 3)
+		var oy = randi_range(-3, 3)
+		var tx = center.x + ox
+		var ty = center.y + oy
+		if tx < 1 or tx >= MAP_WIDTH - 1 or ty < 1 or ty >= MAP_HEIGHT - 1:
+			continue
+		if not walkable[tx][ty]:
+			continue  # already occupied (water, cliff, prior tree)
+		if map_data[tx][ty] != TILE_GRASS:
+			continue
+		# Don't place inside the starting carve-out
+		var dist_to_start = Vector2(float(tx - start_cell.x), float(ty - start_cell.y)).length()
+		if dist_to_start < 5.5:
+			continue
+		# Pick a tree type weighted toward oaks (more wood per tree)
+		var roll = randi() % 100
+		var deco_type: int
+		if roll < 40:    deco_type = DecorationType.OAK_LARGE
+		elif roll < 65:  deco_type = DecorationType.PINE_TREE_1
+		elif roll < 80:  deco_type = DecorationType.PINE_TREE_2
+		elif roll < 90:  deco_type = DecorationType.BARE_TREE_MD
+		else:            deco_type = DecorationType.BARE_TREE_SM
+
+		walkable[tx][ty] = false
+		var world_pos = tile_to_world(Vector2i(tx, ty))
+		_place_deco_sprite(tx, ty, deco_type, world_pos, true)
+		placed += 1
+
+func _place_deposits():
+	# Guarantee at least one gold, stone, stone, gold near start
+	var near = [
+		["gold",  start_cell.x + 6, start_cell.y - 2],
+		["stone", start_cell.x - 6, start_cell.y + 2],
+		["gold",  start_cell.x + 5, start_cell.y + 5],
+		["stone", start_cell.x - 5, start_cell.y - 5],
+	]
+	for dep in near:
+		var rx = clampi(dep[1], 2, MAP_WIDTH-3)
+		var ry = clampi(dep[2], 2, MAP_HEIGHT-3)
+		if walkable[rx][ry]:
+			_place_resource_deposit(rx, ry, dep[0])
+
+	# Scatter more deposits across the map
+	var types = ["gold","stone","stone","gold","stone","gold","stone","stone"]
+	var deposited = 0
+	var attempts = 0
+	while deposited < types.size() and attempts < 500:
+		attempts += 1
+		var rx = randi_range(4, MAP_WIDTH-5)
+		var ry = randi_range(4, MAP_HEIGHT-5)
+		var dist_to_start = Vector2(float(rx), float(ry)).distance_to(
+			Vector2(float(start_cell.x), float(start_cell.y)))
+		if dist_to_start < 10.0 or not walkable[rx][ry]:
+			continue
+		_place_resource_deposit(rx, ry, types[deposited])
+		deposited += 1
+
+func _place_resource_deposit(x: int, y: int, res_type: String):
+	if x < 0 or x >= MAP_WIDTH or y < 0 or y >= MAP_HEIGHT:
+		return
+	if map_data[x][y] == TILE_WATER:
+		return
+	var world_pos = tile_to_world(Vector2i(x, y))
+
+	var deposit = Node2D.new()
+	deposit.position = world_pos
+	deposit.z_index = x + y + 2
+	deposit.set_meta("tile_x", x)
+	deposit.set_meta("tile_y", y)
+	deposit.set_meta("deco_type", 99)
+
+	var is_gold = res_type == "gold"
+	var pool: Array = GOLD_ROCK_REGIONS if is_gold else STONE_ROCK_REGIONS
+	var hash_val = (x * 7 + y * 13) % 100
+
+	if props_texture:
+		# Cluster of 3 ore rocks so a deposit reads as a bigger feature
+		var spots = [Vector2(0, 0), Vector2(-16, -5), Vector2(15, 4)]
+		var scales = [1.15, 0.85, 0.75]
+		for i in range(spots.size()):
+			var region: Rect2 = pool[(hash_val + i * 3) % pool.size()]
+			var sc: float = (1.5 if is_gold else 1.7) * scales[i]
+			var rock = Sprite2D.new()
+			rock.texture = props_texture
+			rock.region_enabled = true
+			rock.region_rect = region
+			rock.centered = false
+			rock.scale = Vector2(sc, sc)
+			rock.position = spots[i] + Vector2(-region.size.x * sc * 0.5, -region.size.y * sc + 4.0)
+			rock.z_index = int(spots[i].y)
+			deposit.add_child(rock)
+	else:
+		# Fallback: simple coloured diamond
+		var fallback = Polygon2D.new()
+		fallback.polygon = PackedVector2Array([
+			Vector2(0,-18), Vector2(22,0), Vector2(0,14), Vector2(-22,0)
+		])
+		fallback.color = Color(0.75,0.6,0.2) if is_gold else Color(0.45,0.45,0.5)
+		deposit.add_child(fallback)
+
+	decoration_layer.add_child(deposit)
+	walkable[x][y] = false
+
+	var node = _place_resource_node(x, y, res_type)
+	if node:
+		node.tree_sprite = deposit
+
+func _add_border_mask():
+	var top    = tile_to_world(Vector2i(0, 0))
+	var right  = tile_to_world(Vector2i(MAP_WIDTH-1, 0))
+	var bottom = tile_to_world(Vector2i(MAP_WIDTH-1, MAP_HEIGHT-1))
+	var left   = tile_to_world(Vector2i(0, MAP_HEIGHT-1))
+	var margin = 2000.0
+	var pad    = 2.0
+
+	var border = Node2D.new()
+	border.z_index = 200
+	terrain_layer.get_parent().add_child(border)
+
+	_add_border_tri(border, [
+		Vector2(top.x-margin, top.y-margin),
+		Vector2(right.x+margin, right.y-margin),
+		Vector2(top.x, top.y-pad),
+		Vector2(left.x-pad, left.y),
+		Vector2(left.x-margin, left.y+margin),
+	])
+	_add_border_tri(border, [
+		Vector2(right.x+margin, right.y-margin),
+		Vector2(right.x+margin, bottom.y+margin),
+		Vector2(bottom.x, bottom.y+pad),
+		Vector2(right.x+pad, right.y),
+		Vector2(top.x, top.y-pad),
+	])
+	_add_border_tri(border, [
+		Vector2(right.x+margin, bottom.y+margin),
+		Vector2(left.x-margin, left.y+margin),
+		Vector2(left.x-pad, left.y),
+		Vector2(bottom.x, bottom.y+pad),
+	])
+	_add_border_tri(border, [
+		Vector2(top.x-margin, top.y-margin),
+		Vector2(left.x-margin, left.y+margin),
+		Vector2(left.x-pad, left.y),
+		Vector2(top.x, top.y-pad),
+	])
+
+func _add_border_tri(parent: Node2D, points: Array):
+	var poly = Polygon2D.new()
+	poly.polygon = PackedVector2Array(points)
+	poly.color = Color(0,0,0,1)
+	parent.add_child(poly)
+
+func _place_resource_node(x: int, y: int, resource_type: String, deco_type: int = -1):
+	var ResourceScript = load("res://scripts/ResourceNode.gd")
+	if ResourceScript == null:
+		return null
+	var node = ResourceScript.new()
+	match resource_type:
+		"tree":
+			node.resource_type = 0
+			if deco_type == DecorationType.OAK_LARGE:
+				node.resource_amount = randi_range(45, 65)
+			elif deco_type == DecorationType.BARE_TREE_SM or deco_type == DecorationType.BARE_TREE_MD:
+				node.resource_amount = randi_range(12, 25)
+			else:
+				node.resource_amount = randi_range(25, 45)
+		"gold":
+			node.resource_type = 1
+			node.resource_amount = randi_range(200, 400)
+		"stone":
+			node.resource_type = 2
+			node.resource_amount = randi_range(200, 400)
+	node.max_amount = node.resource_amount
+	node.set_meta("tile_x", x)
+	node.set_meta("tile_y", y)
+	decoration_layer.add_child(node)
+	node.global_position = tile_to_world(Vector2i(x, y))
+	node.add_to_group("resource_nodes")
+	resource_nodes.append(node)
+	return node
+
+# ── Coordinate conversion ──────────────────────────────────────────────────
+static func tile_to_world(tile: Vector2i) -> Vector2:
+	var x = float(tile.x - tile.y) * (TILE_WIDTH / 2.0)
+	var y = float(tile.x + tile.y) * (TILE_HEIGHT / 2.0)
+	return Vector2(x, y)
+
+static func world_to_tile(world: Vector2) -> Vector2i:
+	var tx = int((world.x / (TILE_WIDTH/2.0) + world.y / (TILE_HEIGHT/2.0)) / 2.0)
+	var ty = int((world.y / (TILE_HEIGHT/2.0) - world.x / (TILE_WIDTH/2.0)) / 2.0)
+	return Vector2i(tx, ty)
+
+func is_walkable(tile: Vector2i) -> bool:
+	if tile.x < 0 or tile.x >= MAP_WIDTH or tile.y < 0 or tile.y >= MAP_HEIGHT:
+		return false
+	return walkable[tile.x][tile.y]
+
+func get_start_position() -> Vector2:
+	return tile_to_world(start_cell)

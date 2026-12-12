@@ -1,0 +1,446 @@
+extends Node2D
+class_name Enemy
+
+enum EnemyType { GOBLIN, GOBLIN_WARRIOR, GOBLIN_SHAMAN, GOBLIN_BOSS }
+enum State { PATROL, CHASE, ATTACK, STUNNED, FLEEING, DEAD }
+
+@export var enemy_type: EnemyType = EnemyType.GOBLIN
+@export var unit_name: String     = "Goblin"
+
+# ── Stats ──────────────────────────────────────────────────────────────────
+var health: float        = 50.0
+var max_health: float    = 50.0
+var move_speed: float    = 55.0
+var attack_range: float  = 65.0
+var base_attack_damage: float = 8.0
+var base_attack_speed: float  = 1.0
+var attack_timer: float  = 0.0
+var vision_radius: float = 140.0
+var aggro_radius: float  = 130.0
+var armor_type: String   = ""    # Goblins have no armor by default
+var damage_type: String  = "Melee"
+var kill_xp_value: float = 30.0
+
+# ── AI State ───────────────────────────────────────────────────────────────
+var state: State         = State.PATROL
+var current_target: Node = null
+var forced_target: Node  = null
+var forced_target_timer: float = 0.0
+
+# ── Status effects ─────────────────────────────────────────────────────────
+var is_stunned: bool   = false
+var is_rooted: bool    = false
+var stun_timer: float  = 0.0
+var root_timer: float  = 0.0
+var slow_mult: float   = 1.0
+var slow_timer: float  = 0.0
+var fear_timer: float  = 0.0
+var is_fearing: bool   = false
+
+# ── Patrol ─────────────────────────────────────────────────────────────────
+var patrol_origin: Vector2  = Vector2.ZERO
+var patrol_target: Vector2  = Vector2.ZERO
+var patrol_timer: float     = 0.0
+const PATROL_RADIUS: float  = 120.0
+const PATROL_WAIT: float    = 2.5
+
+# ── Movement ───────────────────────────────────────────────────────────────
+var waypoints: Array    = []
+var waypoint_index: int = 0
+var _map_gen: Node      = null
+
+# ── Visuals ────────────────────────────────────────────────────────────────
+var sprite_view: UnitSpriteView = null
+var _last_move_dir: Vector2   = Vector2.LEFT
+var health_bar: ColorRect     = null
+var health_bar_bg: ColorRect  = null
+var selection_ring: Polygon2D = null
+
+# ── References ─────────────────────────────────────────────────────────────
+var game_manager: Node   = null
+var combat_manager: Node = null
+
+signal died(enemy: Node)
+
+const PathfindingScript = preload("res://scripts/Pathfinding.gd")
+
+# ─────────────────────────────────────────────────────────────────────────
+func _ready():
+	add_to_group("enemy_units")
+	game_manager   = get_node_or_null("/root/Main/GameManager")
+	combat_manager = get_node_or_null("/root/Main/GameManager/CombatManager")
+	_configure_type()
+	_setup_visual()
+	patrol_origin = global_position
+	_pick_patrol_target()
+
+func _configure_type():
+	match enemy_type:
+		EnemyType.GOBLIN:
+			unit_name = "Goblin"
+			max_health = 45.0; move_speed = 55.0
+			base_attack_damage = 8.0; kill_xp_value = 25.0
+			vision_radius = 130.0; aggro_radius = 120.0
+		EnemyType.GOBLIN_WARRIOR:
+			unit_name = "Goblin Warrior"
+			max_health = 90.0; move_speed = 48.0
+			base_attack_damage = 14.0; kill_xp_value = 45.0
+			armor_type = "Leather"
+			vision_radius = 140.0; aggro_radius = 130.0
+		EnemyType.GOBLIN_SHAMAN:
+			unit_name = "Goblin Shaman"
+			max_health = 55.0; move_speed = 45.0
+			base_attack_damage = 12.0; damage_type = "Magic"; kill_xp_value = 55.0
+			attack_range = 150.0; vision_radius = 160.0; aggro_radius = 150.0
+		EnemyType.GOBLIN_BOSS:
+			unit_name = "Goblin Warchief"
+			max_health = 600.0; move_speed = 42.0
+			base_attack_damage = 30.0; kill_xp_value = 300.0
+			armor_type = "Plate"
+			attack_range = 80.0; vision_radius = 200.0; aggro_radius = 190.0
+	health = max_health
+
+func _process(delta):
+	if state == State.DEAD:
+		return
+	_tick_status_effects(delta)
+	_ai_tick(delta)
+	_update_movement(delta)
+	_update_visuals()
+
+# ─────────────────────────────────────────────────────────────────────────
+#  AI
+# ─────────────────────────────────────────────────────────────────────────
+func _ai_tick(delta: float):
+	if is_stunned:
+		return
+
+	# Forced target overrides (from taunt)
+	if forced_target != null and is_instance_valid(forced_target):
+		forced_target_timer -= delta
+		if forced_target_timer <= 0:
+			forced_target = null
+		else:
+			current_target = forced_target
+
+	# Fear: run away
+	if is_fearing:
+		state = State.FLEEING
+		_flee_from_nearest_enemy()
+		return
+
+	match state:
+		State.PATROL: _patrol_tick(delta)
+		State.CHASE:  _chase_tick()
+		State.ATTACK: _attack_tick(delta)
+
+func _patrol_tick(delta: float):
+	# Check for players to aggro
+	var player = _find_nearest_player(aggro_radius)
+	if player:
+		current_target = player
+		state = State.CHASE
+		waypoints.clear()
+		return
+	# Patrol movement
+	patrol_timer -= delta
+	if patrol_timer <= 0:
+		_pick_patrol_target()
+	var dist = global_position.distance_to(patrol_target)
+	if dist < 8.0:
+		patrol_timer = PATROL_WAIT
+		state = State.PATROL
+	elif waypoints.is_empty() and not is_rooted:
+		_move_to_pos(patrol_target)
+
+func _chase_tick():
+	# Lose aggro if target gone or too far
+	if not _target_valid():
+		current_target = null
+		state = State.PATROL
+		waypoints.clear()
+		return
+	var dist = global_position.distance_to(current_target.global_position)
+	if dist <= attack_range:
+		state = State.ATTACK
+		waypoints.clear()
+		return
+	# Also check if target moved far away
+	if dist > aggro_radius * 2.0:
+		current_target = null
+		state = State.PATROL
+		waypoints.clear()
+		return
+	if not is_rooted:
+		_move_to_pos(current_target.global_position)
+
+func _attack_tick(delta: float):
+	if current_target != null and is_instance_valid(current_target) and current_target is Node2D:
+		var _d = (current_target as Node2D).global_position - global_position
+		if _d.length() > 0.01:
+			_last_move_dir = _d.normalized()
+	if not _target_valid():
+		state = State.PATROL
+		current_target = null
+		return
+	var dist = global_position.distance_to(current_target.global_position)
+	if dist > attack_range + 20.0:
+		state = State.CHASE
+		return
+	# Basic attack
+	attack_timer -= delta
+	if attack_timer <= 0:
+		attack_timer = 1.0 / base_attack_speed
+		if combat_manager and is_instance_valid(current_target):
+			var hp_b = current_target.get("health")
+			combat_manager.resolve_attack(self, current_target, base_attack_damage, 0.0)
+			var hp_a = current_target.get("health") if is_instance_valid(current_target) else null
+			if hp_a != null and hp_a <= 0 and hp_b != null and hp_b > 0:
+				combat_manager.resolve_kill_xp(self, current_target)
+
+func _flee_from_nearest_enemy():
+	var player = _find_nearest_player(500.0)
+	if player and not is_rooted:
+		var away = (global_position - player.global_position).normalized() * 100.0
+		var flee_pos = global_position + away
+		_move_to_pos(flee_pos)
+
+func _pick_patrol_target():
+	var angle = randf() * TAU
+	var dist  = randf_range(30.0, PATROL_RADIUS)
+	patrol_target = patrol_origin + Vector2(cos(angle), sin(angle)) * dist
+	if _map_gen == null:
+		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
+	if _map_gen:
+		var tile = _map_gen.world_to_tile(patrol_target)
+		if not _map_gen.is_walkable(tile):
+			patrol_target = patrol_origin
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Damage / Status effects
+# ─────────────────────────────────────────────────────────────────────────
+func take_damage(amount: float, attacker):
+	if state == State.DEAD:
+		return
+	health -= amount
+	# Aggro toward attacker
+	if attacker != null and is_instance_valid(attacker) and \
+	   (attacker.is_in_group("player_units") or attacker.is_in_group("player_buildings")):
+		if forced_target == null:
+			current_target = attacker
+			state = State.CHASE
+	if health <= 0:
+		die()
+
+func receive_heal(amount: float):
+	health = min(max_health, health + amount)
+
+func apply_stun(duration: float):
+	is_stunned = true
+	stun_timer = duration
+	waypoints.clear()
+
+func apply_root(duration: float):
+	is_rooted = true
+	root_timer = duration
+	waypoints.clear()
+
+func apply_slow(amount: float, duration: float):
+	slow_mult = 1.0 - amount
+	slow_timer = duration
+
+func apply_fear(duration: float):
+	is_fearing = true
+	fear_timer = duration
+	waypoints.clear()
+
+func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int):
+	for i in range(int(duration)):
+		get_tree().create_timer(float(i) + 1.0).timeout.connect(func():
+			if is_instance_valid(self) and state != State.DEAD:
+				take_damage(damage_per_tick, null)
+		)
+
+func set_forced_target(attacker: Node, duration: float):
+	forced_target = attacker
+	forced_target_timer = duration
+	current_target = attacker
+	state = State.CHASE
+
+func interrupt_cast():
+	pass
+
+func _tick_status_effects(delta: float):
+	if is_stunned:
+		stun_timer -= delta
+		if stun_timer <= 0: is_stunned = false
+	if is_rooted:
+		root_timer -= delta
+		if root_timer <= 0: is_rooted = false
+	if slow_timer > 0:
+		slow_timer -= delta
+		if slow_timer <= 0: slow_mult = 1.0
+	if is_fearing:
+		fear_timer -= delta
+		if fear_timer <= 0:
+			is_fearing = false
+			state = State.PATROL
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Movement
+# ─────────────────────────────────────────────────────────────────────────
+func _update_movement(delta: float):
+	if waypoints.is_empty() or is_stunned or is_rooted:
+		return
+	var target = waypoints[waypoint_index]
+	var dir = target - global_position
+	var dist = dir.length()
+	if dist < 6.0:
+		waypoint_index += 1
+		if waypoint_index >= waypoints.size():
+			global_position = target
+			waypoints.clear()
+			waypoint_index = 0
+		return
+	var step = dir.normalized()
+	if step.length() > 0.01:
+		_last_move_dir = step
+	global_position += step * move_speed * slow_mult * delta
+	z_index = int(global_position.y / 10) + 48
+
+func _move_to_pos(world_pos: Vector2):
+	if _map_gen == null:
+		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
+	if _map_gen:
+		var path = PathfindingScript.find_path(_map_gen, global_position, world_pos)
+		if path.size() > 0:
+			waypoints = path; waypoint_index = 0; return
+	waypoints = [world_pos]; waypoint_index = 0
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Queries
+# ─────────────────────────────────────────────────────────────────────────
+func _target_valid() -> bool:
+	return current_target != null and is_instance_valid(current_target) and \
+		   (current_target.is_in_group("player_units") or current_target.is_in_group("player_buildings"))
+
+func _find_nearest_player(max_dist: float) -> Node:
+	var closest: Node = null
+	var closest_dist  = max_dist
+	for unit in get_tree().get_nodes_in_group("player_units"):
+		if not is_instance_valid(unit): continue
+		var d = global_position.distance_to(unit.global_position)
+		if d < closest_dist: closest_dist = d; closest = unit
+	# Also check buildings
+	for bld in get_tree().get_nodes_in_group("player_buildings"):
+		if not is_instance_valid(bld): continue
+		var d = global_position.distance_to(bld.global_position)
+		if d < closest_dist: closest_dist = d; closest = bld
+	return closest
+
+func get_property(prop: String):
+	match prop:
+		"unit_name":    return unit_name
+		"health":       return int(health)
+		"max_health":   return int(max_health)
+		"vision_radius": return vision_radius
+	return null
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Death
+# ─────────────────────────────────────────────────────────────────────────
+func die():
+	if state == State.DEAD:
+		return
+	state = State.DEAD
+	remove_from_group("enemy_units")
+	current_target = null
+	forced_target = null
+	waypoints.clear()
+	is_stunned = false
+	is_rooted = false
+	set_process(false)
+	emit_signal("died", self)
+	_drop_loot()
+	call_deferred("queue_free")
+
+func _drop_loot():
+	# Notify GameManager to give small gold reward
+	if game_manager and game_manager.has_method("add_resource"):
+		var gold_drop = 5 if enemy_type == EnemyType.GOBLIN else \
+						8 if enemy_type == EnemyType.GOBLIN_WARRIOR else \
+						10 if enemy_type == EnemyType.GOBLIN_SHAMAN else 50
+		game_manager.add_resource("gold", gold_drop)
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Visuals
+# ─────────────────────────────────────────────────────────────────────────
+func _setup_visual():
+	var shadow = Polygon2D.new()
+	shadow.polygon = PackedVector2Array([Vector2(-9,0),Vector2(0,-4),Vector2(9,0),Vector2(0,4)])
+	shadow.color = Color(0,0,0,0.35)
+	shadow.position = Vector2(0, 6)
+	add_child(shadow)
+
+	# Hand-drawn animated sprite (Tiny Swords red faction as goblin stand-in)
+	sprite_view = UnitSpriteView.new()
+	add_child(sprite_view)
+	sprite_view.setup(_sprite_class_key(), _sprite_scale())
+	sprite_view.position = Vector2(0, 6)
+	# tint toward goblin green so they read as a different race
+	sprite_view.modulate = Color(0.72, 1.05, 0.62, 1.0)
+
+	health_bar_bg = ColorRect.new()
+	health_bar_bg.color = Color(0.15,0.15,0.15)
+	health_bar_bg.size = Vector2(24,3)
+	health_bar_bg.position = Vector2(-12,-44)
+	add_child(health_bar_bg)
+
+	health_bar = ColorRect.new()
+	health_bar.color = Color(0.85,0.2,0.15)
+	health_bar.size = Vector2(24,3)
+	health_bar.position = Vector2(-12,-44)
+	add_child(health_bar)
+	z_index = 55
+
+func _sprite_class_key() -> String:
+	if enemy_type == EnemyType.GOBLIN_SHAMAN:
+		return "goblin_archer"
+	return "goblin_warrior"
+
+func _sprite_scale() -> float:
+	match enemy_type:
+		EnemyType.GOBLIN:         return 0.42
+		EnemyType.GOBLIN_WARRIOR: return 0.50
+		EnemyType.GOBLIN_SHAMAN:  return 0.46
+		EnemyType.GOBLIN_BOSS:    return 0.75
+		_:                        return 0.48
+
+func _sync_sprite_anim():
+	if sprite_view == null:
+		return
+	match state:
+		State.CHASE, State.FLEEING:
+			sprite_view.play_anim("walk")
+		State.ATTACK:
+			sprite_view.play_anim("attack")
+		State.PATROL:
+			if waypoints.size() > 0:
+				sprite_view.play_anim("walk")
+			else:
+				sprite_view.play_anim("idle")
+		State.STUNNED:
+			sprite_view.play_anim("idle")
+		State.DEAD:
+			pass
+	sprite_view.set_facing(_last_move_dir)
+
+func _update_visuals():
+	_sync_sprite_anim()
+	if health_bar and health_bar_bg:
+		var frac = health / max_health if max_health > 0 else 0.0
+		health_bar.size.x = health_bar_bg.size.x * frac
+		health_bar.color = Color(0.9, 0.15, 0.15) if frac > 0.3 else Color(0.6, 0.1, 0.1)
+
+# Procedural goblin art removed - now uses UnitSpriteView (Tiny Swords)
+

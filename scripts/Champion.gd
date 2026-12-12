@@ -1,0 +1,917 @@
+extends Node2D
+class_name Champion
+
+enum ChampionClass {
+	MAGE, KNIGHT, PALADIN, PRIEST, WARLOCK, ARCHER, ROGUE, TREANT
+}
+
+enum State { IDLE, MOVING, ATTACKING, CASTING, GARRISONED, DEAD }
+
+@export var champion_class: ChampionClass = ChampionClass.KNIGHT
+@export var unit_name: String = "Champion"
+
+# ── Core stats ─────────────────────────────────────────────────────────────
+var health: float        = 100.0
+var max_health: float    = 100.0
+var move_speed: float    = 75.0
+var vision_radius: float = 180.0
+var attack_range: float  = 80.0
+var base_attack_damage: float = 12.0
+var base_attack_speed: float  = 1.5
+var attack_timer: float  = 0.0
+var ai_search_timer: float = 0.0   # Throttles target re-search
+const AI_SEARCH_INTERVAL: float = 0.4
+var armor_type: String   = "Cloth"
+var damage_type: String  = "Melee"
+var kill_xp_value: float = 30.0
+
+# ── Role & Stance ──────────────────────────────────────────────────────────
+var current_role: String   = "DPS"
+var available_roles: Array = ["DPS"]
+var stance: String         = "Defensive"
+
+# ── XP & Leveling ─────────────────────────────────────────────────────────
+var role_levels: Dictionary = {"Tank": 1, "DPS": 1, "Healer": 1}
+var role_xp: Dictionary     = {"Tank": 0.0, "DPS": 0.0, "Healer": 0.0}
+
+# ── Abilities ──────────────────────────────────────────────────────────────
+var abilities: Array = []
+
+# ── Combat state ───────────────────────────────────────────────────────────
+var current_target: Node = null
+var state: State         = State.IDLE
+var selected: bool       = false
+
+# ── Active effects ─────────────────────────────────────────────────────────
+var shields: Array  = []
+var buffs: Array    = []
+var debuffs: Array  = []
+var is_invincible: bool   = false
+var is_untargetable: bool = false
+var is_stunned: bool      = false
+var is_rooted: bool       = false
+var crit_bonus: float         = 0.0
+var attack_speed_mult: float  = 1.0
+var damage_mult: float        = 1.0
+var armor_bonus: float        = 0.0
+var is_reflecting: float      = 0.0
+
+# ── Movement ───────────────────────────────────────────────────────────────
+var waypoints: Array    = []
+var waypoint_index: int = 0
+var is_moving_to_target: bool = false
+var arrival_radius: float     = 36.0
+var _map_gen: Node            = null
+var base_move_speed: float    = 75.0   # original speed before slows
+
+# ── Visuals ────────────────────────────────────────────────────────────────
+var selection_indicator: Node2D = null
+var sprite_view: UnitSpriteView = null
+var _last_move_dir: Vector2     = Vector2.RIGHT
+var health_bar: ColorRect       = null
+var health_bar_bg: ColorRect    = null
+
+# ── References ─────────────────────────────────────────────────────────────
+var game_manager: Node   = null
+var combat_manager: Node = null
+
+signal state_changed(new_state: State)
+signal level_up(role: String, new_level: int)
+signal died(champion: Node)
+
+const PathfindingScript = preload("res://scripts/Pathfinding.gd")
+
+# ─────────────────────────────────────────────────────────────────────────
+func _ready():
+	add_to_group("player_units")
+	add_to_group("champions")
+	game_manager   = get_node_or_null("/root/Main/GameManager")
+	combat_manager = get_node_or_null("/root/Main/GameManager/CombatManager")
+	_configure_class()
+	_setup_visual()
+	_refresh_abilities()
+
+func _configure_class():
+	match champion_class:
+		ChampionClass.MAGE:
+			unit_name = "Mage" if unit_name == "Champion" else unit_name
+			max_health = 70.0; available_roles = ["DPS"]; current_role = "DPS"
+			armor_type = "Cloth"; damage_type = "Magic"
+			attack_range = 160.0; base_attack_damage = 14.0
+		ChampionClass.KNIGHT:
+			unit_name = "Knight" if unit_name == "Champion" else unit_name
+			max_health = 140.0; available_roles = ["Tank","DPS"]; current_role = "Tank"
+			armor_type = "Plate"; damage_type = "Melee"
+			attack_range = 70.0; base_attack_damage = 18.0
+		ChampionClass.PALADIN:
+			unit_name = "Paladin" if unit_name == "Champion" else unit_name
+			max_health = 130.0; available_roles = ["Tank","DPS","Healer"]; current_role = "Tank"
+			armor_type = "Plate"; damage_type = "Melee"
+			attack_range = 70.0; base_attack_damage = 16.0
+		ChampionClass.PRIEST:
+			unit_name = "Priest" if unit_name == "Champion" else unit_name
+			max_health = 75.0; available_roles = ["Healer","DPS"]; current_role = "Healer"
+			armor_type = "Cloth"; damage_type = "Magic"
+			attack_range = 150.0; base_attack_damage = 8.0
+		ChampionClass.WARLOCK:
+			unit_name = "Warlock" if unit_name == "Champion" else unit_name
+			max_health = 80.0; available_roles = ["DPS"]; current_role = "DPS"
+			armor_type = "Cloth"; damage_type = "Magic"
+			attack_range = 160.0; base_attack_damage = 12.0
+		ChampionClass.ARCHER:
+			unit_name = "Archer" if unit_name == "Champion" else unit_name
+			max_health = 90.0; available_roles = ["DPS"]; current_role = "DPS"
+			armor_type = "Leather"; damage_type = "Ranged"
+			attack_range = 200.0; base_attack_damage = 14.0
+		ChampionClass.ROGUE:
+			unit_name = "Rogue" if unit_name == "Champion" else unit_name
+			max_health = 95.0; available_roles = ["DPS"]; current_role = "DPS"
+			armor_type = "Leather"; damage_type = "Melee"
+			attack_range = 60.0; base_attack_damage = 20.0
+		ChampionClass.TREANT:
+			unit_name = "Treant" if unit_name == "Champion" else unit_name
+			max_health = 180.0; available_roles = ["Tank","DPS","Healer"]; current_role = "Tank"
+			armor_type = "Bark"; damage_type = "Melee"
+			attack_range = 90.0; base_attack_damage = 22.0
+	max_health = _get_max_health_for_role(current_role)
+	health = max_health
+	base_move_speed = move_speed
+	if current_role == "Healer":
+		stance = "Defensive"
+
+func _refresh_abilities():
+	var lv = role_levels.get(current_role, 1)
+	abilities = Ability.get_abilities_for(int(champion_class), current_role, lv)
+
+# ─────────────────────────────────────────────────────────────────────────
+func _process(delta):
+	if state == State.DEAD or state == State.GARRISONED:
+		return
+	_tick_abilities(delta)
+	_tick_effects(delta)
+	_update_movement(delta)
+	_ai_tick(delta)
+	_update_visuals()
+
+# ─────────────────────────────────────────────────────────────────────────
+#  AI Behaviors
+# ─────────────────────────────────────────────────────────────────────────
+func _ai_tick(delta: float):
+	if is_stunned:
+		return
+	ai_search_timer -= delta
+	match current_role:
+		"Tank":   _ai_tank()
+		"DPS":    _ai_dps()
+		"Healer": _ai_healer()
+
+func _should_search() -> bool:
+	# Returns true ~every AI_SEARCH_INTERVAL seconds, or if we have no target.
+	if not _target_valid_enemy():
+		ai_search_timer = AI_SEARCH_INTERVAL
+		return true
+	if ai_search_timer <= 0.0:
+		ai_search_timer = AI_SEARCH_INTERVAL
+		return true
+	return false
+
+func _ai_tank():
+	if _should_search():
+		if not _target_valid_enemy():
+			if stance == "Aggressive":
+				current_target = _find_nearest_enemy(attack_range * 3.0)
+			else:
+				current_target = _find_nearest_enemy(attack_range * 1.5)
+	if not is_instance_valid(current_target):
+		return
+	var dist = global_position.distance_to(current_target.global_position)
+	if dist <= attack_range:
+		set_state(State.ATTACKING)
+		_do_attack(current_target)
+	elif stance != "Hold" and not is_rooted:
+		_move_to_pos(current_target.global_position)
+
+func _ai_dps():
+	if _should_search():
+		if not _target_valid_enemy():
+			current_target = _find_tanked_enemy()
+			if not is_instance_valid(current_target):
+				if stance == "Aggressive":
+					current_target = _find_nearest_enemy(attack_range * 2.5)
+				else:
+					current_target = _find_nearest_enemy(attack_range * 1.5)
+	if not is_instance_valid(current_target):
+		return
+	var dist = global_position.distance_to(current_target.global_position)
+	if dist <= attack_range:
+		set_state(State.ATTACKING)
+		_do_attack(current_target)
+	elif stance == "Aggressive" and not is_rooted:
+		_move_to_pos(current_target.global_position)
+
+func _ai_healer():
+	# Throttled ally search - re-pick heal target every AI_SEARCH_INTERVAL seconds
+	# (or immediately if current heal target is gone)
+	var heal_target: Node = current_target if (current_target != null and is_instance_valid(current_target) and current_target.is_in_group("player_units")) else null
+	if heal_target == null or ai_search_timer <= 0.0:
+		ai_search_timer = AI_SEARCH_INTERVAL
+		heal_target = _find_lowest_ally(170.0)
+		current_target = heal_target
+
+	# Base heals using attack timer
+	attack_timer -= get_process_delta_time()
+	if attack_timer <= 0:
+		attack_timer = 1.0 / base_attack_speed
+		if heal_target and combat_manager and is_instance_valid(heal_target):
+			combat_manager.resolve_heal(self, heal_target, base_attack_damage)
+
+	# Abilities
+	if heal_target and is_instance_valid(heal_target):
+		var ab = _pick_heal_ability()
+		if ab:
+			_use_ability(ab, heal_target)
+		elif not is_rooted:
+			var dist = global_position.distance_to(heal_target.global_position)
+			if dist > 150.0:
+				_move_to_pos(heal_target.global_position)
+
+func _do_attack(target: Node):
+	if target != null and is_instance_valid(target) and target is Node2D:
+		var to_target = (target as Node2D).global_position - global_position
+		if to_target.length() > 0.01:
+			_last_move_dir = to_target.normalized()
+	var ab = _pick_damage_ability(target)
+	if ab:
+		_use_ability(ab, target)
+		return
+	attack_timer -= get_process_delta_time()
+	if attack_timer <= 0:
+		attack_timer = 1.0 / (base_attack_speed * attack_speed_mult)
+		if combat_manager and is_instance_valid(target):
+			var dmg = base_attack_damage * damage_mult
+			# Basic attack visual based on damage type
+			_spawn_basic_attack_visual(target)
+			var hp_before = target.get("health")
+			combat_manager.resolve_attack(self, target, dmg, crit_bonus)
+			var hp_after = target.get("health")
+			if hp_after != null and hp_before != null and hp_after <= 0 and hp_before > 0:
+				combat_manager.resolve_kill_xp(self, target)
+
+func _spawn_basic_attack_visual(target: Node):
+	var fx_parent = get_parent()
+	if fx_parent == null or not is_instance_valid(target):
+		return
+	var caster_pos = global_position
+	var target_pos = target.global_position
+	match damage_type:
+		"Ranged":
+			# Archer arrow
+			AbilityEffects.spawn_for_ability("piercing_shot", self, target, fx_parent)
+		"Magic":
+			# Generic magic bolt color matching class
+			var ability_id = "void_singularity"
+			match champion_class:
+				ChampionClass.MAGE:    ability_id = "fireblast"
+				ChampionClass.WARLOCK: ability_id = "void_bolt"
+				ChampionClass.PRIEST:  ability_id = "void_singularity"
+				ChampionClass.PALADIN: ability_id = "solar_brand"
+			AbilityEffects.spawn_for_ability(ability_id, self, target, fx_parent)
+		_:
+			# Melee slash (only when in close range)
+			if global_position.distance_to(target_pos) < 100.0:
+				AbilityEffects.spawn_for_ability("phase_strike", self, target, fx_parent)
+
+func _pick_damage_ability(target: Node) -> Object:
+	for ab in abilities:
+		if not ab.is_ready:
+			continue
+		var et = ab.effect_type
+		if et == Ability.EffectType.DAMAGE or et == Ability.EffectType.STUN or \
+		   et == Ability.EffectType.SLOW or et == Ability.EffectType.ROOT or \
+		   et == Ability.EffectType.FEAR or et == Ability.EffectType.BLEED or \
+		   et == Ability.EffectType.BURN or et == Ability.EffectType.STEAL_HEALTH or \
+		   et == Ability.EffectType.INTERRUPT:
+			return ab
+		if et == Ability.EffectType.BUFF_ARMOR or et == Ability.EffectType.BUFF_ATTACK_SPEED or \
+		   et == Ability.EffectType.BUFF_DAMAGE or et == Ability.EffectType.SHIELD or \
+		   et == Ability.EffectType.INVINCIBLE or et == Ability.EffectType.DAMAGE_REFLECT or \
+		   et == Ability.EffectType.CRIT_CHANCE_BUFF or et == Ability.EffectType.UNTARGETABLE:
+			# Self-buff - use it
+			return ab
+	return null
+
+func _pick_heal_ability() -> Object:
+	for ab in abilities:
+		if ab.is_ready and (ab.effect_type == Ability.EffectType.HEAL or
+							ab.effect_type == Ability.EffectType.SHIELD or
+							ab.effect_type == Ability.EffectType.REVIVE):
+			return ab
+	return null
+
+func _use_ability(ab: Object, primary_target: Node):
+	ab.trigger()
+	var lv = role_levels.get(current_role, 1)
+	var val = ab.base_value * (1.0 + (lv - 1) * 0.06)
+	if combat_manager == null:
+		return
+
+	# Spawn the visual effect for this ability
+	var fx_parent = get_parent()
+	if fx_parent != null:
+		AbilityEffects.spawn_for_ability(ab.id, self, primary_target, fx_parent)
+
+	match ab.effect_type:
+		Ability.EffectType.DAMAGE:
+			if ab.radius > 0:
+				_aoe_damage(primary_target.global_position if is_instance_valid(primary_target) else global_position, ab.radius, val)
+			else:
+				if is_instance_valid(primary_target):
+					var hp_b = primary_target.get("health")
+					combat_manager.resolve_attack(self, primary_target, val, crit_bonus + 0.05)
+					var hp_a = primary_target.get("health") if is_instance_valid(primary_target) else null
+					if hp_a != null and hp_a <= 0 and hp_b != null and hp_b > 0:
+						combat_manager.resolve_kill_xp(self, primary_target)
+		Ability.EffectType.HEAL:
+			if ab.radius > 0:
+				_aoe_heal(global_position, ab.radius, val)
+			else:
+				if is_instance_valid(primary_target):
+					combat_manager.resolve_heal(self, primary_target, val)
+		Ability.EffectType.SHIELD:
+			var shield_amt = val if val > 1.0 else max_health * val
+			shields.append({"amount": max(shield_amt, 30.0), "duration": 8.0})
+		Ability.EffectType.STUN:
+			if is_instance_valid(primary_target) and primary_target.has_method("apply_stun"):
+				primary_target.apply_stun(ab.duration)
+			if is_instance_valid(primary_target):
+				combat_manager.resolve_attack(self, primary_target, val, crit_bonus)
+		Ability.EffectType.TAUNT:
+			if is_instance_valid(primary_target) and primary_target.has_method("set_forced_target"):
+				primary_target.set_forced_target(self, ab.duration)
+		Ability.EffectType.SLOW:
+			if is_instance_valid(primary_target) and primary_target.has_method("apply_slow"):
+				primary_target.apply_slow(0.40, ab.duration)
+			if is_instance_valid(primary_target) and ab.base_value > 1.0:
+				combat_manager.resolve_attack(self, primary_target, ab.base_value, crit_bonus)
+		Ability.EffectType.ROOT:
+			if is_instance_valid(primary_target) and primary_target.has_method("apply_root"):
+				primary_target.apply_root(ab.duration)
+			if is_instance_valid(primary_target):
+				combat_manager.resolve_attack(self, primary_target, val, crit_bonus)
+		Ability.EffectType.FEAR:
+			if is_instance_valid(primary_target) and primary_target.has_method("apply_fear"):
+				primary_target.apply_fear(ab.duration)
+		Ability.EffectType.BLEED:
+			if is_instance_valid(primary_target) and primary_target.has_method("apply_bleed"):
+				primary_target.apply_bleed(val, ab.duration, 3)
+		Ability.EffectType.BURN:
+			if is_instance_valid(primary_target) and primary_target.has_method("apply_bleed"):
+				primary_target.apply_bleed(val, ab.duration, 1)
+		Ability.EffectType.BUFF_ATTACK_SPEED:
+			attack_speed_mult = 1.0 + val
+			buffs.append({"type": "attack_speed", "value": val, "duration": ab.duration})
+		Ability.EffectType.BUFF_DAMAGE:
+			damage_mult = 1.0 + val
+			buffs.append({"type": "damage", "value": val, "duration": ab.duration})
+		Ability.EffectType.BUFF_ARMOR:
+			armor_bonus += val
+			buffs.append({"type": "armor", "value": val, "duration": ab.duration})
+		Ability.EffectType.CRIT_CHANCE_BUFF:
+			crit_bonus += 0.02
+			buffs.append({"type": "crit", "value": 0.02, "duration": ab.duration})
+			if is_instance_valid(primary_target):
+				combat_manager.resolve_attack(self, primary_target, val, crit_bonus)
+		Ability.EffectType.DAMAGE_REFLECT:
+			is_reflecting = val if val > 0 else 0.20
+			buffs.append({"type": "reflect", "value": is_reflecting, "duration": ab.duration})
+		Ability.EffectType.INVINCIBLE:
+			is_invincible = true
+			buffs.append({"type": "invincible", "value": 0.0, "duration": ab.duration})
+		Ability.EffectType.UNTARGETABLE:
+			is_untargetable = true
+			buffs.append({"type": "untargetable", "value": 0.0, "duration": ab.duration})
+		Ability.EffectType.STEAL_HEALTH:
+			if is_instance_valid(primary_target):
+				var stolen = combat_manager.resolve_attack(self, primary_target, val, 0.0)
+				if stolen > 0:
+					receive_heal(stolen * 0.5)
+		Ability.EffectType.REVIVE:
+			_attempt_revive()
+		Ability.EffectType.INTERRUPT:
+			if is_instance_valid(primary_target):
+				combat_manager.resolve_attack(self, primary_target, val, crit_bonus)
+		Ability.EffectType.SUMMON:
+			_spawn_minion(ab)
+
+func _aoe_damage(center: Vector2, radius: float, damage: float):
+	for enemy in get_tree().get_nodes_in_group("enemy_units"):
+		if not is_instance_valid(enemy): continue
+		if enemy.global_position.distance_to(center) <= radius:
+			var hp_b = enemy.get("health")
+			combat_manager.resolve_attack(self, enemy, damage, crit_bonus)
+			var hp_a = enemy.get("health") if is_instance_valid(enemy) else null
+			if hp_a != null and hp_a <= 0 and hp_b != null and hp_b > 0:
+				combat_manager.resolve_kill_xp(self, enemy)
+
+func _aoe_heal(center: Vector2, radius: float, amount: float):
+	for ally in get_tree().get_nodes_in_group("player_units"):
+		if not is_instance_valid(ally): continue
+		if ally.global_position.distance_to(center) <= radius:
+			combat_manager.resolve_heal(self, ally, amount)
+
+func _attempt_revive():
+	for grave in get_tree().get_nodes_in_group("graves"):
+		if not is_instance_valid(grave): continue
+		if grave.global_position.distance_to(global_position) < 300:
+			var ce = grave.get_meta("champ_class_enum") if grave.has_meta("champ_class_enum") else -1
+			var sname = grave.get_meta("saved_name") if grave.has_meta("saved_name") else "Champion"
+			var grave_pos = grave.global_position
+			grave.queue_free()
+			var c = Champion.new()
+			if ce >= 0: c.champion_class = ce
+			c.unit_name = sname
+			get_parent().add_child(c)
+			c.global_position = grave_pos + Vector2(50, 0)
+			c.health = c.max_health * 0.5
+			break
+
+func _spawn_minion(ab: Object):
+	var minion = Node2D.new()
+	var spawn_pos = global_position + Vector2(randf_range(-40, 40), randf_range(-20, 20))
+	var body = Polygon2D.new()
+	body.polygon = PackedVector2Array([Vector2(-8,-12),Vector2(8,-12),Vector2(8,4),Vector2(-8,4)])
+	body.color = Color(0.4,0.1,0.6,0.9)
+	minion.add_child(body)
+	get_parent().add_child(minion)
+	minion.global_position = spawn_pos
+	var lv = role_levels.get(current_role, 1)
+	var tick_dmg = base_attack_damage * lv * 0.4
+	var cm = combat_manager
+	for i in range(int(ab.duration)):
+		get_tree().create_timer(float(i) + 0.8).timeout.connect(func():
+			if not is_instance_valid(minion): return
+			for e in get_tree().get_nodes_in_group("enemy_units"):
+				if is_instance_valid(e) and e.global_position.distance_to(minion.global_position) < 110:
+					if cm: cm.resolve_attack(minion, e, tick_dmg, 0.0)
+		)
+	get_tree().create_timer(ab.duration + 0.1).timeout.connect(func():
+		if is_instance_valid(minion): minion.queue_free()
+	)
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Status effects
+# ─────────────────────────────────────────────────────────────────────────
+func apply_stun(duration: float):
+	is_stunned = true
+	debuffs.append({"type": "stun", "value": 0.0, "duration": duration})
+
+func apply_root(duration: float):
+	is_rooted = true
+	debuffs.append({"type": "root", "value": 0.0, "duration": duration})
+
+func apply_slow(amount: float, duration: float):
+	# Stackable-safe: store the absolute slow amount in the debuff dictionary
+	# and recompute move_speed from base each tick.
+	debuffs.append({"type": "slow", "value": amount, "duration": duration})
+	_recompute_move_speed()
+
+func apply_fear(duration: float):
+	is_rooted = true
+	current_target = null
+	debuffs.append({"type": "fear", "value": 0.0, "duration": duration})
+
+func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int):
+	for i in range(int(duration)):
+		get_tree().create_timer(float(i) + 1.0).timeout.connect(func():
+			if is_instance_valid(self) and state != State.DEAD:
+				take_damage(damage_per_tick, null)
+		)
+
+func set_forced_target(attacker: Node, duration: float):
+	current_target = attacker
+	get_tree().create_timer(duration).timeout.connect(func():
+		if current_target == attacker:
+			current_target = null
+	)
+
+func interrupt_cast():
+	pass  # Future: cancel mid-cast
+
+func _tick_effects(delta: float):
+	var i = buffs.size() - 1
+	while i >= 0:
+		buffs[i].duration -= delta
+		if buffs[i].duration <= 0:
+			_remove_buff(buffs[i])
+			buffs.remove_at(i)
+		i -= 1
+	i = debuffs.size() - 1
+	while i >= 0:
+		debuffs[i].duration -= delta
+		if debuffs[i].duration <= 0:
+			_remove_debuff(debuffs[i])
+			debuffs.remove_at(i)
+		i -= 1
+	i = shields.size() - 1
+	while i >= 0:
+		shields[i].duration -= delta
+		if shields[i].duration <= 0:
+			shields.remove_at(i)
+		i -= 1
+
+func _remove_buff(b: Dictionary):
+	match b.type:
+		"attack_speed": attack_speed_mult = max(1.0, attack_speed_mult - b.value)
+		"damage":       damage_mult = max(1.0, damage_mult - b.value)
+		"armor":        armor_bonus = max(0.0, armor_bonus - b.value)
+		"crit":         crit_bonus  = max(0.0, crit_bonus - b.value)
+		"reflect":      is_reflecting = 0.0
+		"invincible":   is_invincible = false
+		"untargetable": is_untargetable = false
+
+func _remove_debuff(d: Dictionary):
+	match d.type:
+		"slow":  _recompute_move_speed()
+		"stun":  is_stunned = false
+		"root":  is_rooted  = false
+		"fear":  is_rooted  = false
+
+func _recompute_move_speed():
+	# Combine all active slows multiplicatively (1 - amount) per slow
+	var mult = 1.0
+	for d in debuffs:
+		if d.has("type") and d.type == "slow":
+			mult *= max(0.1, 1.0 - float(d.value))
+	move_speed = base_move_speed * mult
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Damage / Healing
+# ─────────────────────────────────────────────────────────────────────────
+func take_damage(amount: float, attacker):
+	if state == State.DEAD or is_untargetable:
+		return
+	if is_invincible:
+		health = max(1.0, health)
+		return
+	var remaining = amount
+	var si = shields.size() - 1
+	while si >= 0 and remaining > 0:
+		var abs_amt = min(shields[si].amount, remaining)
+		shields[si].amount -= abs_amt
+		remaining -= abs_amt
+		if shields[si].amount <= 0:
+			shields.remove_at(si)
+		si -= 1
+	if is_reflecting > 0 and attacker != null and is_instance_valid(attacker):
+		var reflected = remaining * is_reflecting
+		if attacker.has_method("take_damage"):
+			attacker.take_damage(reflected, self)
+	health -= remaining
+	# Auto retaliate
+	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
+		if stance == "Aggressive" or (stance == "Defensive" and current_target == null):
+			current_target = attacker
+	if health <= 0:
+		die()
+
+func receive_heal(amount: float):
+	health = min(max_health, health + amount)
+
+# ─────────────────────────────────────────────────────────────────────────
+#  XP & Leveling
+# ─────────────────────────────────────────────────────────────────────────
+func grant_xp(amount: float):
+	if current_role not in role_xp:
+		return
+	role_xp[current_role] += amount
+	var lv = role_levels.get(current_role, 1)
+	if lv >= 10:
+		return
+	var needed = CombatManager.xp_needed_for_level(lv)
+	while role_xp[current_role] >= needed and lv < 10:
+		role_xp[current_role] -= needed
+		role_levels[current_role] = lv + 1
+		lv += 1
+		emit_signal("level_up", current_role, lv)
+		_refresh_abilities()
+		needed = CombatManager.xp_needed_for_level(lv)
+
+func _tick_abilities(delta: float):
+	for ab in abilities:
+		ab.tick_cooldown(delta)
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Enemy search
+# ─────────────────────────────────────────────────────────────────────────
+func _target_valid_enemy() -> bool:
+	return current_target != null and is_instance_valid(current_target) and \
+		   current_target.is_in_group("enemy_units")
+
+func _find_nearest_enemy(max_dist: float) -> Node:
+	var closest: Node = null
+	var closest_dist = max_dist
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if not is_instance_valid(e): continue
+		var d = global_position.distance_to(e.global_position)
+		if d < closest_dist:
+			closest_dist = d; closest = e
+	return closest
+
+func _find_tanked_enemy() -> Node:
+	for c in get_tree().get_nodes_in_group("champions"):
+		if not is_instance_valid(c) or c == self: continue
+		if c.get("current_role") == "Tank":
+			var t = c.get("current_target")
+			if t != null and is_instance_valid(t) and t.is_in_group("enemy_units"):
+				return t
+	return null
+
+func _find_lowest_ally(max_dist: float) -> Node:
+	var lowest: Node = null
+	var lowest_frac = 0.95  # Only heal if below 95%
+	for unit in get_tree().get_nodes_in_group("player_units"):
+		if not is_instance_valid(unit): continue
+		var hp = unit.get("health") if unit.get("health") != null else 0.0
+		var mhp = unit.get("max_health") if unit.get("max_health") != null else 1.0
+		if mhp <= 0: continue
+		var frac = hp / mhp
+		if frac < lowest_frac and global_position.distance_to(unit.global_position) <= max_dist:
+			lowest_frac = frac; lowest = unit
+	# Self heal as fallback
+	if lowest == null and health / max_health < 0.8:
+		return self
+	return lowest
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Movement
+# ─────────────────────────────────────────────────────────────────────────
+func _get_map_gen():
+	if not _map_gen or not is_instance_valid(_map_gen):
+		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
+	return _map_gen
+
+func _update_movement(delta: float):
+	if waypoints.is_empty() or is_rooted or is_stunned:
+		return
+	var target = waypoints[waypoint_index]
+	var dir = target - global_position
+	var dist = dir.length()
+	if dist < 6.0:
+		waypoint_index += 1
+		if waypoint_index >= waypoints.size():
+			global_position = target
+			waypoints.clear()
+			waypoint_index = 0
+			is_moving_to_target = false
+			if state == State.MOVING:
+				set_state(State.IDLE)
+		return
+	var step = dir.normalized()
+	if step.length() > 0.01:
+		_last_move_dir = step
+	global_position += step * move_speed * delta
+	z_index = int(global_position.y / 10) + 50
+
+func _move_to_pos(world_pos: Vector2):
+	var map_gen = _get_map_gen()
+	if map_gen:
+		var path = PathfindingScript.find_path(map_gen, global_position, world_pos)
+		if path.size() > 0:
+			waypoints = path; waypoint_index = 0; is_moving_to_target = true
+			return
+	waypoints = [world_pos]; waypoint_index = 0; is_moving_to_target = true
+
+func move_to(world_pos: Vector2):
+	var map_gen = _get_map_gen()
+	if map_gen:
+		var tile = map_gen.world_to_tile(world_pos)
+		if not map_gen.is_walkable(tile):
+			return
+	current_target = null
+	set_state(State.MOVING)
+	_move_to_pos(world_pos)
+
+func set_attack_target(target: Node):
+	if is_instance_valid(target):
+		current_target = target
+		set_state(State.ATTACKING)
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Death
+# ─────────────────────────────────────────────────────────────────────────
+func die():
+	if state == State.DEAD:
+		return
+	set_state(State.DEAD)
+	# Remove from groups synchronously so iterations elsewhere don't see us
+	remove_from_group("player_units")
+	remove_from_group("champions")
+	# Free up the population slot
+	if game_manager and game_manager.has_method("update_population"):
+		game_manager.update_population(-1)
+	# Clear active effects so any pending callbacks no-op
+	buffs.clear()
+	debuffs.clear()
+	shields.clear()
+	current_target = null
+	waypoints.clear()
+	is_stunned = false
+	is_rooted = false
+	# Disable processing so _process won't run again before queue_free
+	set_process(false)
+	# Tell any selection systems immediately
+	emit_signal("died", self)
+	# Spawn the grave on the next idle frame so we don't modify the scene tree
+	# while we're inside someone else's iteration of it.
+	call_deferred("_spawn_grave_deferred")
+	call_deferred("queue_free")
+
+func _spawn_grave_deferred():
+	# Called via call_deferred so it runs outside any active iteration.
+	# At this point self is still valid (queue_free is also deferred).
+	if get_parent() == null:
+		return
+	var grave = Node2D.new()
+	grave.name = "Grave_%s" % unit_name
+	grave.z_index = 30
+	grave.add_to_group("graves")
+	grave.set_meta("champ_class_enum", int(champion_class))
+	grave.set_meta("saved_name", unit_name)
+	var stone = Polygon2D.new()
+	stone.polygon = PackedVector2Array([Vector2(-6,0),Vector2(6,0),Vector2(6,-14),Vector2(3,-18),Vector2(0,-20),Vector2(-3,-18),Vector2(-6,-14)])
+	stone.color = Color(0.5,0.5,0.55)
+	grave.add_child(stone)
+	var cv = ColorRect.new(); cv.color = Color(0.3,0.3,0.35); cv.size = Vector2(2,8); cv.position = Vector2(-1,-18); grave.add_child(cv)
+	var ch = ColorRect.new(); ch.color = Color(0.3,0.3,0.35); ch.size = Vector2(6,2); ch.position = Vector2(-3,-15); grave.add_child(ch)
+	var death_pos = global_position
+	get_parent().add_child(grave)
+	grave.global_position = death_pos
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Public API
+# ─────────────────────────────────────────────────────────────────────────
+func set_state(new_state: State):
+	state = new_state
+	if sprite_view:
+		if new_state == State.GARRISONED:
+			sprite_view.visible = false
+		elif new_state != State.DEAD:
+			sprite_view.visible = true
+	_sync_sprite_anim()
+	emit_signal("state_changed", new_state)
+
+func set_selected(value: bool):
+	selected = value
+	if selection_indicator:
+		selection_indicator.visible = value
+
+func set_role(role: String):
+	if role in available_roles:
+		var hp_frac = health / max_health if max_health > 0 else 1.0
+		current_role = role
+		max_health = _get_max_health_for_role(role)
+		health = max_health * hp_frac
+		if role == "Healer" and stance == "Aggressive":
+			stance = "Defensive"
+		_refresh_abilities()
+
+func set_stance(new_stance: String):
+	if current_role == "Healer" and new_stance == "Aggressive":
+		return
+	stance = new_stance
+
+func get_current_level() -> int:
+	return role_levels.get(current_role, 1)
+
+func get_current_xp() -> float:
+	return role_xp.get(current_role, 0.0)
+
+func get_status_text() -> String:
+	match state:
+		State.IDLE:       return "Idle"
+		State.MOVING:     return "Moving"
+		State.ATTACKING:  return "Fighting"
+		State.CASTING:    return "Casting"
+		State.GARRISONED: return "Garrisoned"
+		State.DEAD:       return "Dead"
+	return "Idle"
+
+func get_property(prop: String):
+	match prop:
+		"unit_name":       return unit_name
+		"health":          return int(health)
+		"max_health":      return int(max_health)
+		"current_role":    return current_role
+		"available_roles": return available_roles
+		"stance":          return stance
+		"abilities":       return abilities
+		"status":          return get_status_text()
+		"champion_class":  return champion_class
+		"level":           return get_current_level()
+		"xp":              return get_current_xp()
+		"xp_needed":       return CombatManager.xp_needed_for_level(get_current_level())
+		"vision_radius":   return vision_radius
+	return null
+
+func _get_base_max_health() -> float:
+	match champion_class:
+		ChampionClass.MAGE:    return 70.0
+		ChampionClass.KNIGHT:  return 140.0
+		ChampionClass.PALADIN: return 130.0
+		ChampionClass.PRIEST:  return 75.0
+		ChampionClass.WARLOCK: return 80.0
+		ChampionClass.ARCHER:  return 90.0
+		ChampionClass.ROGUE:   return 95.0
+		ChampionClass.TREANT:  return 180.0
+	return 100.0
+
+func _get_max_health_for_role(role: String) -> float:
+	var base = _get_base_max_health()
+	match role:
+		"Tank":   return base
+		"DPS":    return base * 0.75
+		"Healer": return base * 0.60
+	return base
+
+static func class_name_from_enum(c: int) -> String:
+	match c:
+		0: return "Mage"
+		1: return "Knight"
+		2: return "Paladin"
+		3: return "Priest"
+		4: return "Warlock"
+		5: return "Archer"
+		6: return "Rogue"
+		7: return "Treant"
+	return "Champion"
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Visuals (preserved from Phase 3, compacted)
+# ─────────────────────────────────────────────────────────────────────────
+func _setup_visual():
+	var ofs := 14
+	var shadow = Polygon2D.new()
+	shadow.polygon = PackedVector2Array([Vector2(-9,0),Vector2(0,-4),Vector2(9,0),Vector2(0,4)])
+	shadow.color = Color(0,0,0,0.35); shadow.position = Vector2(0, 4 + ofs); add_child(shadow)
+
+	# Hand-drawn animated sprite (Tiny Swords)
+	sprite_view = UnitSpriteView.new()
+	add_child(sprite_view)
+	sprite_view.setup(_sprite_class_key())
+	sprite_view.position = Vector2(0, 4 + ofs)
+	sprite_view.anim_finished.connect(_on_sprite_anim_finished)
+
+	selection_indicator = Node2D.new()
+	var ring = Polygon2D.new()
+	ring.polygon = PackedVector2Array([Vector2(0,-15+ofs),Vector2(15,-1+ofs),Vector2(0,13+ofs),Vector2(-15,-1+ofs)])
+	ring.color = Color(1,1,0,0.45); selection_indicator.add_child(ring)
+	selection_indicator.visible = false; add_child(selection_indicator)
+	health_bar_bg = ColorRect.new(); health_bar_bg.color = Color(0.15,0.15,0.15)
+	health_bar_bg.size = Vector2(24,3); health_bar_bg.position = Vector2(-12,-46+ofs); add_child(health_bar_bg)
+	health_bar = ColorRect.new(); health_bar.color = Color(0.2,0.8,0.2)
+	health_bar.size = Vector2(24,3); health_bar.position = Vector2(-12,-46+ofs); add_child(health_bar)
+	z_index = 55
+
+func _sprite_class_key() -> String:
+	match champion_class:
+		ChampionClass.MAGE:    return "mage"
+		ChampionClass.KNIGHT:  return "knight"
+		ChampionClass.PALADIN: return "paladin"
+		ChampionClass.PRIEST:  return "priest"
+		ChampionClass.WARLOCK: return "warlock"
+		ChampionClass.ARCHER:  return "archer"
+		ChampionClass.ROGUE:   return "rogue"
+		ChampionClass.TREANT:  return "treant"
+	return "knight"
+
+func _on_sprite_anim_finished(_logical: String):
+	pass  # UnitSpriteView auto-returns to idle
+
+func _sync_sprite_anim():
+	if sprite_view == null:
+		return
+	match state:
+		State.MOVING:
+			sprite_view.play_anim("walk")
+		State.ATTACKING, State.CASTING:
+			sprite_view.play_anim("attack")
+		State.IDLE:
+			if current_role == "Tank" and current_target != null:
+				sprite_view.play_anim("guard")
+			else:
+				sprite_view.play_anim("idle")
+		State.GARRISONED, State.DEAD:
+			pass
+	sprite_view.set_facing(_last_move_dir)
+
+func _update_visuals():
+	_sync_sprite_anim()
+	if health_bar and health_bar_bg:
+		var frac = health / max_health if max_health > 0 else 0.0
+		health_bar.size.x = health_bar_bg.size.x * frac
+		if frac > 0.5:    health_bar.color = Color(0.2,0.8,0.2)
+		elif frac > 0.25: health_bar.color = Color(0.9,0.75,0.1)
+		else:             health_bar.color = Color(0.85,0.15,0.15)
+
+# Procedural class art removed - visuals now come from Tiny Swords sprite sheets
+# via UnitSpriteView. See assets/sprites/units/<class>/ and manifest.json

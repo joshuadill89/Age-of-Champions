@@ -1,0 +1,470 @@
+extends Node2D
+class_name Villager
+
+enum State { IDLE, MOVING, GATHERING, BUILDING, RETURNING, GARRISONING, GARRISONED }
+
+var unit_name: String = "Villager"
+var health: float = 50.0
+var max_health: float = 50.0
+var vision_radius: float = 150.0
+var move_speed: float = 80.0
+var carry_capacity: int = 5
+var gather_rate: float = 5.0
+
+var state: State = State.IDLE
+var selected: bool = false
+
+# Tasks
+var current_resource: Node = null
+var target_dropoff: Node = null
+var carry_amount: int = 0
+var carry_type: String = ""
+var gather_timer: float = 0.0
+var gather_duration: float = 4.0
+var build_target: Node = null
+var build_rate: float = 20.0
+var garrison_target: Node = null
+
+# A* movement
+var waypoints: Array = []
+var waypoint_index: int = 0
+var is_moving_to_target: bool = false
+var arrival_radius: float = 48.0
+var _map_gen: Node = null
+
+# Visuals
+var selection_indicator: Node2D = null
+var sprite_view: UnitSpriteView = null
+var _last_move_dir: Vector2 = Vector2.RIGHT
+var health_bar: ColorRect = null
+var axe_indicator: Node2D = null
+var game_manager: Node = null
+
+signal state_changed(new_state: State)
+
+func _ready():
+	add_to_group("player_units")
+	add_to_group("villagers")
+	game_manager = get_node_or_null("/root/Main/GameManager")
+	_setup_visual()
+
+func _get_map_gen():
+	if not _map_gen or not is_instance_valid(_map_gen):
+		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
+	return _map_gen
+
+func _setup_visual():
+	var ofs := 14
+	var shadow = Polygon2D.new()
+	shadow.polygon = PackedVector2Array([Vector2(-8,0),Vector2(0,-4),Vector2(8,0),Vector2(0,4)])
+	shadow.color = Color(0,0,0,0.3)
+	shadow.position = Vector2(0, 4 + ofs)
+	add_child(shadow)
+
+	# Hand-drawn animated sprite (Tiny Swords "Pawn")
+	sprite_view = UnitSpriteView.new()
+	add_child(sprite_view)
+	sprite_view.setup("villager", 0.5)
+	sprite_view.position = Vector2(0, 4 + ofs)
+
+	axe_indicator = Node2D.new()   # kept for compatibility; tool now baked into anims
+	axe_indicator.visible = false
+	add_child(axe_indicator)
+
+	selection_indicator = Node2D.new()
+	var ring = Polygon2D.new()
+	ring.polygon = PackedVector2Array([Vector2(0,-14+ofs),Vector2(14,0+ofs),Vector2(0,8+ofs),Vector2(-14,0+ofs)])
+	ring.color = Color(1,1,0,0.4)
+	selection_indicator.add_child(ring)
+	selection_indicator.visible = false
+	add_child(selection_indicator)
+	var hb_bg = ColorRect.new()
+	hb_bg.color = Color(0.15,0.15,0.15); hb_bg.size = Vector2(22,3); hb_bg.position = Vector2(-11, -42 + ofs)
+	add_child(hb_bg)
+	health_bar = ColorRect.new()
+	health_bar.color = Color(0.2,0.8,0.2); health_bar.size = Vector2(22,3); health_bar.position = Vector2(-11, -42 + ofs)
+	add_child(health_bar)
+	z_index = 50
+
+## Map villager state + carried resource to the pack's animation names.
+func _sync_sprite_anim():
+	if sprite_view == null:
+		return
+	var carrying := carry_amount > 0
+	var suffix := ""
+	if carrying:
+		match carry_type:
+			"wood":  suffix = "_wood"
+			"gold":  suffix = "_gold"
+			"stone": suffix = "_gold"   # no stone carry art; gold sack reads fine
+			"food":  suffix = "_meat"
+	match state:
+		State.MOVING, State.RETURNING, State.GARRISONING:
+			sprite_view.play_anim("run" + suffix)
+		State.GATHERING:
+			match carry_type:
+				"wood":  sprite_view.play_anim("interact_axe")
+				"stone", "gold": sprite_view.play_anim("interact_pickaxe")
+				"food":  sprite_view.play_anim("interact_knife")
+				_:       sprite_view.play_anim("interact_axe")
+		State.BUILDING:
+			sprite_view.play_anim("interact_hammer")
+		State.IDLE:
+			sprite_view.play_anim("idle" + suffix)
+		State.GARRISONED:
+			pass
+	sprite_view.set_facing(_last_move_dir)
+
+func _process(delta):
+	_update_movement(delta)
+	_update_action(delta)
+	_sync_sprite_anim()
+	_update_visuals()
+
+# ── Movement (A* waypoints) ────────────────────────────────────────────────
+
+func _update_movement(delta):
+	if waypoints.is_empty():
+		return
+
+	var target = waypoints[waypoint_index]
+	var dir = target - global_position
+	var dist = dir.length()
+
+	if dist < 6.0:
+		waypoint_index += 1
+		if waypoint_index >= waypoints.size():
+			global_position = target
+			waypoints.clear()
+			waypoint_index = 0
+			is_moving_to_target = false
+			_on_arrived()
+		return
+
+	var step = dir.normalized()
+	if step.length() > 0.01:
+		_last_move_dir = step
+	var new_pos = global_position + step * move_speed * delta
+	new_pos.x = clamp(new_pos.x, -1200.0, 1200.0)
+	new_pos.y = clamp(new_pos.y, -200.0, 1400.0)
+	global_position = new_pos
+	z_index = int(global_position.y / 10) + 50
+
+func _on_arrived():
+	match state:
+		State.MOVING:
+			if garrison_target and is_instance_valid(garrison_target):
+				garrison_target.garrison_unit(self)
+				garrison_target = null
+				set_state(State.GARRISONED)
+				visible = false
+				return
+			set_state(State.IDLE)
+		State.GARRISONING:
+			if garrison_target and is_instance_valid(garrison_target):
+				garrison_target.garrison_unit(self)
+				garrison_target = null
+				set_state(State.GARRISONED)
+				visible = false
+
+const PathfindingScript = preload("res://scripts/Pathfinding.gd")
+
+func _move_to_pos(world_pos: Vector2):
+	var map_gen = _get_map_gen()
+	if map_gen:
+		var path = PathfindingScript.find_path(map_gen, global_position, world_pos)
+		if path.size() > 0:
+			waypoints = path
+			waypoint_index = 0
+			is_moving_to_target = true
+			return
+	# Fallback: direct movement
+	waypoints = [world_pos]
+	waypoint_index = 0
+	is_moving_to_target = true
+
+# ── Action ─────────────────────────────────────────────────────────────────
+
+## NOTE: parameter is intentionally UNTYPED. A freed object fails Godot's
+## argument type check before the function body runs, which is a hard error.
+func _face_node(n):
+	if n == null or not is_instance_valid(n):
+		return
+	if not (n is Node2D):
+		return
+	var d = (n as Node2D).global_position - global_position
+	if d.length() > 0.01:
+		_last_move_dir = d.normalized()
+
+func _update_action(delta):
+	if state == State.GATHERING:
+		if current_resource != null and not is_instance_valid(current_resource):
+			current_resource = null
+		_face_node(current_resource)
+	elif state == State.BUILDING:
+		if build_target != null and not is_instance_valid(build_target):
+			build_target = null
+		_face_node(build_target)
+	match state:
+		State.GATHERING:
+			if not current_resource or not is_instance_valid(current_resource):
+				var saved = carry_type
+				var next = _find_nearest_resource(saved, null)
+				if next:
+					current_resource = next
+					carry_type = saved
+					_move_to_pos(current_resource.global_position)
+				else:
+					set_state(State.IDLE)
+				return
+
+			var dist = global_position.distance_to(current_resource.global_position)
+			if dist > arrival_radius:
+				if waypoints.is_empty():
+					_move_to_pos(current_resource.global_position)
+				return
+
+			waypoints.clear()
+			is_moving_to_target = false
+			if carry_amount >= carry_capacity:
+				_start_returning()
+				return
+			gather_timer += delta
+			var duration = gather_duration * (2.0 if carry_type == "food" else 1.0)
+			if gather_timer >= duration:
+				gather_timer = 0.0
+				var amount = current_resource.gather(5)
+				carry_amount += amount
+				carry_type = current_resource.get_resource_key()
+				if carry_amount >= carry_capacity:
+					_start_returning()
+
+		State.RETURNING:
+			if not target_dropoff or not is_instance_valid(target_dropoff):
+				_find_dropoff()
+				return
+			var dist = global_position.distance_to(target_dropoff.global_position)
+			if dist < 70:
+				waypoints.clear()
+				is_moving_to_target = false
+				_do_dropoff()
+			elif waypoints.is_empty():
+				_move_to_pos(target_dropoff.global_position)
+
+		State.BUILDING:
+			if not build_target or not is_instance_valid(build_target):
+				set_state(State.IDLE)
+				return
+			var dist = global_position.distance_to(build_target.global_position)
+			if dist < 70:
+				waypoints.clear()
+				is_moving_to_target = false
+				build_target.add_construction_progress(build_rate * delta)
+				if build_target.build_state == 2:
+					build_target = null
+					set_state(State.IDLE)
+			elif waypoints.is_empty():
+				_move_to_pos(build_target.global_position)
+
+		State.GARRISONING:
+			if not garrison_target or not is_instance_valid(garrison_target):
+				set_state(State.IDLE)
+				return
+			var dist = global_position.distance_to(garrison_target.global_position)
+			if dist < 80:
+				waypoints.clear()
+				garrison_target.garrison_unit(self)
+				garrison_target = null
+				set_state(State.GARRISONED)
+				visible = false
+			elif waypoints.is_empty():
+				_move_to_pos(garrison_target.global_position)
+
+func _start_returning():
+	set_state(State.RETURNING)
+	_find_dropoff()
+
+func _find_dropoff():
+	var best = null
+	var best_dist = INF
+	# Search ALL valid dropoff types at once - always pick the nearest one
+	var groups_to_try = ["town_centers"]
+	if carry_type == "wood":    groups_to_try = ["lumber_mills", "town_centers"]
+	elif carry_type == "food":  groups_to_try = ["granaries", "town_centers"]
+	elif carry_type in ["gold","stone"]: groups_to_try = ["mines", "town_centers"]
+	# Check all groups simultaneously - nearest wins regardless of type
+	for group in groups_to_try:
+		for building in get_tree().get_nodes_in_group(group):
+			if not is_instance_valid(building): continue
+			if building.get("build_state") != 2: continue
+			var d = global_position.distance_to(building.global_position)
+			if d < best_dist:
+				best_dist = d
+				best = building
+	# Don't break early - check all groups to find absolute nearest
+	if best:
+		target_dropoff = best
+		_move_to_pos(best.global_position)
+	else:
+		if game_manager and carry_amount > 0:
+			game_manager.add_resource(carry_type, carry_amount)
+			carry_amount = 0
+		set_state(State.IDLE)
+
+func _do_dropoff():
+	if game_manager and carry_amount > 0:
+		game_manager.add_resource(carry_type, carry_amount)
+		carry_amount = 0
+	var saved_type = carry_type
+	if current_resource and is_instance_valid(current_resource) and current_resource.can_gather():
+		set_state(State.GATHERING)
+		_move_to_pos(current_resource.global_position)
+		return
+	var old_res = current_resource if is_instance_valid(current_resource) else null
+	current_resource = null
+	var next = _find_nearest_resource(saved_type, old_res)
+	if next:
+		current_resource = next
+		carry_type = saved_type
+		set_state(State.GATHERING)
+		_move_to_pos(current_resource.global_position)
+	else:
+		carry_type = ""
+		set_state(State.IDLE)
+
+func _find_nearest_resource(res_type: String, exclude: Node = null) -> Node:
+	var best = null
+	var best_dist = INF
+	for node in get_tree().get_nodes_in_group("resource_nodes"):
+		if not is_instance_valid(node): continue
+		if not node.has_method("can_gather") or not node.can_gather(): continue
+		if not node.has_method("get_resource_key"): continue
+		if node.get_resource_key() != res_type: continue
+		if node == exclude: continue
+		var d = global_position.distance_to(node.global_position)
+		if d < best_dist:
+			best_dist = d
+			best = node
+	return best
+
+# ── Commands ───────────────────────────────────────────────────────────────
+
+func command_gather(resource_node: Node):
+	_cancel_current_task()
+	current_resource = resource_node
+	carry_amount = 0
+	carry_type = resource_node.get_resource_key()
+	gather_timer = 0.0
+	set_state(State.GATHERING)
+	_move_to_pos(resource_node.global_position)
+
+func command_build(building: Node):
+	# Deposit any carried resources immediately
+	if carry_amount > 0 and game_manager:
+		game_manager.add_resource(carry_type, carry_amount)
+	# Force clear everything including carry state
+	carry_amount = 0
+	carry_type = ""
+	current_resource = null
+	target_dropoff = null
+	garrison_target = null
+	gather_timer = 0.0
+	waypoints.clear()
+	waypoint_index = 0
+	is_moving_to_target = false
+	build_target = building
+	set_state(State.BUILDING)
+	_move_to_pos(building.global_position)
+
+func move_to(world_pos: Vector2):
+	var map_gen = _get_map_gen()
+	if map_gen:
+		var tile = map_gen.world_to_tile(world_pos)
+		if not map_gen.is_walkable(tile):
+			return
+	_cancel_current_task()
+	set_state(State.MOVING)
+	_move_to_pos(world_pos)
+
+func command_garrison(building: Node):
+	_cancel_current_task()
+	garrison_target = building
+	set_state(State.GARRISONING)
+	_move_to_pos(building.global_position)
+
+func ungarrison():
+	set_state(State.IDLE)
+	visible = true
+
+func _cancel_current_task():
+	current_resource = null
+	target_dropoff = null
+	build_target = null
+	garrison_target = null
+	carry_amount = 0
+	carry_type = ""
+	gather_timer = 0.0
+	waypoints.clear()
+	waypoint_index = 0
+	is_moving_to_target = false
+	if axe_indicator: axe_indicator.visible = false
+
+func set_state(new_state: State):
+	state = new_state
+	emit_signal("state_changed", new_state)
+
+func set_selected(value: bool):
+	selected = value
+	if selection_indicator: selection_indicator.visible = value
+
+func take_damage(amount: float):
+	health -= amount
+	if health <= 0: die()
+
+func die():
+	remove_from_group("player_units")
+	remove_from_group("villagers")
+	queue_free()
+
+func _update_visuals():
+	if health_bar:
+		health_bar.size.x = 22.0 * (health / max_health)
+		health_bar.color = Color(1.0 - health/max_health, health/max_health, 0.1)
+	if axe_indicator:
+		var working = false
+		if state == State.GATHERING and current_resource and is_instance_valid(current_resource):
+			working = global_position.distance_to(current_resource.global_position) < arrival_radius
+		elif state == State.BUILDING and build_target and is_instance_valid(build_target):
+			working = global_position.distance_to(build_target.global_position) < 70
+		axe_indicator.visible = working
+
+func get_status_text() -> String:
+	match state:
+		State.IDLE:        return "Idle"
+		State.MOVING:
+			if garrison_target: return "Going to garrison"
+			return "Moving"
+		State.GATHERING:
+			if carry_amount > 0: return "Carrying %d %s" % [carry_amount, carry_type.capitalize()]
+			match carry_type:
+				"food":  return "Gathering Food"
+				"gold":  return "Mining Gold"
+				"stone": return "Mining Stone"
+				_:       return "Chopping Wood"
+		State.RETURNING:   return "Returning (%d %s)" % [carry_amount, carry_type.capitalize()]
+		State.BUILDING:    return "Building"
+		State.GARRISONING: return "Going to garrison"
+		State.GARRISONED:  return "Garrisoned"
+	return "Idle"
+
+func get_property(prop: String):
+	match prop:
+		"unit_name": return unit_name
+		"health": return int(health)
+		"max_health": return int(max_health)
+		"current_role": return "Worker"
+		"available_roles": return []
+		"stance": return ""
+		"abilities": return []
+		"status": return get_status_text()
+	return null

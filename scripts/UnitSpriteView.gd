@@ -1,0 +1,115 @@
+## UnitSpriteView.gd — drop-in animated sprite for Tiny Swords units.
+## Usage from Champion.gd / Villager.gd:
+##   var view := UnitSpriteView.new()
+##   add_child(view)
+##   view.setup("knight")            # class key from manifest.json
+##   view.play_anim("walk")          # logical: idle / walk / attack / guard / heal
+##   view.set_facing(velocity)       # flips horizontally when moving left
+## Sheets face right; feet are anchored at this node's origin.
+class_name UnitSpriteView
+extends AnimatedSprite2D
+
+const MANIFEST_PATH := "res://assets/sprites/units/manifest.json"
+const DEFAULT_SCALE := 0.55  # 192px frames -> ~64px tile scale
+
+static var _manifest: Dictionary = {}
+
+var unit_class: String = ""
+var _alias: Dictionary = {}
+
+signal anim_finished(logical_name: String)
+
+var _current_logical: String = ""
+
+
+static func _load_manifest() -> void:
+	if not _manifest.is_empty():
+		return
+	var f := FileAccess.open(MANIFEST_PATH, FileAccess.READ)
+	if f == null:
+		push_error("UnitSpriteView: manifest not found at " + MANIFEST_PATH)
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) == TYPE_DICTIONARY:
+		_manifest = parsed
+
+
+func setup(cls: String, custom_scale: float = DEFAULT_SCALE) -> void:
+	UnitSpriteView._load_manifest()
+	unit_class = cls
+	if not _manifest.has(cls):
+		push_error("UnitSpriteView: unknown class " + cls)
+		return
+	var entry: Dictionary = _manifest[cls]
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	var dir := "res://assets/sprites/units/%s/" % cls
+	for anim_name in entry["anims"].keys():
+		var a: Dictionary = entry["anims"][anim_name]
+		var tex: Texture2D = load(dir + a["file"])
+		if tex == null:
+			continue
+		frames.add_animation(anim_name)
+		frames.set_animation_speed(anim_name, a.get("fps", 8))
+		frames.set_animation_loop(anim_name, a.get("loop", true))
+		var fsz: int = a["frame_size"]
+		for i in range(a["frames"]):
+			var at := AtlasTexture.new()
+			at.atlas = tex
+			at.region = Rect2(i * fsz, 0, fsz, fsz)
+			frames.add_frame(anim_name, at)
+	sprite_frames = frames
+	scale = Vector2(custom_scale, custom_scale)
+	# anchor feet at origin
+	var fsz0: int = entry["anims"][entry["anims"].keys()[0]]["frame_size"]
+	var feet: int = int(entry.get("feet_y", fsz0 - 20))
+	var cxc: int = int(entry.get("center_x", fsz0 / 2.0))
+	offset = Vector2(fsz0 / 2.0 - cxc, fsz0 / 2.0 - feet)
+	_build_alias(entry)
+	animation_finished.connect(_on_native_finished)
+	play_anim("idle")
+
+
+func _build_alias(entry: Dictionary) -> void:
+	var anims: Dictionary = entry["anims"]
+	_alias = {"idle": "idle", "walk": "run"}
+	if anims.has("attack1"):
+		_alias["attack"] = "attack1"          # warrior/rogue (attack2 alternated below)
+	elif anims.has("shoot"):
+		_alias["attack"] = "shoot"            # archer
+	elif anims.has("downright_attack"):
+		_alias["attack"] = "downright_attack" # lancer/paladin
+		_alias["guard"] = "downright_defence"
+	elif anims.has("heal"):
+		_alias["attack"] = "heal"             # monk casters: cast anim doubles for attack
+		_alias["heal"] = "heal"
+	if anims.has("guard") and not _alias.has("guard"):
+		_alias["guard"] = "guard"
+
+
+func play_anim(logical: String) -> void:
+	if sprite_frames == null:
+		return
+	var target: String = _alias.get(logical, logical)
+	# alternate warrior swings for variety
+	if logical == "attack" and target == "attack1" and _current_logical == "attack":
+		target = "attack2" if animation == "attack1" else "attack1"
+	if not sprite_frames.has_animation(target):
+		return
+	if animation == target and is_playing() and sprite_frames.get_animation_loop(target):
+		return
+	_current_logical = logical
+	play(target)
+
+
+func set_facing(direction: Vector2) -> void:
+	if absf(direction.x) > 0.05:
+		flip_h = direction.x < 0.0
+
+
+func _on_native_finished() -> void:
+	var done := _current_logical
+	if not done.is_empty() and sprite_frames != null \
+			and not sprite_frames.get_animation_loop(animation):
+		anim_finished.emit(done)
+		play_anim("idle")

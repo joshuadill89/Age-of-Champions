@@ -1,0 +1,683 @@
+extends Control
+
+@onready var food_label = $ResourceBar/HBoxContainer/FoodLabel
+@onready var wood_label = $ResourceBar/HBoxContainer/WoodLabel
+@onready var gold_label = $ResourceBar/HBoxContainer/GoldLabel
+@onready var stone_label = $ResourceBar/HBoxContainer/StoneLabel
+@onready var pop_label = $ResourceBar/HBoxContainer/PopLabel
+@onready var info_panel = $InfoPanel
+@onready var unit_name_label = $InfoPanel/InfoContent/UnitName
+@onready var unit_role_label = $InfoPanel/InfoContent/UnitRole
+@onready var health_bar = $InfoPanel/InfoContent/HealthBar
+@onready var health_label = $InfoPanel/InfoContent/HealthLabel
+@onready var level_label = $InfoPanel/InfoContent/LevelLabel
+@onready var xp_bar = $InfoPanel/InfoContent/XPBar
+@onready var role_buttons = $InfoPanel/InfoContent/RoleButtons
+@onready var stance_buttons = $InfoPanel/InfoContent/StanceButtons
+@onready var abilities_container = $InfoPanel/InfoContent/AbilitiesContainer
+@onready var group_panel = $GroupPanel
+@onready var group_hbox = $GroupPanel/GroupScroll/GroupHBox
+@onready var selection_box = $SelectionBox
+@onready var game_over_screen = $GameOverScreen
+@onready var pause_menu = $PauseMenu
+@onready var pause_button = $PauseButton
+
+var game_manager: Node = null
+var build_manager: Node = null
+var current_selected = null
+var build_panel: PanelContainer = null
+var resource_msg_label: Label = null
+var cancel_build_button: Button = null
+var _is_in_build_mode: bool = false
+var _rebuild_target = null
+var _rebuild_frame: int = 0  # Countdown frames before rebuild
+
+func _ready():
+	# Make UI panels consume mouse events so they don't reach the game world
+	mouse_filter = Control.MOUSE_FILTER_IGNORE  # Root ignores - children handle
+	info_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	group_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	game_over_screen.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_button.pressed.connect(_on_pause_pressed)
+	$PauseMenu/PauseVBox/ResumeButton.pressed.connect(_on_resume_pressed)
+	$PauseMenu/PauseVBox/QuitButton.pressed.connect(_on_quit_pressed)
+	$GameOverScreen/VBox/NewGameButton.pressed.connect(_on_new_game_pressed)
+	$GameOverScreen/VBox/ExitButton.pressed.connect(_on_exit_pressed)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_menu.process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	await get_tree().process_frame
+	game_manager = get_node_or_null("/root/Main/GameManager")
+	if game_manager:
+		game_manager.resources_changed.connect(_on_resources_changed)
+		game_manager.population_changed.connect(_on_population_changed)
+		game_manager.unit_selected.connect(_on_unit_selected)
+		game_manager.unit_deselected.connect(_on_unit_deselected)
+		game_manager.game_over.connect(_on_game_over)
+
+func _on_resources_changed(resources: Dictionary):
+	food_label.text = "Food: %d" % resources.get("food", 0)
+	wood_label.text = "Wood: %d" % resources.get("wood", 0)
+	gold_label.text = "Gold: %d" % resources.get("gold", 0)
+	stone_label.text = "Stone: %d" % resources.get("stone", 0)
+
+func _on_population_changed(current: int, cap: int):
+	pop_label.text = "Pop: %d/%d" % [current, cap]
+
+func _on_unit_selected(units: Array):
+	if units.size() == 0:
+		_hide_panels()
+		return
+	# Build panel only visible when ALL selected are villagers (or single villager)
+	var all_villagers = units.size() > 0 and units.all(func(u): return u.is_in_group("villagers"))
+	if build_panel:
+		build_panel.visible = all_villagers or _is_in_build_mode
+	if units.size() == 1:
+		current_selected = units[0]
+		info_panel.visible = true
+		group_panel.visible = false
+		_rebuild_info_panel()
+	else:
+		current_selected = null
+		_show_group_panel(units)
+		info_panel.visible = false
+
+func _on_unit_deselected():
+	_hide_panels()
+	# Keep build panel visible if in build mode
+	if build_panel and _is_in_build_mode:
+		build_panel.visible = true
+
+func _hide_panels():
+	info_panel.visible = false
+	group_panel.visible = false
+	current_selected = null
+	if build_panel and not _is_in_build_mode:
+		build_panel.visible = false
+
+func _rebuild_info_panel():
+	if not current_selected or not is_instance_valid(current_selected):
+		return
+	var unit = current_selected
+	var uname = unit.name
+	if unit.has_method("get_property"):
+		var n = unit.get_property("unit_name")
+		if n: uname = str(n)
+	if unit.has_method("get_status_text"):
+		uname = uname + " - " + unit.get_status_text()
+	unit_name_label.text = uname
+
+	var cur_hp = 100; var max_hp = 100
+	if unit.has_method("get_property"):
+		cur_hp = unit.get_property("health") if unit.get_property("health") else 100
+		max_hp = unit.get_property("max_health") if unit.get_property("max_health") else 100
+	health_bar.max_value = max_hp
+	health_bar.value = cur_hp
+	health_label.text = "HP: %d/%d" % [cur_hp, max_hp]
+
+	var current_role = ""
+	if unit.has_method("get_property"):
+		current_role = unit.get_property("current_role") if unit.get_property("current_role") else ""
+	unit_role_label.text = "Role: %s" % current_role
+
+	var is_champion = unit.has_method("get_current_level")
+	level_label.visible = is_champion
+	xp_bar.visible = is_champion
+	if is_champion:
+		var lv = unit.get_property("level") if unit.has_method("get_property") else 1
+		var xp = unit.get_property("xp") if unit.has_method("get_property") else 0.0
+		var xp_needed = unit.get_property("xp_needed") if unit.has_method("get_property") else 100.0
+		level_label.text = "Lv %d" % (lv if lv else 1)
+		xp_bar.max_value = float(xp_needed) if xp_needed else 100.0
+		xp_bar.value = float(xp) if xp else 0.0
+
+	# Use scheduled rebuild to avoid busy-tree errors
+	_schedule_rebuild(unit)
+
+func _clear_dynamic_buttons():
+	for c in role_buttons.get_children():
+		c.queue_free()
+	for c in stance_buttons.get_children():
+		c.queue_free()
+	for c in abilities_container.get_children():
+		c.queue_free()
+
+func _build_dynamic_buttons(unit):
+	if not unit or not is_instance_valid(unit): return
+	if unit.has_method("garrison_unit"):
+		_build_building_buttons(unit)
+		return
+	var available_roles = []
+	var current_role = ""
+	if unit.has_method("get_property"):
+		available_roles = unit.get_property("available_roles") if unit.get_property("available_roles") else []
+		current_role = unit.get_property("current_role") if unit.get_property("current_role") else ""
+	for role in available_roles:
+		var btn = Button.new()
+		btn.text = role
+		btn.custom_minimum_size = Vector2(60, 28)
+		if role == current_role: btn.modulate = Color(1,1,0)
+		var r = role
+		btn.pressed.connect(func():
+			if unit.has_method("set_role"):
+				unit.set_role(r)
+				if current_selected == unit and is_instance_valid(unit):
+					_schedule_rebuild(unit)
+		)
+		role_buttons.call_deferred("add_child", btn)
+	if current_role != "Worker":
+		var current_stance = ""
+		if unit.has_method("get_property"):
+			current_stance = unit.get_property("stance") if unit.get_property("stance") else ""
+		for stance in ["Aggressive","Defensive","Hold"]:
+			if stance == "Aggressive" and current_role == "Healer": continue
+			var btn = Button.new()
+			btn.text = stance
+			btn.custom_minimum_size = Vector2(70, 28)
+			if stance == current_stance: btn.modulate = Color(1,1,0)
+			var s = stance
+			btn.pressed.connect(func():
+				if unit.has_method("set_stance"):
+					unit.set_stance(s)
+					if current_selected == unit and is_instance_valid(unit):
+						_schedule_rebuild(unit)
+			)
+			stance_buttons.call_deferred("add_child", btn)
+
+func _build_building_buttons(building):
+	var btype = building.get("building_type")
+	var bstate = building.get("build_state")
+	var to_add: Array = []
+
+	var status_lbl = Label.new()
+	status_lbl.name = "ConstructionLbl"
+	status_lbl.add_theme_font_size_override("font_size", 11)
+	if bstate == 1:
+		var pct = int(float(building.health) / float(building.max_health) * 100.0)
+		status_lbl.text = "Construction: %d%%" % pct
+	else:
+		status_lbl.text = "Complete"
+	to_add.append(status_lbl)
+
+	if bstate == 2:
+		var max_g = building.get("max_garrison") if building.get("max_garrison") != null else 0
+		if max_g > 0:
+			var garr = building.get("garrisoned_units")
+			var gcount = garr.size() if garr != null else 0
+			var g_lbl = Label.new()
+			g_lbl.text = "Garrison: %d/%d" % [gcount, max_g]
+			g_lbl.add_theme_font_size_override("font_size", 11)
+			to_add.append(g_lbl)
+			if gcount > 0:
+				var ug = Button.new()
+				ug.text = "Ungarrison All"
+				ug.custom_minimum_size = Vector2(130, 28)
+				ug.pressed.connect(func(): _ungarrison_all(building))
+				to_add.append(ug)
+
+		if btype == 2:  # FARM
+			for child in building.get_children():
+				if child.has_method("can_gather") and child.has_method("get_resource_key"):
+					if child.get_resource_key() == "food":
+						var fl = Label.new()
+						fl.text = "Food remaining: %d" % child.current_amount
+						fl.add_theme_font_size_override("font_size", 11)
+						to_add.append(fl)
+						break
+
+		if btype == 0:  # TOWN CENTER
+			to_add.append(HSeparator.new())
+			var gm = get_node_or_null("/root/Main/GameManager")
+			var food_amt = gm.get_resources().get("food", 0) if gm else 0
+			var pop = gm.population if gm else 0
+			var cap = gm.population_cap if gm else 5
+			var timer_node = building.get_node_or_null("TrainingTimer")
+			if timer_node and is_instance_valid(timer_node):
+				var prog_lbl = Label.new()
+				prog_lbl.name = "TrainingLbl"
+				prog_lbl.text = "Training villager... %.1fs" % timer_node.time_left
+				prog_lbl.add_theme_font_size_override("font_size", 11)
+				to_add.append(prog_lbl)
+				var prog_bar = ProgressBar.new()
+				prog_bar.name = "TrainingBar"
+				prog_bar.max_value = 8.0
+				prog_bar.value = 8.0 - timer_node.time_left
+				prog_bar.custom_minimum_size = Vector2(160, 16)
+				to_add.append(prog_bar)
+			else:
+				var can_train = food_amt >= 20 and pop < cap
+				var cv = Button.new()
+				cv.text = "Train Villager (20 Food)"
+				cv.custom_minimum_size = Vector2(160, 30)
+				cv.add_theme_font_size_override("font_size", 11)
+				cv.disabled = not can_train
+				cv.pressed.connect(func(): _train_villager(building))
+				to_add.append(cv)
+			var tc_lvl = building.get("level") if building.get("level") else 1
+			if tc_lvl < 3:
+				to_add.append(HSeparator.new())
+				var champs = get_tree().get_nodes_in_group("player_units").filter(
+					func(u): return not u.is_in_group("villagers"))
+				var need = 4 if tc_lvl == 1 else 10
+				var cost_each = 200 if tc_lvl == 1 else 500
+				var need_res = {"food":cost_each,"wood":cost_each,"gold":cost_each,"stone":cost_each}
+				var can_up = champs.size() >= need and (gm and gm.can_afford(need_res))
+				var up = Button.new()
+				up.text = "Upgrade Lv%d→%d\n%d each, %d champions" % [tc_lvl, tc_lvl+1, cost_each, need]
+				up.custom_minimum_size = Vector2(160, 42)
+				up.add_theme_font_size_override("font_size", 10)
+				up.disabled = not can_up
+				up.modulate = Color(1,1,1) if can_up else Color(0.6,0.6,0.6)
+				up.pressed.connect(func(): _upgrade_tc(building, gm, need_res))
+				to_add.append(up)
+
+		# Military buildings: add champion training UI
+		if btype in MILITARY_CONFIG:
+			to_add.append(HSeparator.new())
+			_add_military_training_buttons(building, btype, to_add)
+
+	for n in to_add:
+		abilities_container.call_deferred("add_child", n)
+
+# Military building config: [class_enum, class_name, min_building_level]
+# Paladin (1) requires Sanctum to be built
+const MILITARY_CONFIG = {
+	7: [[1, "Knight", 1], [2, "Paladin", 1]],       # Barracks
+	8: [[5, "Archer", 1]],                            # Archery Range
+	9: [[0, "Mage", 1], [4, "Warlock", 1]],           # Wizard's Tower
+	10: [[6, "Rogue", 1]],                            # Thieves Den
+	11: [[7, "Treant", 1]],                           # Grove
+	12: [[3, "Priest", 1]]                            # Sanctum
+}
+
+func _add_military_training_buttons(building, btype: int, to_add: Array):
+	var gm = get_node_or_null("/root/Main/GameManager")
+	if not gm: return
+	# Show current champion count inside this building's production limit
+	var trained = building.get("trained_count") if building.get("trained_count") != null else 0
+	var max_champions = 5
+	var count_lbl = Label.new()
+	count_lbl.text = "Champions trained: %d/%d" % [trained, max_champions]
+	count_lbl.add_theme_font_size_override("font_size", 10)
+	to_add.append(count_lbl)
+
+	# Check if training in progress
+	var timer_node = building.get_node_or_null("ChampTrainingTimer")
+	if timer_node and is_instance_valid(timer_node):
+		var which_class = building.get_meta("training_class") if building.has_meta("training_class") else ""
+		var prog_lbl = Label.new()
+		prog_lbl.name = "TrainingLbl"
+		prog_lbl.text = "Training %s... %.1fs" % [which_class, timer_node.time_left]
+		prog_lbl.add_theme_font_size_override("font_size", 10)
+		to_add.append(prog_lbl)
+		var prog_bar = ProgressBar.new()
+		prog_bar.name = "TrainingBar"
+		prog_bar.max_value = 10.0
+		prog_bar.value = 10.0 - timer_node.time_left
+		prog_bar.custom_minimum_size = Vector2(160, 14)
+		to_add.append(prog_bar)
+		return
+
+	# Show training buttons for each class this building can train
+	var classes = MILITARY_CONFIG.get(btype, [])
+	var gold_amt = gm.get_resources().get("gold", 0)
+	var pop = gm.population
+	var cap = gm.population_cap
+	for cinfo in classes:
+		var cenum = cinfo[0]
+		var cname = cinfo[1]
+		# Paladin requires Sanctum
+		var requires_sanctum = (cname == "Paladin")
+		var has_sanctum = get_tree().get_nodes_in_group("sanctums").any(
+			func(b): return is_instance_valid(b) and b.get("build_state") == 2)
+		var missing_sanctum = requires_sanctum and not has_sanctum
+		var can_afford = gold_amt >= 20
+		var has_pop = pop < cap
+		var can_train = can_afford and has_pop and trained < max_champions and not missing_sanctum
+		var btn = Button.new()
+		btn.text = "Train %s (20 Gold)" % cname
+		btn.custom_minimum_size = Vector2(180, 28)
+		btn.add_theme_font_size_override("font_size", 10)
+		btn.disabled = not can_train
+		if missing_sanctum:
+			btn.tooltip_text = "Requires a completed Sanctum"
+		elif not has_pop:
+			btn.tooltip_text = "Population cap reached"
+		elif not can_afford:
+			btn.tooltip_text = "Need 20 Gold"
+		elif trained >= max_champions:
+			btn.tooltip_text = "Max 5 champions per building"
+		btn.pressed.connect(func(): _train_champion(building, cenum, cname))
+		to_add.append(btn)
+
+func _train_champion(building, cenum: int, cname: String):
+	var gm = get_node_or_null("/root/Main/GameManager")
+	if not gm or not gm.spend_resources({"gold": 20}): return
+	gm.update_population(1)
+	building.set_meta("training_class", cname)
+	var t = Timer.new()
+	t.name = "ChampTrainingTimer"
+	t.wait_time = 10.0
+	t.one_shot = true
+	building.add_child(t)
+	t.start()
+	t.timeout.connect(func():
+		if not is_instance_valid(gm): return
+		var CScript = load("res://scripts/Champion.gd")
+		var c = CScript.new()
+		c.champion_class = cenum
+		c.name = "%s%d" % [cname, gm.population]
+		c.unit_name = "%s %d" % [cname, gm.population]
+		c.visible = true
+		var ul = get_node_or_null("/root/Main/MapRoot/UnitsLayer")
+		if ul:
+			ul.add_child(c)
+			c.global_position = building.global_position + Vector2(55, 30)
+		# Increment trained count on the building
+		var tc_count = building.get("trained_count") if building.get("trained_count") != null else 0
+		building.set("trained_count", tc_count + 1)
+		if is_instance_valid(t): t.queue_free()
+		if current_selected == building and is_instance_valid(building) and info_panel.visible:
+			_schedule_rebuild(building)
+	)
+	_schedule_rebuild(building)
+
+func _train_villager(tc):
+	var gm = get_node_or_null("/root/Main/GameManager")
+	if not gm or not gm.spend_resources({"food": 20}): return
+	gm.update_population(1)
+	var t = Timer.new()
+	t.name = "TrainingTimer"
+	t.wait_time = 8.0
+	t.one_shot = true
+	tc.add_child(t)
+	t.start()
+	t.timeout.connect(func():
+		if not is_instance_valid(gm): return
+		var VScript = load("res://scripts/Villager.gd")
+		var v = VScript.new()
+		v.name = "Villager%d" % gm.population
+		v.unit_name = "Villager %d" % gm.population
+		v.visible = true
+		var ul = get_node_or_null("/root/Main/MapRoot/UnitsLayer")
+		if ul:
+			ul.add_child(v)
+			v.global_position = tc.global_position + Vector2(65, 25)
+		if is_instance_valid(t): t.queue_free()
+		# Rebuild panel to show Train button again
+		if current_selected == tc and is_instance_valid(tc) and info_panel.visible:
+			_schedule_rebuild(tc)
+	)
+	# Show progress bar immediately
+	_schedule_rebuild(tc)
+
+func _schedule_rebuild(unit):
+	_rebuild_target = unit
+	_rebuild_frame = 2  # Wait 2 frames for queue_free to complete
+	# Clear children now
+	for c in role_buttons.get_children(): c.queue_free()
+	for c in stance_buttons.get_children(): c.queue_free()
+	for c in abilities_container.get_children(): c.queue_free()
+
+func _upgrade_tc(building, gm, cost):
+	if gm and gm.spend_resources(cost):
+		building.level += 1
+
+func _ungarrison_all(building):
+	if building.has_method("ungarrison_all"):
+		building.ungarrison_all()
+
+func _show_group_panel(units: Array):
+	group_panel.visible = true
+	for child in group_hbox.get_children(): child.queue_free()
+	for unit in units:
+		var c = VBoxContainer.new()
+		c.custom_minimum_size = Vector2(60, 70)
+		var n = Label.new()
+		var uname_raw = unit.get_property("unit_name") if unit.has_method("get_property") else null
+		n.text = str(uname_raw) if uname_raw != null else str(unit.name)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.add_theme_font_size_override("font_size", 10)
+		c.add_child(n)
+		var hp = ProgressBar.new()
+		hp.max_value = unit.get_property("max_health") if unit.has_method("get_property") else 100
+		hp.value = unit.get_property("health") if unit.has_method("get_property") else 100
+		hp.custom_minimum_size = Vector2(60, 10)
+		c.add_child(hp)
+		var btn = Button.new()
+		btn.text = "Select"
+		btn.pressed.connect(func(): if game_manager: game_manager.handle_tap(unit.global_position, Vector2.ZERO))
+		c.add_child(btn)
+		group_hbox.add_child(c)
+
+func update_selection_box(start: Vector2, end: Vector2):
+	selection_box.visible = true
+	var rect = Rect2(Vector2(min(start.x,end.x),min(start.y,end.y)),
+		Vector2(abs(end.x-start.x),abs(end.y-start.y)))
+	selection_box.position = rect.position
+	selection_box.size = rect.size
+
+func hide_selection_box():
+	selection_box.visible = false
+
+func show_game_over(won: bool):
+	game_over_screen.visible = true
+	$GameOverScreen/VBox/GameOverTitle.text = "VICTORY!" if won else "DEFEAT"
+	$GameOverScreen/VBox/GameOverMessage.text = "You defeated all enemies!" if won else "Your town center was destroyed!"
+
+func _on_game_over(won: bool): show_game_over(won)
+func _on_pause_pressed():
+	pause_menu.visible = true
+	if game_manager: game_manager.pause_game()
+func _on_resume_pressed():
+	if game_manager: game_manager.resume_game()
+	pause_menu.visible = false
+func _on_quit_pressed(): get_tree().quit()
+func _on_new_game_pressed(): get_tree().reload_current_scene()
+func _on_exit_pressed(): get_tree().quit()
+
+func setup_build_manager(bm: Node):
+	build_manager = bm
+	_create_build_panel()
+	if build_panel:
+		build_panel.visible = false
+	if bm:
+		bm.build_mode_entered.connect(func(_t):
+			_is_in_build_mode = true
+			if build_panel: build_panel.visible = true
+			if cancel_build_button: cancel_build_button.visible = true
+		)
+		bm.build_mode_exited.connect(func():
+			_is_in_build_mode = false
+			if cancel_build_button: cancel_build_button.visible = false
+			# Only hide if no villagers selected
+			var has_vil = game_manager and game_manager.get_selected_units().any(func(u): return u.is_in_group("villagers"))
+			if build_panel and not has_vil:
+				build_panel.visible = false
+		)
+
+func show_build_panel(visible_state: bool):
+	if build_panel:
+		build_panel.visible = visible_state
+
+func _create_build_panel():
+	build_panel = PanelContainer.new()
+	# Anchor to bottom-left of screen
+	build_panel.anchor_left = 0.0
+	build_panel.anchor_top = 1.0
+	build_panel.anchor_right = 0.0
+	build_panel.anchor_bottom = 1.0
+	build_panel.offset_left = 4
+	build_panel.offset_top = -260
+	build_panel.offset_right = 310
+	build_panel.offset_bottom = -8
+	build_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	build_panel.z_index = 10
+	add_child(build_panel)
+
+	var vbox = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 3)
+	build_panel.add_child(vbox)
+
+	var title = Label.new()
+	title.text = "Build"
+	title.add_theme_font_size_override("font_size", 12)
+	vbox.add_child(title)
+
+	# Civilian buildings
+	var civ_lbl = Label.new()
+	civ_lbl.text = "Civilian"
+	civ_lbl.add_theme_font_size_override("font_size", 10)
+	civ_lbl.modulate = Color(0.7, 0.9, 0.7)
+	vbox.add_child(civ_lbl)
+
+	var civ_grid = GridContainer.new()
+	civ_grid.columns = 3
+	civ_grid.add_theme_constant_override("h_separation", 3)
+	civ_grid.add_theme_constant_override("v_separation", 3)
+	vbox.add_child(civ_grid)
+
+	var civ_buildings = [
+		[1,"House\n20W"],[2,"Farm\n20W"],[3,"Lumber\nMill 30W"],
+		[4,"Granary\n20W+20S"],[5,"Mine\n30S"],[6,"Tower\n30W+30S"]
+	]
+	for b in civ_buildings:
+		var btn = Button.new()
+		btn.text = b[1]
+		btn.custom_minimum_size = Vector2(95, 36)
+		btn.add_theme_font_size_override("font_size", 9)
+		var btype = b[0]
+		btn.pressed.connect(func(): _try_build(btype))
+		civ_grid.add_child(btn)
+
+	# Military buildings
+	var mil_lbl = Label.new()
+	mil_lbl.text = "Military (30W+30S)"
+	mil_lbl.add_theme_font_size_override("font_size", 10)
+	mil_lbl.modulate = Color(0.9, 0.8, 0.7)
+	vbox.add_child(mil_lbl)
+
+	var mil_grid = GridContainer.new()
+	mil_grid.columns = 3
+	mil_grid.add_theme_constant_override("h_separation", 3)
+	mil_grid.add_theme_constant_override("v_separation", 3)
+	vbox.add_child(mil_grid)
+
+	var mil_buildings = [
+		[7,"Barracks"],[8,"Archery\nRange"],[9,"Wizard's\nTower"],
+		[10,"Thieves\nDen"],[11,"Grove"],[12,"Sanctum"]
+	]
+	for b in mil_buildings:
+		var btn = Button.new()
+		btn.text = b[1]
+		btn.custom_minimum_size = Vector2(95, 36)
+		btn.add_theme_font_size_override("font_size", 9)
+		var btype = b[0]
+		btn.pressed.connect(func(): _try_build(btype))
+		mil_grid.add_child(btn)
+
+	var cancel = Button.new()
+	cancel.text = "Cancel Build"
+	cancel.custom_minimum_size = Vector2(0, 30)
+	cancel.mouse_filter = Control.MOUSE_FILTER_STOP
+	cancel.visible = false
+	cancel.pressed.connect(func(): if build_manager: build_manager.exit_build_mode())
+	vbox.add_child(cancel)
+	cancel_build_button = cancel
+
+	resource_msg_label = Label.new()
+	resource_msg_label.add_theme_font_size_override("font_size", 10)
+	resource_msg_label.modulate = Color(1, 0.3, 0.3)
+	resource_msg_label.visible = false
+	resource_msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	vbox.add_child(resource_msg_label)
+
+func _try_build(btype: int):
+	if not build_manager: return
+	var gm = get_node_or_null("/root/Main/GameManager")
+	if not gm:
+		build_manager.enter_build_mode(btype)
+		return
+	var temp = load("res://scripts/Building.gd").new()
+	temp.building_type = btype
+	var cost = temp.get_build_cost()
+	temp.free()
+	if not gm.can_afford(cost):
+		var missing = []
+		for res in cost:
+			var have = gm.get_resources().get(res, 0)
+			var need = cost[res]
+			if have < need:
+				missing.append("%d more %s" % [need - have, res.capitalize()])
+		_show_resource_msg("Need: " + ", ".join(missing))
+		return
+	build_manager.enter_build_mode(btype)
+
+func _show_resource_msg(msg: String):
+	if not resource_msg_label: return
+	resource_msg_label.text = msg
+	resource_msg_label.visible = true
+	get_tree().create_timer(3.0).timeout.connect(func():
+		if is_instance_valid(resource_msg_label):
+			resource_msg_label.visible = false
+	)
+
+func _process(_delta):
+	# Safe panel rebuild using frame countdown
+	if _rebuild_target != null:
+		if _rebuild_frame > 0:
+			_rebuild_frame -= 1
+		else:
+			var target = _rebuild_target
+			_rebuild_target = null
+			if is_instance_valid(target):
+				_build_dynamic_buttons(target)
+
+	if not current_selected or not is_instance_valid(current_selected) or not info_panel.visible:
+		return
+	if current_selected.has_method("get_property"):
+		var cur_hp = current_selected.get_property("health") if current_selected.get_property("health") else 100
+		var max_hp = current_selected.get_property("max_health") if current_selected.get_property("max_health") else 100
+		health_bar.value = cur_hp
+		health_bar.max_value = max_hp
+		health_label.text = "HP: %d/%d" % [cur_hp, max_hp]
+		var live_role = current_selected.get_property("current_role")
+		if live_role:
+			unit_role_label.text = "Role: %s" % live_role
+		if current_selected.has_method("get_status_text"):
+			var uname = current_selected.get_property("unit_name") if current_selected.get_property("unit_name") else current_selected.name
+			unit_name_label.text = str(uname) + " - " + current_selected.get_status_text()
+	if current_selected.has_method("garrison_unit"):
+		_update_building_live(current_selected)
+	# Live XP bar update for champions
+	if current_selected.has_method("get_current_level"):
+		var xp = current_selected.get_property("xp")
+		var xp_needed = current_selected.get_property("xp_needed")
+		var lv = current_selected.get_property("level")
+		if xp != null: xp_bar.value = float(xp)
+		if xp_needed != null: xp_bar.max_value = float(xp_needed)
+		if lv != null: level_label.text = "Lv %d" % lv
+
+func _update_building_live(building):
+	# Villager training (town center)
+	var timer = building.get_node_or_null("TrainingTimer")
+	var prog_bar = abilities_container.get_node_or_null("TrainingBar")
+	var prog_lbl = abilities_container.get_node_or_null("TrainingLbl")
+	if timer and is_instance_valid(timer):
+		if prog_bar: prog_bar.value = 8.0 - timer.time_left
+		if prog_lbl: prog_lbl.text = "Training villager... %.1fs" % timer.time_left
+	# Champion training (military buildings)
+	var champ_timer = building.get_node_or_null("ChampTrainingTimer")
+	if champ_timer and is_instance_valid(champ_timer):
+		if prog_bar: prog_bar.value = 10.0 - champ_timer.time_left
+		if prog_lbl:
+			var cname = building.get_meta("training_class") if building.has_meta("training_class") else "Champion"
+			prog_lbl.text = "Training %s... %.1fs" % [cname, champ_timer.time_left]
+	var bstate = building.get("build_state")
+	if bstate == 1:
+		var status_lbl = abilities_container.get_node_or_null("ConstructionLbl")
+		if status_lbl:
+			var pct = int(float(building.health) / float(building.max_health) * 100.0)
+			status_lbl.text = "Construction: %d%%" % pct

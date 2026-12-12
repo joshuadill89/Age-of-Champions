@@ -1,0 +1,132 @@
+## BuildingSpriteView.gd — drop-in sprite for Tiny Swords buildings.
+## Handles blueprint / under-construction / complete tinting, damage flash,
+## fire overlay when HP < 50%, and base-anchored positioning.
+class_name BuildingSpriteView
+extends Node2D
+
+const DIR_PLAYER := "res://assets/sprites/buildings/player/"
+const DIR_ENEMY  := "res://assets/sprites/buildings/enemy/"
+
+# Building enum index -> sprite file
+const FILES := {
+	0:  "castle.png",        # TOWN_CENTER
+	1:  "house1.png",        # HOUSE
+	2:  "farm.png",          # FARM
+	3:  "lumber_mill.png",   # LUMBER_MILL
+	4:  "granary.png",       # GRANARY
+	5:  "mine.png",          # MINE
+	6:  "tower.png",         # GUARD_TOWER
+	7:  "barracks.png",      # BARRACKS
+	8:  "archery.png",       # ARCHERY_RANGE
+	9:  "wizards_tower.png", # WIZARDS_TOWER
+	10: "thieves_den.png",   # THIEVES_DEN
+	11: "grove.png",         # GROVE
+	12: "monastery.png",     # SANCTUM
+}
+
+# Per-type on-screen scale (source art is 128-320px tall)
+const SCALES := {
+	0: 0.62, 1: 0.42, 2: 0.55, 3: 0.46, 4: 0.46, 5: 0.46, 6: 0.50,
+	7: 0.55, 8: 0.55, 9: 0.50, 10: 0.46, 11: 0.50, 12: 0.55,
+}
+
+var sprite: Sprite2D = null
+var fire_root: Node2D = null
+var _fire_time: float = 0.0
+var _flash_time: float = 0.0
+
+
+func setup(building_type: int, enemy: bool = false) -> void:
+	var file: String = FILES.get(building_type, "house1.png")
+	var dir := DIR_ENEMY if enemy else DIR_PLAYER
+	var tex: Texture2D = load(dir + file)
+	if tex == null and enemy:
+		tex = load(DIR_PLAYER + file)   # fall back to blue set
+	if tex == null:
+		push_error("BuildingSpriteView: missing texture " + dir + file)
+		return
+	sprite = Sprite2D.new()
+	sprite.texture = tex
+	sprite.centered = false
+	var s: float = SCALES.get(building_type, 0.5)
+	sprite.scale = Vector2(s, s)
+	# anchor so the building's base sits on this node's origin
+	sprite.position = Vector2(-tex.get_width() * s * 0.5, -tex.get_height() * s + 6.0)
+	add_child(sprite)
+
+
+## state: 0 = blueprint, 1 = under construction, 2 = complete
+func set_build_state(state: int, progress: float = 0.0) -> void:
+	if sprite == null:
+		return
+	match state:
+		0:
+			sprite.modulate = Color(0.55, 0.8, 1.0, 0.5)
+			sprite.material = null
+		1:
+			# rise out of the ground as construction progresses
+			var p: float = clampf(progress, 0.05, 1.0)
+			sprite.modulate = Color(0.8, 0.85, 0.95, 0.75)
+			sprite.region_enabled = false
+			sprite.scale.y = SCALES.get(0, 0.5) * 0.0 + sprite.scale.x * p
+			sprite.position.y = -sprite.texture.get_height() * sprite.scale.y + 6.0
+		2:
+			sprite.modulate = Color(1, 1, 1, 1)
+			sprite.scale.y = sprite.scale.x
+			sprite.position.y = -sprite.texture.get_height() * sprite.scale.y + 6.0
+
+
+func flash_damage() -> void:
+	_flash_time = 0.15
+
+
+func update_fx(delta: float, health_frac: float, complete: bool) -> void:
+	if sprite == null:
+		return
+	# damage flash
+	if _flash_time > 0.0:
+		_flash_time -= delta
+		sprite.modulate = Color(1.6, 0.7, 0.7, sprite.modulate.a)
+		if _flash_time <= 0.0 and complete:
+			sprite.modulate = Color(1, 1, 1, 1)
+	# fire when hurt
+	if complete and health_frac < 0.5:
+		if fire_root == null:
+			_create_fire()
+		_animate_fire(delta, health_frac)
+	elif fire_root != null:
+		fire_root.queue_free()
+		fire_root = null
+
+
+func _create_fire() -> void:
+	fire_root = Node2D.new()
+	fire_root.z_index = 2
+	add_child(fire_root)
+	for i in range(5):
+		var f := Polygon2D.new()
+		f.polygon = PackedVector2Array([
+			Vector2(0, 0), Vector2(-4, -6), Vector2(-2, -12),
+			Vector2(0, -17), Vector2(2, -12), Vector2(4, -6)
+		])
+		f.color = Color(1.0, 0.55, 0.1, 0.85)
+		f.position = Vector2(randf_range(-22, 22), randf_range(-34, -4))
+		fire_root.add_child(f)
+		var core := Polygon2D.new()
+		core.polygon = PackedVector2Array([
+			Vector2(0, -2), Vector2(-2, -6), Vector2(0, -11), Vector2(2, -6)
+		])
+		core.color = Color(1.0, 0.9, 0.4, 0.9)
+		f.add_child(core)
+
+
+func _animate_fire(delta: float, health_frac: float) -> void:
+	_fire_time += delta
+	var intensity: float = clampf((0.5 - health_frac) * 2.0, 0.15, 1.0)
+	var idx := 0
+	for f in fire_root.get_children():
+		var flick: float = 0.75 + 0.35 * sin(_fire_time * 9.0 + idx * 1.7)
+		f.scale = Vector2(flick * (0.6 + intensity), flick * (0.6 + intensity * 1.4))
+		f.modulate.a = 0.55 + 0.4 * intensity
+		f.visible = idx < int(1 + intensity * 4)
+		idx += 1
