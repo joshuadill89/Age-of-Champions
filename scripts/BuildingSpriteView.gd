@@ -26,8 +26,19 @@ const FILES := {
 
 # Per-type on-screen scale (source art is 128-320px tall)
 const SCALES := {
-	0: 0.62, 1: 0.42, 2: 0.55, 3: 0.46, 4: 0.46, 5: 0.46, 6: 0.50,
-	7: 0.55, 8: 0.55, 9: 0.50, 10: 0.46, 11: 0.50, 12: 0.55,
+	0: 0.62,   # TOWN_CENTER  (castle 320px)
+	1: 0.42,   # HOUSE
+	2: 0.62,   # FARM         (kitbashed field, 171px)
+	3: 0.44,   # LUMBER_MILL  (kitbashed, 164px)
+	4: 0.40,   # GRANARY      (kitbashed, 208px)
+	5: 0.38,   # MINE         (kitbashed, 241px - widest)
+	6: 0.50,   # GUARD_TOWER
+	7: 0.55,   # BARRACKS
+	8: 0.55,   # ARCHERY_RANGE
+	9: 0.44,   # WIZARDS_TOWER (kitbashed, 212px tall)
+	10: 0.42,  # THIEVES_DEN  (kitbashed)
+	11: 0.38,  # GROVE        (kitbashed, 238px - widest)
+	12: 0.55,  # SANCTUM
 }
 
 var sprite: Sprite2D = null

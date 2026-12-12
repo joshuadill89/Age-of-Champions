@@ -1,16 +1,17 @@
 extends Node2D
 class_name GoblinBase
 
-var health: float      = 800.0
-var max_health: float  = 800.0
+var health: float      = 600.0
+var max_health: float  = 600.0
 var unit_name: String  = "Goblin Fortress"
 var vision_radius: float = 0.0   # Buildings don't contribute to fog visibility by default
 var level: int         = 1
+var armor_type: String = ""  # No armor reduction
 
 # Wave spawning
-const WAVE_SPAWN_INTERVAL: float = 45.0   # seconds between goblin attack waves
-const MAX_ENEMIES_ALIVE: int     = 20
-var wave_timer: float  = 60.0  # First wave after 60s of base existing
+const WAVE_SPAWN_INTERVAL: float = 90.0   # seconds between goblin attack waves
+const MAX_ENEMIES_ALIVE: int     = 16
+var wave_timer: float  = 120.0  # First wave after 2 min
 var wave_number: int   = 0
 var boss_spawned: bool = false
 
@@ -61,6 +62,9 @@ func _spawn_wave():
 	wave_number += 1
 	var spawn_count = min(3 + wave_number, 8)
 
+	# Find player's Town Center to set as march target
+	var march_target = _find_player_target()
+
 	for i in range(spawn_count):
 		var e = Enemy.new()
 		# Wave composition scales up over time
@@ -83,11 +87,27 @@ func _spawn_wave():
 			continue
 		parent.add_child(e)
 		e.global_position = spawn_pos
+		# Tell this enemy where to march
+		if march_target != null and is_instance_valid(march_target):
+			e.set_march_target(march_target)
 
 	# Spawn boss after wave 8
 	if wave_number >= 8 and not boss_spawned:
 		boss_spawned = true
 		_spawn_boss()
+
+func _find_player_target() -> Node:
+	# Prefer the player's Town Center - that's the win condition target
+	var tcs = get_tree().get_nodes_in_group("town_centers")
+	for tc in tcs:
+		if is_instance_valid(tc):
+			return tc
+	# Fallback to any player building
+	var pbs = get_tree().get_nodes_in_group("player_buildings")
+	for pb in pbs:
+		if is_instance_valid(pb):
+			return pb
+	return null
 
 func _spawn_boss():
 	var boss = Enemy.new()

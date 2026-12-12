@@ -97,17 +97,19 @@ func _configure_class():
 			unit_name = "Mage" if unit_name == "Champion" else unit_name
 			max_health = 70.0; available_roles = ["DPS"]; current_role = "DPS"
 			armor_type = "Cloth"; damage_type = "Magic"
-			attack_range = 160.0; base_attack_damage = 14.0
+			attack_range = 140.0; base_attack_damage = 9.0
 		ChampionClass.KNIGHT:
 			unit_name = "Knight" if unit_name == "Champion" else unit_name
-			max_health = 140.0; available_roles = ["Tank","DPS"]; current_role = "Tank"
+			max_health = 160.0; available_roles = ["Tank","DPS"]; current_role = "Tank"
 			armor_type = "Plate"; damage_type = "Melee"
-			attack_range = 70.0; base_attack_damage = 18.0
+			attack_range = 75.0; base_attack_damage = 26.0
+			base_attack_speed = 1.7
 		ChampionClass.PALADIN:
 			unit_name = "Paladin" if unit_name == "Champion" else unit_name
-			max_health = 130.0; available_roles = ["Tank","DPS","Healer"]; current_role = "Tank"
+			max_health = 150.0; available_roles = ["Tank","DPS","Healer"]; current_role = "Tank"
 			armor_type = "Plate"; damage_type = "Melee"
-			attack_range = 70.0; base_attack_damage = 16.0
+			attack_range = 75.0; base_attack_damage = 22.0
+			base_attack_speed = 1.6
 		ChampionClass.PRIEST:
 			unit_name = "Priest" if unit_name == "Champion" else unit_name
 			max_health = 75.0; available_roles = ["Healer","DPS"]; current_role = "Healer"
@@ -117,7 +119,7 @@ func _configure_class():
 			unit_name = "Warlock" if unit_name == "Champion" else unit_name
 			max_health = 80.0; available_roles = ["DPS"]; current_role = "DPS"
 			armor_type = "Cloth"; damage_type = "Magic"
-			attack_range = 160.0; base_attack_damage = 12.0
+			attack_range = 140.0; base_attack_damage = 8.0
 		ChampionClass.ARCHER:
 			unit_name = "Archer" if unit_name == "Champion" else unit_name
 			max_health = 90.0; available_roles = ["DPS"]; current_role = "DPS"
@@ -125,14 +127,16 @@ func _configure_class():
 			attack_range = 200.0; base_attack_damage = 14.0
 		ChampionClass.ROGUE:
 			unit_name = "Rogue" if unit_name == "Champion" else unit_name
-			max_health = 95.0; available_roles = ["DPS"]; current_role = "DPS"
+			max_health = 105.0; available_roles = ["DPS"]; current_role = "DPS"
 			armor_type = "Leather"; damage_type = "Melee"
-			attack_range = 60.0; base_attack_damage = 20.0
+			attack_range = 60.0; base_attack_damage = 28.0
+			base_attack_speed = 2.0
 		ChampionClass.TREANT:
 			unit_name = "Treant" if unit_name == "Champion" else unit_name
-			max_health = 180.0; available_roles = ["Tank","DPS","Healer"]; current_role = "Tank"
+			max_health = 200.0; available_roles = ["Tank","DPS","Healer"]; current_role = "Tank"
 			armor_type = "Bark"; damage_type = "Melee"
-			attack_range = 90.0; base_attack_damage = 22.0
+			attack_range = 95.0; base_attack_damage = 28.0
+			base_attack_speed = 1.4
 	max_health = _get_max_health_for_role(current_role)
 	health = max_health
 	base_move_speed = move_speed
@@ -182,6 +186,11 @@ func _ai_tank():
 				current_target = _find_nearest_enemy(attack_range * 3.0)
 			else:
 				current_target = _find_nearest_enemy(attack_range * 1.5)
+		# Switch from building to a threatening unit if one is within attack range
+		elif current_target != null and current_target.is_in_group("enemy_buildings"):
+			var threat = _find_nearest_enemy(attack_range * 1.2)
+			if threat != null:
+				current_target = threat
 	if not is_instance_valid(current_target):
 		return
 	var dist = global_position.distance_to(current_target.global_position)
@@ -200,6 +209,11 @@ func _ai_dps():
 					current_target = _find_nearest_enemy(attack_range * 2.5)
 				else:
 					current_target = _find_nearest_enemy(attack_range * 1.5)
+		elif current_target != null and current_target.is_in_group("enemy_buildings"):
+			# Switch from building to a closer threatening unit
+			var threat = _find_nearest_enemy(attack_range * 1.2)
+			if threat != null:
+				current_target = threat
 	if not is_instance_valid(current_target):
 		return
 	var dist = global_position.distance_to(current_target.global_position)
@@ -592,6 +606,11 @@ func grant_xp(amount: float):
 		role_xp[current_role] -= needed
 		role_levels[current_role] = lv + 1
 		lv += 1
+		# Recompute max health for new level - heal back up to full
+		var hp_frac = health / max_health if max_health > 0 else 1.0
+		max_health = _get_max_health_for_role(current_role)
+		# Give bonus healing on level up - keep proportional health and add back any missing
+		health = max_health  # Full heal on level up - feels great as a reward
 		emit_signal("level_up", current_role, lv)
 		_refresh_abilities()
 		needed = CombatManager.xp_needed_for_level(lv)
@@ -604,8 +623,9 @@ func _tick_abilities(delta: float):
 #  Enemy search
 # ─────────────────────────────────────────────────────────────────────────
 func _target_valid_enemy() -> bool:
-	return current_target != null and is_instance_valid(current_target) and \
-		   current_target.is_in_group("enemy_units")
+	if current_target == null or not is_instance_valid(current_target):
+		return false
+	return current_target.is_in_group("enemy_units") or current_target.is_in_group("enemy_buildings")
 
 func _find_nearest_enemy(max_dist: float) -> Node:
 	var closest: Node = null
@@ -686,7 +706,11 @@ func move_to(world_pos: Vector2):
 	if map_gen:
 		var tile = map_gen.world_to_tile(world_pos)
 		if not map_gen.is_walkable(tile):
-			return
+			# Try to find a nearby walkable tile
+			var alt = map_gen.find_nearest_walkable_tile(world_pos, 6)
+			if alt.x < 0:
+				return
+			world_pos = map_gen.tile_to_world(alt)
 	current_target = null
 	set_state(State.MOVING)
 	_move_to_pos(world_pos)
@@ -816,22 +840,26 @@ func get_property(prop: String):
 func _get_base_max_health() -> float:
 	match champion_class:
 		ChampionClass.MAGE:    return 70.0
-		ChampionClass.KNIGHT:  return 140.0
-		ChampionClass.PALADIN: return 130.0
+		ChampionClass.KNIGHT:  return 160.0
+		ChampionClass.PALADIN: return 150.0
 		ChampionClass.PRIEST:  return 75.0
 		ChampionClass.WARLOCK: return 80.0
 		ChampionClass.ARCHER:  return 90.0
-		ChampionClass.ROGUE:   return 95.0
-		ChampionClass.TREANT:  return 180.0
+		ChampionClass.ROGUE:   return 105.0
+		ChampionClass.TREANT:  return 200.0
 	return 100.0
 
 func _get_max_health_for_role(role: String) -> float:
 	var base = _get_base_max_health()
+	var role_mult = 1.0
 	match role:
-		"Tank":   return base
-		"DPS":    return base * 0.75
-		"Healer": return base * 0.60
-	return base
+		"Tank":   role_mult = 1.0
+		"DPS":    role_mult = 0.75
+		"Healer": role_mult = 0.60
+	# Health scales with level: +8% per level (level 10 = +72% over level 1)
+	var lv = role_levels.get(role, 1) if role_levels.has(role) else 1
+	var level_mult = 1.0 + (lv - 1) * 0.08
+	return base * role_mult * level_mult
 
 static func class_name_from_enum(c: int) -> String:
 	match c:

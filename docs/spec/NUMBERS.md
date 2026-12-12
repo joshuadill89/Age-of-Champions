@@ -7,31 +7,31 @@ in **one pass**; then this file becomes part of the spec and QA tests against it
 Status: ⏳ **pending** (#14). Until confirmed, agents treat these values as "current behavior": they don't change them, and
 they don't file bugs against them.
 
-> Note: the project history mentions a **v5 build** (July 2026) that changed some of these values (Mage damage 14→9,
-> range 160→140; melee classes buffed; magic armor bypass 50%→30%; +8% HP per level with a full heal on level-up).
-> That build is **not** in this repo: it was never uploaded to Drive. Values below are the pre-v5 ones.
+> Updated for the **v5 balance pass** (merged with the v6 art in the `integrate/v5-v6` PR). Old pre-v5 values are shown
+> as ~~struck~~ where they changed.
 
 ## Champions (level 1)
-| Class | HP | Base damage | Attack range (px) | Armor | Damage type |
-|---|---|---|---|---|---|
-| Mage | 70 | 14 | 160 | Cloth | Magic |
-| Knight | 140 | 18 | 70 | Plate | Melee |
-| Paladin | 130 | 16 | 70 | Plate | Melee |
-| Priest | 75 | 8 | 150 | Cloth | Magic |
-| Warlock | 80 | 12 | 160 | Cloth | Magic |
-| Archer | 90 | 14 | 200 | Leather | Ranged |
-| Rogue | 95 | 20 | 60 | Leather *(Q-002)* | Melee *(Q-002)* |
-| Treant | 180 | 22 | 90 | Bark | Melee |
+| Class | HP | Base damage | Attack range (px) | Attacks/s (melee) | Armor | Damage type |
+|---|---|---|---|---|---|---|
+| Mage | 70 | 9 ~~14~~ | 140 ~~160~~ | – | Cloth | Magic |
+| Knight | 160 ~~140~~ | 26 ~~18~~ | 75 ~~70~~ | 1.7 | Plate | Melee |
+| Paladin | 150 ~~130~~ | 22 ~~16~~ | 75 ~~70~~ | 1.6 | Plate | Melee |
+| Priest | 75 | 8 | 150 | – | Cloth | Magic |
+| Warlock | 80 | 8 ~~12~~ | 140 ~~160~~ | – | Cloth | Magic |
+| Archer | 90 | 14 | 200 | – | Leather | Ranged |
+| Rogue | 105 ~~95~~ | 28 ~~20~~ | 60 | 2.0 | Leather *(Q-002)* | Melee *(Q-002)* |
+| Treant | 200 ~~180~~ | 28 ~~22~~ | 95 ~~90~~ | 1.4 | Bark | Melee |
 
-HP also changes with Role (Tank higher, DPS/Healer lower; see `Champion._get_max_health_for_role`).
+HP also changes with Role (DPS ×0.75, Healer ×0.60) and with level (+8% per level above 1; a level-up fully heals).
+See `Champion._get_max_health_for_role`. Champions busy attacking a building switch to an enemy unit within 1.2× their range.
 
 ## Armor (damage reduction)
 | Armor | Reduction | vs Magic damage |
 |---|---|---|
-| Plate | 30% | 15% (magic ignores half of armor) |
-| Leather | 15% | 7.5% |
-| Cloth | 5% | 2.5% |
-| Bark (Treant) | 35% | 17.5% |
+| Plate | 30% | 21% (magic ignores 30% of armor; was 50%) |
+| Leather | 15% | 10.5% |
+| Cloth | 5% | 3.5% |
+| Bark (Treant) | 35% | 24.5% |
 
 Crit 5% (×2 damage), miss 5% (from the spec).
 
@@ -42,7 +42,7 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 | Goblin Warrior | 90 | 14 | 48 | leather armor |
 | Goblin Shaman | 55 | 12 (magic) | 45 | range 150 |
 | Goblin Warchief (boss) | 600 | 30 | 42 | range 80; spawns after wave 8 |
-| Goblin base | 800 HP | | | waves: first at 60 s, then every 45 s *(Q-003)* |
+| Goblin base | 800 HP | | | waves: first at 60 s, then every 45 s *(Q-003)*; waves now **march on the Town Center** (re-path every 2 s) |
 
 ## Economy
 | Item | Value |

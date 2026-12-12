@@ -122,14 +122,14 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 		"Leather": reduction = 0.15
 		"Cloth":   reduction = 0.05
 		"Bark":    reduction = 0.35  # Treant
-	# Magic damage ignores armor by 50%
+	# Magic damage ignores armor by 30%
 	var dmg_type: String = "Melee"
 	if attacker != null and is_instance_valid(attacker):
 		var dt = attacker.get("damage_type")
 		if dt != null:
 			dmg_type = str(dt)
 	if dmg_type == "Magic":
-		reduction *= 0.5
+		reduction *= 0.7
 	return damage * (1.0 - reduction)
 
 func _spawn_floating_text(world_pos: Vector2, text: String, color: Color, bold: bool):

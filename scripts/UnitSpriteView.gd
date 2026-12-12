@@ -73,7 +73,9 @@ func setup(cls: String, custom_scale: float = DEFAULT_SCALE) -> void:
 func _build_alias(entry: Dictionary) -> void:
 	var anims: Dictionary = entry["anims"]
 	_alias = {"idle": "idle", "walk": "run"}
-	if anims.has("attack1"):
+	if anims.has("attack"):
+		_alias["attack"] = "attack"          # treant / simple classes
+	elif anims.has("attack1"):
 		_alias["attack"] = "attack1"          # warrior/rogue (attack2 alternated below)
 	elif anims.has("shoot"):
 		_alias["attack"] = "shoot"            # archer

@@ -78,25 +78,11 @@
     "loop": true
    }
   },
-  "feet_y": 136,
-  "center_x": 101
+  "feet_y": 126,
+  "center_x": 95
  },
  "paladin": {
   "anims": {
-   "downright_attack": {
-    "file": "downright_attack.png",
-    "frames": 3,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
-   "downright_defence": {
-    "file": "downright_defence.png",
-    "frames": 6,
-    "frame_size": 320,
-    "fps": 8,
-    "loop": true
-   },
    "down_attack": {
     "file": "down_attack.png",
     "frames": 3,
@@ -108,8 +94,22 @@
     "file": "down_defence.png",
     "frames": 6,
     "frame_size": 320,
-    "fps": 8,
-    "loop": true
+    "fps": 12,
+    "loop": false
+   },
+   "downright_attack": {
+    "file": "downright_attack.png",
+    "frames": 3,
+    "frame_size": 320,
+    "fps": 12,
+    "loop": false
+   },
+   "downright_defence": {
+    "file": "downright_defence.png",
+    "frames": 6,
+    "frame_size": 320,
+    "fps": 12,
+    "loop": false
    },
    "idle": {
     "file": "idle.png",
@@ -129,28 +129,14 @@
     "file": "right_defence.png",
     "frames": 6,
     "frame_size": 320,
-    "fps": 8,
-    "loop": true
+    "fps": 12,
+    "loop": false
    },
    "run": {
     "file": "run.png",
     "frames": 6,
     "frame_size": 320,
     "fps": 10,
-    "loop": true
-   },
-   "upright_attack": {
-    "file": "upright_attack.png",
-    "frames": 3,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
-   "upright_defence": {
-    "file": "upright_defence.png",
-    "frames": 6,
-    "frame_size": 320,
-    "fps": 8,
     "loop": true
    },
    "up_attack": {
@@ -164,8 +150,22 @@
     "file": "up_defence.png",
     "frames": 6,
     "frame_size": 320,
-    "fps": 8,
-    "loop": true
+    "fps": 12,
+    "loop": false
+   },
+   "upright_attack": {
+    "file": "upright_attack.png",
+    "frames": 3,
+    "frame_size": 320,
+    "fps": 12,
+    "loop": false
+   },
+   "upright_defence": {
+    "file": "upright_defence.png",
+    "frames": 6,
+    "frame_size": 320,
+    "fps": 12,
+    "loop": false
    }
   },
   "feet_y": 197,
@@ -193,51 +193,10 @@
     "frame_size": 192,
     "fps": 12,
     "loop": false
-   },
-   "arrow": {
-    "file": "arrow.png",
-    "frames": 1,
-    "frame_size": 64,
-    "fps": 8,
-    "loop": true
    }
   },
   "feet_y": 135,
   "center_x": 92
- },
- "priest": {
-  "anims": {
-   "heal": {
-    "file": "heal.png",
-    "frames": 11,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": false
-   },
-   "heal_effect": {
-    "file": "heal_effect.png",
-    "frames": 11,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
-   },
-   "idle": {
-    "file": "idle.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
-   },
-   "run": {
-    "file": "run.png",
-    "frames": 4,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
-   }
-  },
-  "feet_y": 133,
-  "center_x": 95
  },
  "mage": {
   "anims": {
@@ -245,15 +204,8 @@
     "file": "heal.png",
     "frames": 11,
     "frame_size": 192,
-    "fps": 8,
+    "fps": 12,
     "loop": false
-   },
-   "heal_effect": {
-    "file": "heal_effect.png",
-    "frames": 11,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
    },
    "idle": {
     "file": "idle.png",
@@ -273,21 +225,41 @@
   "feet_y": 133,
   "center_x": 95
  },
+ "priest": {
+  "anims": {
+   "heal": {
+    "file": "heal.png",
+    "frames": 11,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   },
+   "idle": {
+    "file": "idle.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 8,
+    "loop": true
+   },
+   "run": {
+    "file": "run.png",
+    "frames": 4,
+    "frame_size": 192,
+    "fps": 10,
+    "loop": true
+   }
+  },
+  "feet_y": 133,
+  "center_x": 96
+ },
  "warlock": {
   "anims": {
    "heal": {
     "file": "heal.png",
     "frames": 11,
     "frame_size": 192,
-    "fps": 8,
+    "fps": 12,
     "loop": false
-   },
-   "heal_effect": {
-    "file": "heal_effect.png",
-    "frames": 11,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
    },
    "idle": {
     "file": "idle.png",
@@ -306,6 +278,33 @@
   },
   "feet_y": 133,
   "center_x": 95
+ },
+ "treant": {
+  "anims": {
+   "attack": {
+    "file": "attack.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   },
+   "idle": {
+    "file": "idle.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 8,
+    "loop": true
+   },
+   "run": {
+    "file": "run.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 10,
+    "loop": true
+   }
+  },
+  "feet_y": 159,
+  "center_x": 96
  },
  "villager": {
   "anims": {
@@ -527,18 +526,5 @@
   },
   "feet_y": 135,
   "center_x": 92
- },
- "treant": {
-  "legacy_9frame": true,
-  "anims": {
-   "sheet": {
-    "file": "treant_legacy_sheet.png",
-    "frames": 9,
-    "frame_size": 128,
-    "fps": 8,
-    "loop": true
-   }
-  },
-  "note": "Procedural placeholder - no tree unit in Free Pack. Style mismatch; replace later."
  }
 }
