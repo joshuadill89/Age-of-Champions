@@ -678,7 +678,33 @@ func _create_build_panel():
 	vbox.add_child(cancel)
 	cancel_build_button = cancel
 
+	# #62: re-fit the panel whenever it or its optional buttons are shown or hidden.
+	for c in [build_panel, garrison, cancel]:
+		c.visibility_changed.connect(_queue_fit_build_panel)
+
 	_create_resource_msg()
+
+# #62: Godot skips minimum-size updates for hidden controls, so when the Garrison / Cancel Build buttons were
+# shown or hidden while the build panel was hidden (e.g. Town Center selected), the panel kept a stale height
+# when shown again and its last button was laid out below the screen. Fit it to its contents explicitly,
+# keeping its bottom edge where it is (it grows upward).
+var _fit_build_panel_queued := false
+
+func _queue_fit_build_panel():
+	if _fit_build_panel_queued:
+		return
+	_fit_build_panel_queued = true
+	call_deferred("_fit_build_panel")
+
+func _fit_build_panel():
+	_fit_build_panel_queued = false
+	if not build_panel or not build_panel.is_visible_in_tree():
+		return
+	for c in build_panel.get_children():
+		if c is Control:
+			c.update_minimum_size()
+	build_panel.update_minimum_size()
+	build_panel.offset_top = build_panel.offset_bottom - build_panel.get_combined_minimum_size().y
 
 # #56 / REQ-CORE-02: the "not enough resources" message used to be 10 px text at the bottom edge of the
 # build panel (in the phone's rounded corner, under the finger that tapped). It is now a toast at the
