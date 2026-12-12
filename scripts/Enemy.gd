@@ -340,7 +340,7 @@ func _update_movement(delta: float):
 	var step = dir.normalized()
 	if step.length() > 0.01:
 		_last_move_dir = step
-	global_position += step * move_speed * slow_mult * delta
+	global_position += step * minf(move_speed * slow_mult * delta, dist)  # never overshoot the waypoint (low fps = big steps)
 	z_index = int(global_position.y / 10) + 48
 
 func _move_to_pos(world_pos: Vector2):
