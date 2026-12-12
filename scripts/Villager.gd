@@ -420,7 +420,7 @@ func set_selected(value: bool):
 	selected = value
 	if selection_indicator: selection_indicator.visible = value
 
-func take_damage(amount: float):
+func take_damage(amount: float, _attacker = null):
 	health -= amount
 	if health <= 0: die()
 
