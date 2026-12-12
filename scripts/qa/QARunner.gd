@@ -142,13 +142,38 @@ func _write_report(total: float):
 #  Checks & invariants
 # ─────────────────────────────────────────────────────────────────────────
 func check(ok: bool, req: String, msg: String) -> bool:
-	current["checks"].append({"ok": ok, "req": req, "msg": msg})
+	var entry := {"ok": ok, "req": req, "msg": msg}
+	if not ok:
+		entry["diag"] = _diag()
+	current["checks"].append(entry)
 	if not ok:
 		current["passed"] = false
 		print("[QA]   ✗ %s %s" % [req, msg])
+		print("[QA]     diag: %s" % entry["diag"])
 	else:
 		print("[QA]   ✓ %s %s" % [req, msg])
 	return ok
+
+## Compact state dump for a failed check (CI screenshots aren't always reachable, so this goes in the PR comment).
+func _diag() -> String:
+	if gm == null or not is_instance_valid(gm):
+		return "game manager gone"
+	var parts: Array[String] = []
+	parts.append("fps=%d scale=%.0f lost=%s won=%s" % [Engine.get_frames_per_second(), Engine.time_scale, gm.game_lost, gm.game_won])
+	var sel: Array[String] = []
+	for u in gm.get_selected_units():
+		if is_instance_valid(u):
+			sel.append(String(u.get("building_name") if u.get("building_name") != null else u.name))
+	parts.append("selected=[%s]" % ", ".join(sel))
+	var tc = town_center()
+	var origin: Vector2 = tc.global_position if tc != null else Vector2.ZERO
+	for grp in ["villagers", "champions"]:
+		for u in get_tree().get_nodes_in_group(grp):
+			if not is_instance_valid(u):
+				continue
+			var cr = u.get("current_resource")
+			parts.append("%s(st=%s rel=%s wp=%d res=%s carry=%s)" % [grp.left(4), str(u.get("state")), str((u.global_position - origin).round()), (u.get("waypoints") as Array).size() if u.get("waypoints") != null else -1, "y" if (cr != null and is_instance_valid(cr)) else "n", str(u.get("carry_amount"))])
+	return "; ".join(parts)
 
 func _violation(key: String, msg: String):
 	if _violation_keys.has(key):
@@ -386,6 +411,24 @@ func scenario_train_villager():
 	var tc := town_center()
 	var food0: int = gm.get_resources()["food"]
 	var pop0: int = gm.population
+	# A villager standing next to the Town Center must still be selectable (#1).
+	var near_v = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if near_v == null or v.global_position.distance_to(tc.global_position) < near_v.global_position.distance_to(tc.global_position):
+			near_v = v
+	if near_v != null:
+		await tap_world(near_v.global_position)
+		check(gm.get_selected_units().has(near_v), "REQ-CORE-02", "tapping a villager next to the Town Center selects the villager")
+	# ...even when it stands on the Town Center's base (where new villagers spawn).
+	var vv = get_tree().get_nodes_in_group("villagers")[0]
+	vv.global_position = tc.global_position + Vector2(12, 6)
+	if vv.has_method("move_to"):
+		vv.move_to(vv.global_position)
+	await wait(0.2)
+	await tap_world(vv.global_position)
+	check(gm.get_selected_units().has(vv), "REQ-CORE-02", "tapping right on a villager standing on the Town Center's base selects the villager")
+	vv.move_to(tc.global_position + Vector2(120, 80))
+	await wait(1.5)
 	await tap_world(tc.global_position)
 	check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it")
 	await snap("tc_selected")
@@ -461,15 +504,19 @@ func scenario_monkey():
 	var tc := town_center()
 	var steps := 400
 	var done := 0
+	var recent: Array[String] = []
 	for i in steps:
 		if not is_instance_valid(gm) or gm.game_lost or gm.game_won:
 			break  # game over: stop so a random tap can't hit the Defeat screen's Exit button
 		done += 1
 		var roll := rng.randf()
+		recent.append("%d:%s" % [i, "tap" if roll < 0.45 else ("button" if roll < 0.75 else ("swipe" if roll < 0.9 else "pinch"))])
+		if recent.size() > 8:
+			recent.pop_front()
 		if roll < 0.45:
 			var pt := Vector2(rng.randf_range(0, vs.x), rng.randf_range(0, vs.y))
 			# never fuzz-tap a quit/exit control (it would close the game, not crash it)
-			var on_exit := visible_buttons().any(func(b): return b is Button and is_instance_valid(b) and b.get_global_rect().has_point(pt) and (b.text.to_lower().contains("quit") or b.text.to_lower().contains("exit")))
+			var on_exit := visible_buttons().any(func(b): return b is Button and is_instance_valid(b) and b.get_global_rect().has_point(pt) and (b.text.to_lower().contains("quit") or b.text.to_lower().contains("exit") or b.text.to_lower().contains("new game")))
 			if not on_exit:
 				await tap_screen(pt)
 		elif roll < 0.75:
@@ -493,5 +540,5 @@ func scenario_monkey():
 		if i % 50 == 0 and is_instance_valid(tc):
 			camera.position = tc.global_position
 	# Losing to a goblin wave during random play is legitimate (v5 waves march on the base); only crashes count.
-	check(is_instance_valid(gm), "REQ-CORE-02", "game still running after %d/%d random touch actions (lost=%s)" % [done, steps, gm.game_lost if is_instance_valid(gm) else "?"])
+	check(is_instance_valid(gm), "REQ-CORE-02", "game still running after %d/%d random touch actions (lost=%s; last actions: %s)" % [done, steps, gm.game_lost if is_instance_valid(gm) else "?", ", ".join(recent)])
 	check(true, "REQ-CORE-02", "no crash during touch fuzzing (script errors are checked from the log)")

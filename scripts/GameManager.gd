@@ -240,12 +240,24 @@ func _on_enemy_base_destroyed():
 # ─────────────────────────────────────────────────────────────────────────
 #  Input handling
 # ─────────────────────────────────────────────────────────────────────────
+const UNIT_TAP_RADIUS: float = 32.0  # about a villager sprite; taps on a unit pick the unit
+
 func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	if build_manager and build_manager.is_in_build_mode:
 		build_manager.try_place_building(world_pos)
 		return
 	var tapped_unit = _get_unit_at(world_pos)
 	var tapped_building = _get_building_at(world_pos)
+	# When both a unit and a building are in reach, the object the finger is
+	# actually on wins: compare the unit's distance with the distance to the
+	# building's footprint (0 when the tap is inside it). Issue #1.
+	if tapped_unit != null and tapped_building != null:
+		# A tap right on a unit's body always picks the unit (villagers stand on the TC's base when they spawn).
+		var unit_d: float = tapped_unit.global_position.distance_to(world_pos)
+		if unit_d > UNIT_TAP_RADIUS and _distance_to_footprint(tapped_building, world_pos) <= unit_d:
+			tapped_unit = null
+		else:
+			tapped_building = null
 
 	if tapped_unit != null and tapped_unit.is_in_group("player_units"):
 		_deselect_all()
@@ -400,6 +412,19 @@ func _get_building_at(world_pos: Vector2):
 		if d < closest_dist: closest_dist = d; closest = building
 	return closest
 
+# Distance from world_pos to a building's isometric footprint diamond (0 inside).
+func _distance_to_footprint(building: Node, world_pos: Vector2) -> float:
+	var local = (world_pos - building.global_position).abs()
+	var half = Vector2.ZERO
+	if building.has_method("get_footprint_size"):
+		half = building.get_footprint_size() / 2.0
+	if half.x <= 0.0 or half.y <= 0.0:
+		return local.length()
+	if local.x / half.x + local.y / half.y <= 1.0:
+		return 0.0
+	var edge = Geometry2D.get_closest_point_to_segment(local, Vector2(half.x, 0), Vector2(0, half.y))
+	return local.distance_to(edge)
+
 # ─────────────────────────────────────────────────────────────────────────
 #  Resources / Population
 # ─────────────────────────────────────────────────────────────────────────
@@ -442,6 +467,14 @@ func update_population_cap(delta: int):
 	emit_signal("population_changed", population, population_cap)
 
 func notify_game_over(player_won: bool):
+	# Record the result so game_won/game_lost match the game-over screen
+	# (the destroyed Town Center is freed before _check_lose_condition runs).
+	if game_won or game_lost:
+		return
+	if player_won:
+		game_won = true
+	else:
+		game_lost = true
 	emit_signal("game_over", player_won)
 
 func pause_game():

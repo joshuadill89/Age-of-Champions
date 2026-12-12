@@ -167,6 +167,10 @@ func _get_building_color() -> Color:
 		BuildingType.SANCTUM:       return Color(0.65, 0.6, 0.5)
 	return Color(0.5, 0.5, 0.5)
 
+# Footprint (width, height) of the isometric base diamond; used for tap picking.
+func get_footprint_size() -> Vector2:
+	return _get_building_size()
+
 func _get_building_size() -> Vector2:
 	match building_type:
 		BuildingType.TOWN_CENTER:   return Vector2(56, 40)
