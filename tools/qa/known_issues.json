@@ -5,6 +5,12 @@
       "scenario": "*invariant*",
       "msg_contains": "touch targets should be >= 48 px",
       "issue": "#2"
+    },
+    {
+      "scenario": "building_fire_and_builders",
+      "req": "REQ-VIL-03",
+      "msg_contains": "tapping a construction site with a villager selected orders it to build",
+      "issue": "#46"
     }
   ],
   "script_errors": []
