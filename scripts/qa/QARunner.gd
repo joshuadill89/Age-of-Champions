@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -381,6 +381,33 @@ func scenario_gather():
 	await snap("gather_cmd")
 	var ok := await wait_until(func(): return gm.get_resources()["wood"] > wood0, 90.0)
 	check(ok, "REQ-VIL-02", "villager gathers wood and drops it off (wood %d → %d)" % [wood0, gm.get_resources()["wood"]])
+
+func scenario_reassign_gather():
+	## Owner report (v0.1.7): once a villager is gathering, it can't be reassigned to another resource.
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var tree := nearest_resource("wood", tc.global_position)
+	var other: Node = null
+	for key in ["gold", "stone", "food"]:
+		other = nearest_resource(key, tc.global_position)
+		if other != null:
+			break
+	if not check(tree != null and other != null, "REQ-VIL-02", "a tree and another resource exist"):
+		return
+	await tap_world(v.global_position)
+	await tap_world(tree.global_position)
+	var started := await wait_until(func(): return v.get("current_resource") == tree, 10.0)
+	check(started, "REQ-VIL-02", "villager is assigned to the tree")
+	# let it get to work (walk + start gathering)
+	await wait_until(func(): return v.global_position.distance_to(tree.global_position) < 60.0, 30.0)
+	await get_tree().create_timer(2.0).timeout
+	await tap_world(v.global_position)
+	var sel: bool = gm.get_selected_units().has(v)
+	check(sel, "REQ-CORE-02", "tapping a gathering villager selects it")
+	await tap_world(other.global_position)
+	await snap("reassign_cmd")
+	var ok := await wait_until(func(): return v.get("current_resource") == other, 5.0)
+	check(ok, "REQ-VIL-02", "a gathering villager can be reassigned to %s (now: %s)" % [other.get_resource_key(), str(v.get("current_resource"))])
 
 func scenario_train_villager():
 	var tc := town_center()
