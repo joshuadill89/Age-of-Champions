@@ -63,9 +63,9 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | REQ-BLD-01 | Buildings have HP; at 0 HP the building is destroyed. | ✅ |
 | REQ-BLD-02 | Below 50% HP the building is on fire; the fire grows as HP approaches 0. | ✅ |
 | REQ-BLD-03 | Construction speed increases linearly with the number of villagers building the same building. | 🟡 |
-| REQ-BLD-04 | Buildings with levels can be upgraded; building levels are capped by the Town Center level (TC L2 unlocks L2 of all buildings, TC L3 unlocks L3). | ❌ |
-| REQ-BLD-05 | Default upgrade cost for leveled civilian buildings: L2 = 2× build cost, L3 = 3× build cost. | ❌ |
-| REQ-BLD-06 | An upgrade is timed and needs no villagers: after paying, it completes on its own in 30 s (L2) or 60 s (L3); while it runs, the building's info panel shows an upgrade progress bar (D-017). | ❌ |
+| REQ-BLD-04 | Buildings with levels can be upgraded; building levels are capped by the Town Center level (TC L2 unlocks L2 of all buildings, TC L3 unlocks L3). | ✅ |
+| REQ-BLD-05 | Default upgrade cost for leveled civilian buildings: L2 = 2× build cost, L3 = 3× build cost. | ✅ |
+| REQ-BLD-06 | An upgrade is timed and needs no villagers: after paying, it completes on its own in 30 s (L2) or 60 s (L3); while it runs, the building's info panel shows an upgrade progress bar (D-017). | ✅ |
 
 ## 7. Civilian buildings
 | ID | Building | Requirement | Status |
@@ -90,12 +90,12 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 | ID | Building | Requirement | Status |
 |---|---|---|---|
 | REQ-MIL-01 | All | Build/upgrade costs and the 5-champion cap above. | 🟡 |
-| REQ-WIZ-01 | Wizard's Tower | L1: Mages. L2: also Warlocks. *(D-008: level-2 lock ships with building upgrades, REQ-BLD-04; until then L1.)* | 🟡 |
+| REQ-WIZ-01 | Wizard's Tower | L1: Mages. L2: also Warlocks. *(D-008)* | ✅ |
 | REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s; 5 min cooldown. | ❌ |
 | REQ-ARCH-01 | Archery Range | Creates Archers. | ✅ |
 | REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. | ❌ |
 | REQ-ARCH-03 | Archery Range | L3 spell **Farther Sight**: larger area, anywhere on the map; 5 min cooldown. | ❌ |
-| REQ-BARR-01 | Barracks | L1: Knights. L2: also Paladins, **only if a Sanctum has been built**. *(D-008: level-2 lock ships with building upgrades, REQ-BLD-04; until then L1.)* | 🟡 |
+| REQ-BARR-01 | Barracks | L1: Knights. L2: also Paladins, **only if a Sanctum has been built**. *(D-008)* | ✅ |
 | REQ-BARR-02 | Barracks | L3 spell **Unyielding**: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown. | ❌ |
 | REQ-THIEF-01 | Thieves Den | Creates Rogues. | ✅ |
 | REQ-THIEF-02 | Thieves Den | L2 spell **Invisibility**: selected champion cannot be attacked for 10 s; 3 min cooldown. | ❌ |
