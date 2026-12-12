@@ -247,7 +247,9 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 
 func tap_screen(pos: Vector2):
 	touch(pos, true)
-	await frames(2)
+	# One frame only: at very low CI frame rates (~6 fps) two frames last longer than
+	# Main.TAP_TIME_THRESHOLD (0.28 s), so the tap was read as a long press.
+	await frames(1)
 	touch(pos, false)
 	await frames(3)
 
