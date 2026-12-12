@@ -10,7 +10,9 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "start_screen", "monkey"]
+const GAME_SCENE := "res://scenes/Main.tscn"
+const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
 const MIN_BTN_FONT := 12
 
@@ -32,6 +34,7 @@ var screenshots: Array = []
 var _violation_keys := {}
 var _stuck_track := {}           # unit instance_id -> {pos, since}
 var _touch_id := 0
+var _monkey_recent: Array[String] = []  # last monkey actions, for exit diagnostics
 
 # ─────────────────────────────────────────────────────────────────────────
 func _ready():
@@ -49,6 +52,22 @@ func _ready():
 	seed(rng.seed)  # reproducible map generation for the first game
 	print("[QA] starting scenarios=%s seed=%d speed=%.1f out=%s" % [scenarios, rng.seed, speed, out_dir])
 	_run.call_deferred()
+
+## Game code calls this before closing the app or leaving the game (Exit / Quit buttons).
+## Returns true when the caller must NOT close the app: in QA mode an app exit is recorded as a
+## failure (with the monkey's last actions) instead of ending the run without a report.
+## `closes_app` = false is Quit to Menu, which only the start_screen scenario expects.
+func exit_requested(source: String, closes_app: bool) -> bool:
+	if not active:
+		return false
+	var expected: bool = not closes_app and current.get("scenario", "") == "start_screen"
+	if not expected:
+		var msg := "app %s requested by %s (last monkey actions: %s)" % [
+			"exit" if closes_app else "quit to menu", source, ", ".join(_monkey_recent)]
+		print("[QA]   ! " + msg)
+		if not current.is_empty():
+			check(false, "REQ-CORE-02", "unexpected " + msg)
+	return closes_app
 
 func _parse_args() -> Dictionary:
 	var d := {}
@@ -80,18 +99,27 @@ func _run():
 	_write_report((Time.get_ticks_msec() - t0) / 1000.0)
 
 func _fresh_game():
+	## QA skips the start screen (REQ-FLOW-10): it loads the game scene directly, like New Game does.
 	Engine.time_scale = 1.0
 	get_tree().paused = false
-	var old_main = main
-	if old_main != null:
-		seed(rng.seed)  # same map for every scenario in a run
-		get_tree().reload_current_scene()  # deferred: wait until the old scene is really gone
+	seed(rng.seed)  # same map for every scenario in a run
+	var old_scene = get_tree().current_scene
+	get_tree().change_scene_to_file(GAME_SCENE)  # deferred: wait until the old scene is really gone
+	if not await _await_game(old_scene):
+		push_error("[QA] game did not start")
+		return
+	await wait(0.5)
+	print("[QA]   (fresh game: resources=%s villagers=%d)" % [gm.get_resources(), _count_in(main, "villagers")])
+	Engine.time_scale = speed
+
+## Waits until a new game scene (not `old_scene`) is fully set up, then points main/gm/ui/camera at it.
+func _await_game(old_scene) -> bool:
 	main = null
 	gm = null
 	for i in 900:
 		await get_tree().process_frame
 		var cs = get_tree().current_scene
-		if cs == null or (old_main != null and is_instance_valid(old_main) and cs == old_main):
+		if cs == null or (is_instance_valid(old_scene) and cs == old_scene):
 			continue
 		if cs.has_node("GameManager"):
 			var g = cs.get_node("GameManager")
@@ -100,14 +128,24 @@ func _fresh_game():
 				gm = g
 				break
 	if main == null:
-		push_error("[QA] game did not start")
-		return
+		return false
 	ui = main.get_game_ui()
 	camera = main.get_camera()
 	_stuck_track.clear()
-	await wait(0.5)
-	print("[QA]   (fresh game: resources=%s villagers=%d)" % [gm.get_resources(), _count_in(main, "villagers")])
-	Engine.time_scale = speed
+	return true
+
+## Waits until the start screen is the current scene; points `ui` at it so button helpers work there.
+func _await_start_screen() -> bool:
+	for i in 900:
+		await get_tree().process_frame
+		var cs = get_tree().current_scene
+		if cs != null and cs.is_in_group("start_screen"):
+			main = null
+			gm = null
+			ui = cs
+			await frames(2)
+			return true
+	return false
 
 func _count_in(scene: Node, group: String) -> int:
 	var n := 0
@@ -956,6 +994,67 @@ func scenario_touch_targets_more():
 	_check_touch_targets("game over screen")
 	ui.game_over_screen.visible = false
 
+func _check_start_screen(where: String):
+	var ng := find_button("New Game")
+	var ex := find_button("Exit")
+	check(ng != null and ex != null, "REQ-FLOW-10", "%s: start screen shows New Game and Exit" % where)
+	_check_touch_targets("start screen (%s)" % where)
+
+func _check_fresh_game(where: String):
+	var r: Dictionary = gm.get_resources()
+	check(get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "%s: exactly one Town Center" % where)
+	check(r["food"] == 20 and r["wood"] == 20 and r["gold"] == 20 and r["stone"] == 20, "REQ-START-03", "%s: 20 of each resource (got %s)" % [where, r])
+	check(_count_in(main, "villagers") == 2 and get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "%s: 2 villagers, no leftover units" % where)
+	check(get_tree().get_nodes_in_group("enemy_units").size() == 0, "REQ-FLOW-10", "%s: no leftover goblins" % where)
+	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-10", "%s: game not paused" % where)
+	check(not gm.game_lost and not gm.game_won and not ui.pause_menu.visible, "REQ-FLOW-10", "%s: no game-over or pause menu showing" % where)
+
+func scenario_start_screen():
+	## REQ-FLOW-10 / D-014: the app opens on a start screen (New Game + Exit, touch-sized); New Game starts
+	## a normal game; Pause -> Quit returns to the start screen; New Game again gives a fresh game.
+	Engine.time_scale = 1.0
+	check(ProjectSettings.get_setting("application/run/main_scene") == START_SCENE, "REQ-FLOW-10", "the app opens on the start screen")
+	get_tree().change_scene_to_file(START_SCENE)
+	if not check(await _await_start_screen(), "REQ-FLOW-10", "start screen loads"):
+		return
+	await snap("start_screen")
+	_check_start_screen("at launch")
+	var old_scene = get_tree().current_scene
+	check(await tap_button("New Game"), "REQ-FLOW-10", "tap New Game")
+	if not check(await _await_game(old_scene), "REQ-FLOW-10", "New Game starts a game"):
+		return
+	await wait(0.5)
+	_check_fresh_game("first New Game")
+	# Dirty the game: extra resources, a goblin, time passing, then pause.
+	give_resources(500)
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(town_center().global_position, 300, 500)
+	Engine.time_scale = speed
+	await wait(2.0)
+	Engine.time_scale = 1.0
+	check(await tap_button("Pause"), "REQ-FLOW-06", "tap Pause")
+	await frames(3)
+	check(get_tree().paused, "REQ-FLOW-06", "game paused")
+	await snap("start_pause_menu")
+	old_scene = get_tree().current_scene
+	check(await tap_button("Quit to Menu"), "REQ-FLOW-07", "tap Quit to Menu")
+	if not check(await _await_start_screen(), "REQ-FLOW-10", "Quit returns to the start screen (app still running)"):
+		return
+	check(not get_tree().paused, "REQ-FLOW-10", "tree not paused on the start screen")
+	check(not is_instance_valid(old_scene), "REQ-FLOW-10", "the quit game was freed")
+	await snap("start_screen_after_quit")
+	_check_start_screen("after Quit")
+	old_scene = get_tree().current_scene
+	check(await tap_button("New Game"), "REQ-FLOW-10", "tap New Game again")
+	if not check(await _await_game(old_scene), "REQ-FLOW-10", "second New Game starts a game"):
+		return
+	await wait(0.5)
+	_check_fresh_game("second New Game")
+	Engine.time_scale = speed
+
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
 	give_resources(500)
@@ -963,7 +1062,8 @@ func scenario_monkey():
 	var tc := town_center()
 	var steps := 400
 	var done := 0
-	var recent: Array[String] = []
+	var recent: Array[String] = _monkey_recent
+	recent.clear()
 	for i in steps:
 		if not is_instance_valid(gm) or gm.game_lost or gm.game_won:
 			break  # game over: stop so a random tap can't hit the Defeat screen's Exit button
