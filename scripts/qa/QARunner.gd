@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "game_over_pause", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "win_condition", "game_over_pause", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -527,6 +527,35 @@ func scenario_game_over_pause():
 	check(not ui.pause_menu.visible and not get_tree().paused, "REQ-CORE-02", "pause menu stays closed and game not paused after game over")
 	check(find_button("Resume") == null and find_button("Quit to Menu") == null, "REQ-CORE-02", "no pause-menu buttons over the game-over screen")
 	check(ui.game_over_screen.visible, "REQ-CORE-02", "game-over screen shown")
+
+func scenario_win_condition():
+	## REQ-FLOW-02 (D-007): victory once all enemy buildings and bosses are destroyed, even with
+	## regular goblins left alive. Regression for #18.
+	var bases := get_tree().get_nodes_in_group("enemy_buildings")
+	if not check(bases.size() >= 1, "REQ-FLOW-02", "an enemy building exists at start"):
+		return
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0  # regular goblin, left alive at the goblin base, far from the player's units
+	main.get_units_layer().add_child(g)
+	g.global_position = bases[0].global_position + Vector2(-60, 40)
+	var boss = EScript.new()
+	boss.enemy_type = 3  # GOBLIN_BOSS
+	main.get_units_layer().add_child(boss)
+	boss.global_position = bases[0].global_position + Vector2(60, 40)
+	await frames(5)
+	check(not gm.game_won, "REQ-FLOW-02", "no victory while enemy buildings stand")
+	for b in bases:
+		b.take_damage(1.0e9, null)
+	await wait(0.5)
+	check(get_tree().get_nodes_in_group("enemy_buildings").is_empty(), "REQ-FLOW-02", "enemy buildings destroyed")
+	check(not gm.game_won, "REQ-FLOW-02", "no victory while a boss is alive")
+	boss.die()
+	await wait(0.5)
+	await snap("win_condition_end")
+	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
+	check(gm.game_won, "REQ-FLOW-02", "victory once enemy buildings and bosses are destroyed")
+	check(ui.game_over_screen.visible, "REQ-FLOW-02", "victory screen is shown")
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
