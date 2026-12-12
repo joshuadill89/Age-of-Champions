@@ -564,5 +564,40 @@ func is_walkable(tile: Vector2i) -> bool:
 		return false
 	return walkable[tile.x][tile.y]
 
+# Find the nearest walkable tile to the given world position.
+# Returns the original tile if it's already walkable, or the closest walkable tile within max_radius.
+# Returns Vector2i(-1, -1) if none found.
+func find_nearest_walkable_tile(world_pos: Vector2, max_radius: int = 6) -> Vector2i:
+	var origin = world_to_tile(world_pos)
+	if is_walkable(origin):
+		return origin
+	# Spiral outward from origin
+	for r in range(1, max_radius + 1):
+		# Check tiles in a square ring at distance r (Chebyshev distance)
+		var best: Vector2i = Vector2i(-1, -1)
+		var best_dist: float = 99999.0
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				# Only check the ring (Chebyshev = r)
+				if max(abs(dx), abs(dy)) != r:
+					continue
+				var t = Vector2i(origin.x + dx, origin.y + dy)
+				if is_walkable(t):
+					# Use Euclidean distance to pick the closest
+					var d = sqrt(float(dx * dx + dy * dy))
+					if d < best_dist:
+						best_dist = d
+						best = t
+		if best.x >= 0:
+			return best
+	return Vector2i(-1, -1)
+
+# Find a walkable world position near the given world position, or null if unreachable.
+func find_nearest_walkable_world(world_pos: Vector2, max_radius: int = 6) -> Vector2:
+	var t = find_nearest_walkable_tile(world_pos, max_radius)
+	if t.x < 0:
+		return world_pos  # Fallback - move_to will reject anyway
+	return tile_to_world(t)
+
 func get_start_position() -> Vector2:
 	return tile_to_world(start_cell)

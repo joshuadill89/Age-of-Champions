@@ -2,7 +2,7 @@ extends Node2D
 class_name Enemy
 
 enum EnemyType { GOBLIN, GOBLIN_WARRIOR, GOBLIN_SHAMAN, GOBLIN_BOSS }
-enum State { PATROL, CHASE, ATTACK, STUNNED, FLEEING, DEAD }
+enum State { PATROL, CHASE, ATTACK, STUNNED, FLEEING, MARCHING, DEAD }
 
 @export var enemy_type: EnemyType = EnemyType.GOBLIN
 @export var unit_name: String     = "Goblin"
@@ -43,6 +43,11 @@ var patrol_target: Vector2  = Vector2.ZERO
 var patrol_timer: float     = 0.0
 const PATROL_RADIUS: float  = 120.0
 const PATROL_WAIT: float    = 2.5
+
+# March: when set, enemy heads toward this target until something interrupts
+var march_target: Node      = null
+var march_repath_timer: float = 0.0
+const MARCH_REPATH_INTERVAL: float = 2.0
 
 # ── Movement ───────────────────────────────────────────────────────────────
 var waypoints: Array    = []
@@ -130,9 +135,34 @@ func _ai_tick(delta: float):
 		return
 
 	match state:
-		State.PATROL: _patrol_tick(delta)
-		State.CHASE:  _chase_tick()
-		State.ATTACK: _attack_tick(delta)
+		State.PATROL:   _patrol_tick(delta)
+		State.MARCHING: _march_tick(delta)
+		State.CHASE:    _chase_tick()
+		State.ATTACK:   _attack_tick(delta)
+
+func _march_tick(delta: float):
+	# Marching toward a base target. Aggro nearby players if found.
+	var player = _find_nearest_player(aggro_radius)
+	if player:
+		current_target = player
+		state = State.CHASE
+		waypoints.clear()
+		return
+	# If march target is gone (destroyed), switch to patrol
+	if march_target == null or not is_instance_valid(march_target):
+		state = State.PATROL
+		return
+	# If we're close enough to attack the march target, do so
+	var dist_to_march = global_position.distance_to(march_target.global_position)
+	if dist_to_march <= attack_range:
+		current_target = march_target
+		state = State.ATTACK
+		return
+	# Otherwise keep heading toward march target, repathing periodically
+	march_repath_timer -= delta
+	if waypoints.is_empty() or march_repath_timer <= 0.0:
+		march_repath_timer = MARCH_REPATH_INTERVAL
+		_move_to_pos(march_target.global_position)
 
 func _patrol_tick(delta: float):
 	# Check for players to aggro
@@ -157,7 +187,7 @@ func _chase_tick():
 	# Lose aggro if target gone or too far
 	if not _target_valid():
 		current_target = null
-		state = State.PATROL
+		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		waypoints.clear()
 		return
 	var dist = global_position.distance_to(current_target.global_position)
@@ -168,7 +198,7 @@ func _chase_tick():
 	# Also check if target moved far away
 	if dist > aggro_radius * 2.0:
 		current_target = null
-		state = State.PATROL
+		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		waypoints.clear()
 		return
 	if not is_rooted:
@@ -180,8 +210,8 @@ func _attack_tick(delta: float):
 		if _d.length() > 0.01:
 			_last_move_dir = _d.normalized()
 	if not _target_valid():
-		state = State.PATROL
 		current_target = null
+		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		return
 	var dist = global_position.distance_to(current_target.global_position)
 	if dist > attack_range + 20.0:
@@ -260,6 +290,11 @@ func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int):
 			if is_instance_valid(self) and state != State.DEAD:
 				take_damage(damage_per_tick, null)
 		)
+
+func set_march_target(target: Node):
+	march_target = target
+	state = State.MARCHING
+	march_repath_timer = 0.0  # repath immediately
 
 func set_forced_target(attacker: Node, duration: float):
 	forced_target = attacker
