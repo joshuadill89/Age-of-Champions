@@ -7,6 +7,10 @@ const BASE_MISS_CHANCE: float    = 0.05   # 5%
 const CRIT_MULTIPLIER: float     = 2.0
 const FLOATING_NUM_DURATION: float = 1.1
 const FLOATING_NUM_RISE: float   = 40.0
+# REQ-CMB-04 / D-009: all damage red; crits red + bold + larger; healing green
+const DAMAGE_COLOR := Color(1.0, 0.25, 0.15)
+const FONT_SIZE_NORMAL: int = 13
+const FONT_SIZE_CRIT: int   = 16
 
 # ── XP Tables ─────────────────────────────────────────────────────────────
 # XP needed to reach level N+1 (index 0 = level 1→2, index 9 = level 10→cap)
@@ -57,8 +61,7 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 		target.take_damage(damage, attacker)
 
 	# Floating number - use snapshot position so it works even if target died
-	var col = Color(1.0, 0.25, 0.15) if is_crit else Color(1.0, 0.85, 0.3)
-	_spawn_floating_text(target_pos, str(int(damage)), col, is_crit)
+	_spawn_floating_text(target_pos, str(int(damage)), DAMAGE_COLOR, is_crit)
 
 	# Grant XP to attacker if it's a champion
 	if attacker != null and is_instance_valid(attacker) and attacker.has_method("grant_xp"):
@@ -137,9 +140,13 @@ func _spawn_floating_text(world_pos: Vector2, text: String, color: Color, bold: 
 	lbl.text = text
 	lbl.add_theme_color_override("font_color", color)
 	if bold:
-		lbl.add_theme_font_size_override("font_size", 16)
+		var fv := FontVariation.new()
+		fv.base_font = ThemeDB.fallback_font
+		fv.variation_embolden = 1.0
+		lbl.add_theme_font_override("font", fv)
+		lbl.add_theme_font_size_override("font_size", FONT_SIZE_CRIT)
 	else:
-		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_font_size_override("font_size", FONT_SIZE_NORMAL)
 	lbl.z_index = 200
 
 	# Convert world pos to screen pos via camera

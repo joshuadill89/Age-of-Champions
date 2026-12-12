@@ -7,6 +7,23 @@ class_name PathfindingSystem
 const MAP_WIDTH = 40
 const MAP_HEIGHT = 40
 
+# Distance from a point to what a unit attacks: to the edge of a building's
+# footprint (a diamond on the iso grid), or to the centre of a unit. Measuring
+# to a building's centre left melee units short of large buildings such as the
+# Town Center, walking forever without ever being in range.
+static func distance_to_node(from_world: Vector2, target: Node) -> float:
+	var to := (target as Node2D).global_position
+	if not target.has_method("get_footprint_size"):
+		return from_world.distance_to(to)
+	var half: Vector2 = target.get_footprint_size() / 2.0
+	var local := (from_world - to).abs()
+	if half.x <= 0.0 or half.y <= 0.0:
+		return local.length()
+	if local.x / half.x + local.y / half.y <= 1.0:
+		return 0.0
+	var edge := Geometry2D.get_closest_point_to_segment(local, Vector2(half.x, 0), Vector2(0, half.y))
+	return local.distance_to(edge)
+
 static func find_path(map_gen: Node, from_world: Vector2, to_world: Vector2) -> Array:
 	if map_gen == null:
 		return [to_world]

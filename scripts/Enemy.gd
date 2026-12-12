@@ -52,6 +52,7 @@ const MARCH_REPATH_INTERVAL: float = 2.0
 # ── Movement ───────────────────────────────────────────────────────────────
 var waypoints: Array    = []
 var waypoint_index: int = 0
+var _chase_goal: Vector2 = Vector2.INF  # goal of the current path (chase re-plans only when the target moves away from it)
 var _map_gen: Node      = null
 
 # ── Visuals ────────────────────────────────────────────────────────────────
@@ -153,7 +154,7 @@ func _march_tick(delta: float):
 		state = State.PATROL
 		return
 	# If we're close enough to attack the march target, do so
-	var dist_to_march = global_position.distance_to(march_target.global_position)
+	var dist_to_march = PathfindingScript.distance_to_node(global_position, march_target)
 	if dist_to_march <= attack_range:
 		current_target = march_target
 		state = State.ATTACK
@@ -190,7 +191,7 @@ func _chase_tick():
 		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		waypoints.clear()
 		return
-	var dist = global_position.distance_to(current_target.global_position)
+	var dist = PathfindingScript.distance_to_node(global_position, current_target)
 	if dist <= attack_range:
 		state = State.ATTACK
 		waypoints.clear()
@@ -202,7 +203,10 @@ func _chase_tick():
 		waypoints.clear()
 		return
 	if not is_rooted:
-		_move_to_pos(current_target.global_position)
+		# Re-plan only when the path ran out or the target moved about a tile
+		# (re-planning every frame resets waypoint_index, issue #11).
+		if waypoints.is_empty() or _chase_goal.distance_to(current_target.global_position) > 32.0:
+			_move_to_pos(current_target.global_position)
 
 func _attack_tick(delta: float):
 	if current_target != null and is_instance_valid(current_target) and current_target is Node2D:
@@ -213,7 +217,7 @@ func _attack_tick(delta: float):
 		current_target = null
 		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		return
-	var dist = global_position.distance_to(current_target.global_position)
+	var dist = PathfindingScript.distance_to_node(global_position, current_target)
 	if dist > attack_range + 20.0:
 		state = State.CHASE
 		return
@@ -340,10 +344,11 @@ func _update_movement(delta: float):
 	var step = dir.normalized()
 	if step.length() > 0.01:
 		_last_move_dir = step
-	global_position += step * move_speed * slow_mult * delta
+	global_position += step * minf(move_speed * slow_mult * delta, dist)  # never overshoot the waypoint (low fps = big steps)
 	z_index = int(global_position.y / 10) + 48
 
 func _move_to_pos(world_pos: Vector2):
+	_chase_goal = world_pos
 	if _map_gen == null:
 		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
 	if _map_gen:

@@ -10,7 +10,9 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "win_condition", "game_over_pause", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "touch_targets", "touch_targets_more", "monkey"]
+const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
+const MIN_BTN_FONT := 12
 
 var active := false
 var out_dir := "user://qa"
@@ -246,9 +248,17 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 	Input.parse_input_event(ev)
 
 func tap_screen(pos: Vector2):
+	# A real tap lasts ~0.1 s whatever the frame rate. Deliver press and release right away with a real
+	# 80 ms gap; waiting whole frames made taps "long presses" on slow CI runners (Main.gd: >= 0.28 s).
+	var t0 := Time.get_ticks_msec()
 	touch(pos, true)
-	await frames(2)
+	Input.flush_buffered_events()
+	OS.delay_msec(80)
 	touch(pos, false)
+	Input.flush_buffered_events()
+	var held := Time.get_ticks_msec() - t0
+	if held >= 250:
+		print("[QA]   ! slow tap: held %d ms (Main.gd ignores taps >= 280 ms; fps=%d)" % [held, Engine.get_frames_per_second()])
 	await frames(3)
 
 func tap_world(world: Vector2):
@@ -316,7 +326,7 @@ func tap_button(prefix: String) -> bool:
 	if b == null:
 		return false
 	var r: Rect2 = b.get_global_rect()
-	if r.size.y < 40.0 or r.size.x < 40.0:
+	if r.size.y < TOUCH_MIN or r.size.x < TOUCH_MIN:
 		_violation("small_btn_" + prefix, "button '%s' is %dx%d px; touch targets should be >= 48 px (CLAUDE.md)" % [prefix, r.size.x, r.size.y])
 	await tap_screen(r.get_center())
 	return true
@@ -407,6 +417,80 @@ func scenario_gather():
 	var ok := await wait_until(func(): return gm.get_resources()["wood"] > wood0, 90.0)
 	check(ok, "REQ-VIL-02", "villager gathers wood and drops it off (wood %d → %d)" % [wood0, gm.get_resources()["wood"]])
 
+func scenario_reassign_gather():
+	## Owner report (v0.1.7, #25): a villager that is gathering can't be reassigned on touch when the new
+	## resource is near a building, is worked by another villager, or is a farm.
+	give_resources(500)
+	var tc := town_center()
+	var vs := get_tree().get_nodes_in_group("villagers")
+	if not check(vs.size() >= 2, "REQ-VIL-02", "two villagers to work with"):
+		return
+	var v = vs[0]
+	var v2 = vs[1]
+	var tree := nearest_resource("wood", tc.global_position)
+	var tree2: Node = null
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and n != tree and n.get_resource_key() == "wood" and n.can_gather():
+			if tree2 == null or tc.global_position.distance_to(n.global_position) < tc.global_position.distance_to(tree2.global_position):
+				tree2 = n
+	var other: Node = null
+	for key in ["gold", "stone", "food"]:
+		other = nearest_resource(key, tc.global_position)
+		if other != null:
+			break
+	if not check(tree != null and tree2 != null and other != null, "REQ-VIL-02", "two trees and another resource exist"):
+		return
+	await tap_world(v.global_position)
+	await tap_world(tree.global_position)
+	check(await wait_until(func(): return v.get("current_resource") == tree, 10.0), "REQ-VIL-02", "villager is assigned to the tree")
+	await wait_until(func(): return v.global_position.distance_to(tree.global_position) < 60.0, 30.0)
+	await wait(2.0)
+	await tap_world(v.global_position)
+	check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a gathering villager selects it")
+
+	# (b) a resource another villager is gathering
+	v2.command_gather(tree2)
+	await wait_until(func(): return v2.global_position.distance_to(tree2.global_position) < 60.0, 30.0)
+	# tap on the tree, a little toward its worker (a finger covers both)
+	await tap_world(tree2.global_position + (v2.global_position - tree2.global_position).normalized() * 12.0)
+	await snap("reassign_busy_tree")
+	var ok := await wait_until(func(): return v.get("current_resource") == tree2, 5.0)
+	check(ok and not gm.get_selected_units().has(v2), "REQ-VIL-02", "villager reassigned to a tree another villager is gathering (v2 dist %.0f, now: %s)" % [v2.global_position.distance_to(tree2.global_position), str(v.get("current_resource"))])
+
+	# (a) a resource within 64 px of a building
+	var mine = gm.build_manager._create_building_instance(5)
+	main.get_buildings_layer().add_child(mine)
+	mine.global_position = other.global_position + Vector2(40, 12)
+	mine._complete_construction()
+	await frames(3)
+	await tap_world(other.global_position)
+	await snap("reassign_near_building")
+	ok = await wait_until(func(): return v.get("current_resource") == other, 5.0)
+	check(ok and not gm.get_selected_units().has(mine), "REQ-VIL-02", "villager reassigned to %s next to a building (now: %s)" % [other.get_resource_key(), str(v.get("current_resource"))])
+
+	# (c) a completed farm
+	var farm = gm.build_manager._create_building_instance(2)
+	main.get_buildings_layer().add_child(farm)
+	farm.global_position = walkable_spot(tc.global_position, 220, 500)
+	farm._complete_construction()
+	await frames(3)
+	var food = null
+	for c in farm.get_children():
+		if c.has_method("get_resource_key"):
+			food = c
+	if not check(food != null, "REQ-FARM-01", "completed farm has food to gather"):
+		return
+	await tap_world(farm.global_position + Vector2(24, 10))  # on the field, off its exact center
+	await snap("reassign_farm")
+	ok = await wait_until(func(): return v.get("current_resource") == food, 5.0)
+	check(ok and not gm.get_selected_units().has(farm), "REQ-FARM-01", "villager reassigned to a completed farm (now: %s)" % str(v.get("current_resource")))
+
+	# With no villager selected, tapping a building still selects it.
+	gm._deselect_all()
+	await tap_world(farm.global_position)
+	check(gm.get_selected_units().has(farm), "REQ-CORE-02", "tapping a farm with nothing selected selects the farm")
+	gm._deselect_all()
+
 func scenario_train_villager():
 	var tc := town_center()
 	var food0: int = gm.get_resources()["food"]
@@ -428,7 +512,9 @@ func scenario_train_villager():
 	await tap_world(vv.global_position)
 	check(gm.get_selected_units().has(vv), "REQ-CORE-02", "tapping right on a villager standing on the Town Center's base selects the villager")
 	vv.move_to(tc.global_position + Vector2(120, 80))
-	await wait(1.5)
+	# Wait on the condition, not a fixed time: on slow CI runners physics steps are capped and
+	# the villager may still be next to the Town Center after a fixed wait.
+	await wait_until(func(): return not is_instance_valid(vv) or vv.global_position.distance_to(tc.global_position) > 120.0, 15.0)
 	await tap_world(tc.global_position)
 	check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it")
 	await snap("tc_selected")
@@ -504,7 +590,13 @@ func scenario_combat():
 	check(gm.get_selected_units().has(k), "REQ-CMB-02", "tapping a champion selects it")
 	if not check(is_instance_valid(g), "REQ-CMB-02", "goblin still alive before the attack order"):
 		return
+	# Hold the goblin still while the order is tapped: at low CI fps x QA speed
+	# it walks ~60 px (beyond the tap radius) between reading its position and
+	# the tap landing. The pursuit after the order is what this scenario tests.
+	g.set_process(false)
 	await tap_world(g.global_position)
+	if is_instance_valid(g):
+		g.set_process(true)
 	await snap("combat_start")
 	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 30.0)
 	check(ok, "REQ-CMB-02", "champion attacks the tapped enemy")
@@ -514,6 +606,75 @@ func scenario_combat():
 	if is_instance_valid(k):
 		var xp: Dictionary = k.get("role_xp")
 		check(xp != null and (xp.get("Tank", 0.0) + xp.get("DPS", 0.0) + xp.get("Healer", 0.0)) > 0.0, "REQ-CMB-03", "champion gained XP from combat")
+
+func scenario_champion_orders():
+	## Owner playtest: a champion ordered to attack must walk up and actually hit
+	## (even a melee DPS in the default Defensive stance), and a move order must
+	## pull it out of a fight (REQ-CMB-02).
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	var EScript = load("res://scripts/Enemy.gd")
+	var k = CScript.new()
+	k.champion_class = 1  # Knight
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.set_role("DPS")
+	k.set_stance("Defensive")
+	k.global_position = walkable_spot(tc.global_position, 160, 400)
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(k.global_position, 240, 400)
+	g.set_process(false)  # a dummy: stands still, does not fight back
+	g.max_health = 100000.0; g.health = 100000.0  # survives, so the fight goes on
+	await frames(5)
+	var ghp0: float = g.health
+	await tap_world(k.global_position)
+	await tap_world(g.global_position)
+	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 25.0)
+	if not check(ok, "REQ-CMB-02", "Defensive melee champion walks to the tapped enemy and damages it"):
+		return
+	await frames(10)
+	check(k.state == k.State.ATTACKING, "REQ-CMB-02", "champion is attacking the enemy")
+	var start: Vector2 = k.global_position
+	var dest := walkable_spot(start, 260, 420)
+	if not (k in gm.get_selected_units()):
+		await tap_world(k.global_position)
+	await tap_world(dest)
+	ok = await wait_until(func(): return k.global_position.distance_to(start) > 120.0, 12.0)
+	check(ok, "REQ-CMB-02", "a move order pulls an attacking champion away (moved %d px)" % int(k.global_position.distance_to(start)))
+	if is_instance_valid(g):
+		g.queue_free()
+
+func scenario_goblin_raid_attacks():
+	## Owner playtest: raiding goblins walked around the Town Center without
+	## attacking anything (REQ-ENEMY-01). A marching goblin must reach and damage
+	## the Town Center or a unit near it.
+	var tc := town_center()
+	for v in get_tree().get_nodes_in_group("player_units"):
+		if is_instance_valid(v) and v is Node2D:
+			v.set_process(false)  # villagers stand still so the TC is the goblin's goal
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(tc.global_position, 380, 520)
+	await frames(2)
+	g.set_march_target(tc)
+	var hp0 := 0.0
+	for n in get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("player_buildings"):
+		hp0 += float(n.get("health")) if n.get("health") != null else 0.0
+	var ok := await wait_until(func():
+		var hp := 0.0
+		for n in get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("player_buildings"):
+			hp += float(n.get("health")) if n.get("health") != null else 0.0
+		return hp < hp0, 40.0)
+	check(ok, "REQ-ENEMY-01", "a raiding goblin attacks the Town Center or a unit (goblin %s, %d px from TC)" % [str(g.get("state")) if is_instance_valid(g) else "gone", int(g.global_position.distance_to(tc.global_position)) if is_instance_valid(g) else -1])
+	if is_instance_valid(g):
+		g.queue_free()
+	for v in get_tree().get_nodes_in_group("player_units"):
+		if is_instance_valid(v):
+			v.set_process(true)
 
 func scenario_villager_hurt():
 	## Goblins must be able to hurt villagers (REQ-ENEMY-01, REQ-VIL-04). Regression for #12:
@@ -533,6 +694,88 @@ func scenario_villager_hurt():
 	var ok := await wait_until(func(): return not is_instance_valid(v) or v.health < hp0, 30.0)
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
+
+## Every visible button is touch-sized (>= 48 px), fully on screen, with readable text (D-015, #2).
+func _check_touch_targets(where: String):
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var small: Array[String] = []
+	var off: Array[String] = []
+	var tiny_font: Array[String] = []
+	var n := 0
+	for b in visible_buttons():
+		if not (b is Button) or not is_instance_valid(b):
+			continue
+		n += 1
+		var r: Rect2 = b.get_global_rect()
+		var label: String = b.text.replace("\n", " ")
+		if r.size.x < TOUCH_MIN or r.size.y < TOUCH_MIN:
+			small.append("%s %dx%d" % [label, r.size.x, r.size.y])
+		if not vs.encloses(r.grow(-1.0)):
+			off.append("%s at %s" % [label, r.position])
+		if b.get_theme_font_size("font_size") < MIN_BTN_FONT:
+			tiny_font.append("%s %d" % [label, b.get_theme_font_size("font_size")])
+	check(n > 0 and small.is_empty(), "REQ-CORE-02", "%s: %d buttons, all >= 48 px (too small: %s)" % [where, n, small])
+	check(off.is_empty(), "REQ-CORE-02", "%s: all buttons fully on screen (off: %s)" % [where, off])
+	check(tiny_font.is_empty(), "REQ-CORE-02", "%s: button text >= %d (too small: %s)" % [where, MIN_BTN_FONT, tiny_font])
+
+func scenario_touch_targets():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(4)
+	await snap("touch_villager")
+	_check_touch_targets("villager selected (build panel)")
+	await tap_world(tc.global_position)
+	await frames(4)
+	await snap("touch_tc")
+	_check_touch_targets("Town Center selected")
+	if await tap_button("Pause"):
+		await frames(4)
+		await snap("touch_pause")
+		_check_touch_targets("pause menu")
+		await tap_button("Resume")
+	check(not get_tree().paused, "REQ-CORE-02", "game resumes after pause menu")
+
+func scenario_damage_numbers():
+	## Floating combat text colors (REQ-CMB-04, D-009). Regression for #19: normal hits were yellow,
+	## crits red but not bold. Crit chance is forced via crit_bonus, misses via miss_reduction.
+	var cm = gm.combat_manager
+	var layer: CanvasLayer = cm._canvas_layer
+	var tc := town_center()
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(tc.global_position, 300, 500)
+	await frames(5)
+	var red := Color(1.0, 0.25, 0.15)
+	var sizes := {}
+	for crit in [false, true]:
+		var before := layer.get_child_count()
+		cm.resolve_attack(null, g, 1.0, 2.0 if crit else -2.0, 1.0)
+		if not check(layer.get_child_count() == before + 1, "REQ-CMB-04", "a damage number spawns (crit=%s)" % crit):
+			continue
+		var lbl: Label = layer.get_child(layer.get_child_count() - 1)
+		var col: Color = lbl.get_theme_color("font_color")
+		var size: int = lbl.get_theme_font_size("font_size")
+		check(col.is_equal_approx(red), "REQ-CMB-04", "damage number is red (crit=%s, color=%s)" % [crit, col])
+		var bold := lbl.has_theme_font_override("font") and lbl.get_theme_font("font") is FontVariation \
+			and (lbl.get_theme_font("font") as FontVariation).variation_embolden > 0.0
+		check(bold == crit, "REQ-CMB-04", "damage number bold only on crit (crit=%s, bold=%s)" % [crit, bold])
+		sizes[crit] = size
+	if sizes.size() == 2:
+		check(sizes[true] > sizes[false], "REQ-CMB-04", "crit number larger than a normal hit (%d vs %d)" % [sizes[true], sizes[false]])
+	if is_instance_valid(g):
+		var before := layer.get_child_count()
+		g.health = max(1.0, g.health - 5.0)
+		cm.resolve_heal(null, g, 5.0)
+		if check(layer.get_child_count() == before + 1, "REQ-CMB-04", "a heal number spawns"):
+			var hl: Label = layer.get_child(layer.get_child_count() - 1)
+			var hc: Color = hl.get_theme_color("font_color")
+			check(hc.g > hc.r and hc.g > hc.b, "REQ-CMB-04", "heal number is green (color=%s)" % hc)
+	await snap("damage_numbers")
+	if is_instance_valid(g):
+		g.queue_free()
 
 func scenario_game_over_pause():
 	## After the game ends only the game-over screen takes input: Pause is hidden and can't open
@@ -574,6 +817,57 @@ func scenario_win_condition():
 	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
 	check(gm.game_won, "REQ-FLOW-02", "victory once enemy buildings and bosses are destroyed")
 	check(ui.game_over_screen.visible, "REQ-FLOW-02", "victory screen is shown")
+
+## More touch-target coverage (D-015, #2): champion role/stance, Barracks training, group panel, Cancel Build, game over.
+func scenario_touch_targets_more():
+	give_resources(500)
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	var BScript = load("res://scripts/Building.gd")
+	var ks: Array = []
+	for i in 2:
+		var k = CScript.new()
+		k.champion_class = 1
+		k.unit_name = "QA Knight %d" % i
+		main.get_units_layer().add_child(k)
+		k.global_position = walkable_spot(tc.global_position, 160, 400)
+		ks.append(k)
+	var b = BScript.new()
+	b.building_type = 7  # BARRACKS
+	main.get_buildings_layer().add_child(b)
+	b.global_position = walkable_spot(tc.global_position, 260, 500)
+	await frames(3)
+	b._complete_construction()
+	await frames(3)
+	await tap_world(ks[0].global_position)
+	await frames(4)
+	await snap("touch_champion")
+	_check_touch_targets("champion selected (role/stance)")
+	await tap_world(b.global_position)
+	await frames(4)
+	await snap("touch_barracks")
+	check(find_button("Train") != null, "REQ-CORE-02", "Barracks shows a Train button")
+	_check_touch_targets("Barracks selected")
+	gm.selected_units = ks.duplicate()
+	gm.emit_signal("unit_selected", gm.selected_units)
+	await frames(4)
+	await snap("touch_group")
+	_check_touch_targets("group of 2 champions selected")
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(2)
+	if await tap_button("House"):
+		await frames(4)
+		await snap("touch_build_mode")
+		check(find_button("Cancel") != null, "REQ-CORE-02", "Cancel Build visible in build mode")
+		_check_touch_targets("build mode")
+		await tap_button("Cancel")
+	var ui = main.game_ui
+	ui.show_game_over(false)
+	await frames(4)
+	await snap("touch_game_over")
+	_check_touch_targets("game over screen")
+	ui.game_over_screen.visible = false
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
