@@ -428,7 +428,9 @@ func scenario_train_villager():
 	await tap_world(vv.global_position)
 	check(gm.get_selected_units().has(vv), "REQ-CORE-02", "tapping right on a villager standing on the Town Center's base selects the villager")
 	vv.move_to(tc.global_position + Vector2(120, 80))
-	await wait(1.5)
+	# Wait on the condition, not a fixed time: on slow CI runners physics steps are capped and
+	# the villager may still be next to the Town Center after a fixed wait.
+	await wait_until(func(): return not is_instance_valid(vv) or vv.global_position.distance_to(tc.global_position) > 120.0, 15.0)
 	await tap_world(tc.global_position)
 	check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it")
 	await snap("tc_selected")
