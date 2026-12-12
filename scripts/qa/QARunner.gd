@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "train_villager", "build_house", "combat", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "combat", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "monkey"]
 
 var active := false
 var out_dir := "user://qa"
@@ -406,6 +406,80 @@ func scenario_gather():
 	await snap("gather_cmd")
 	var ok := await wait_until(func(): return gm.get_resources()["wood"] > wood0, 90.0)
 	check(ok, "REQ-VIL-02", "villager gathers wood and drops it off (wood %d → %d)" % [wood0, gm.get_resources()["wood"]])
+
+func scenario_reassign_gather():
+	## Owner report (v0.1.7, #25): a villager that is gathering can't be reassigned on touch when the new
+	## resource is near a building, is worked by another villager, or is a farm.
+	give_resources(500)
+	var tc := town_center()
+	var vs := get_tree().get_nodes_in_group("villagers")
+	if not check(vs.size() >= 2, "REQ-VIL-02", "two villagers to work with"):
+		return
+	var v = vs[0]
+	var v2 = vs[1]
+	var tree := nearest_resource("wood", tc.global_position)
+	var tree2: Node = null
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and n != tree and n.get_resource_key() == "wood" and n.can_gather():
+			if tree2 == null or tc.global_position.distance_to(n.global_position) < tc.global_position.distance_to(tree2.global_position):
+				tree2 = n
+	var other: Node = null
+	for key in ["gold", "stone", "food"]:
+		other = nearest_resource(key, tc.global_position)
+		if other != null:
+			break
+	if not check(tree != null and tree2 != null and other != null, "REQ-VIL-02", "two trees and another resource exist"):
+		return
+	await tap_world(v.global_position)
+	await tap_world(tree.global_position)
+	check(await wait_until(func(): return v.get("current_resource") == tree, 10.0), "REQ-VIL-02", "villager is assigned to the tree")
+	await wait_until(func(): return v.global_position.distance_to(tree.global_position) < 60.0, 30.0)
+	await wait(2.0)
+	await tap_world(v.global_position)
+	check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a gathering villager selects it")
+
+	# (b) a resource another villager is gathering
+	v2.command_gather(tree2)
+	await wait_until(func(): return v2.global_position.distance_to(tree2.global_position) < 60.0, 30.0)
+	# tap on the tree, a little toward its worker (a finger covers both)
+	await tap_world(tree2.global_position + (v2.global_position - tree2.global_position).normalized() * 12.0)
+	await snap("reassign_busy_tree")
+	var ok := await wait_until(func(): return v.get("current_resource") == tree2, 5.0)
+	check(ok and not gm.get_selected_units().has(v2), "REQ-VIL-02", "villager reassigned to a tree another villager is gathering (v2 dist %.0f, now: %s)" % [v2.global_position.distance_to(tree2.global_position), str(v.get("current_resource"))])
+
+	# (a) a resource within 64 px of a building
+	var mine = gm.build_manager._create_building_instance(5)
+	main.get_buildings_layer().add_child(mine)
+	mine.global_position = other.global_position + Vector2(40, 12)
+	mine._complete_construction()
+	await frames(3)
+	await tap_world(other.global_position)
+	await snap("reassign_near_building")
+	ok = await wait_until(func(): return v.get("current_resource") == other, 5.0)
+	check(ok and not gm.get_selected_units().has(mine), "REQ-VIL-02", "villager reassigned to %s next to a building (now: %s)" % [other.get_resource_key(), str(v.get("current_resource"))])
+
+	# (c) a completed farm
+	var farm = gm.build_manager._create_building_instance(2)
+	main.get_buildings_layer().add_child(farm)
+	farm.global_position = walkable_spot(tc.global_position, 220, 500)
+	farm._complete_construction()
+	await frames(3)
+	var food = null
+	for c in farm.get_children():
+		if c.has_method("get_resource_key"):
+			food = c
+	if not check(food != null, "REQ-FARM-01", "completed farm has food to gather"):
+		return
+	await tap_world(farm.global_position + Vector2(24, 10))  # on the field, off its exact center
+	await snap("reassign_farm")
+	ok = await wait_until(func(): return v.get("current_resource") == food, 5.0)
+	check(ok and not gm.get_selected_units().has(farm), "REQ-FARM-01", "villager reassigned to a completed farm (now: %s)" % str(v.get("current_resource")))
+
+	# With no villager selected, tapping a building still selects it.
+	gm._deselect_all()
+	await tap_world(farm.global_position)
+	check(gm.get_selected_units().has(farm), "REQ-CORE-02", "tapping a farm with nothing selected selects the farm")
+	gm._deselect_all()
 
 func scenario_train_villager():
 	var tc := town_center()
