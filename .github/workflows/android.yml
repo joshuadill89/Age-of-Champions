@@ -1,0 +1,125 @@
+name: Android build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.4.1
+  GODOT_URL: https://github.com/godotengine/godot/releases/download/4.4.1-stable
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Godot + Android templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android
+
+      - name: Install Godot and Android templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o /tmp/godot.zip "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp && mv /tmp/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -sSL -o /tmp/tpl.tpz "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$T"
+          unzip -o -j -q /tmp/tpl.tpz 'templates/android_*' 'templates/version.txt' -d "$T"
+          rm /tmp/tpl.tpz
+
+      - name: Configure Godot editor settings
+        run: |
+          BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
+          echo "Using build-tools $BT"
+          keytool -genkeypair -keystore ~/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10000 -storepass android -keypass android -dname "CN=Android Debug" >/dev/null 2>&1
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.4.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+          sed -i 's/^ *//' ~/.config/godot/editor_settings-4.4.tres
+
+      - name: Import project
+        run: timeout 600 ~/godot/godot --headless --import 2>&1 | tail -5
+
+      - name: Smoke test (run 600 frames, fail on script errors)
+        run: |
+          timeout 120 ~/godot/godot --headless --quit-after 600 2>&1 | tee /tmp/run.log
+          if grep -qE "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/run.log; then
+            echo "::error::Script errors found during smoke test"; exit 1
+          fi
+
+      - name: Set version
+        id: ver
+        run: |
+          CODE=${{ github.run_number }}
+          NAME="0.1.${{ github.run_number }}"
+          sed -i "s/^version\/code=.*/version\/code=$CODE/; s/^version\/name=.*/version\/name=\"$NAME\"/" export_presets.cfg
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Export APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p build
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/release.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_USER=aoc
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASS"
+            ~/godot/godot --headless --export-release "Android" build/AgeOfChampions.apk 2>&1 | tail -5
+          else
+            echo "::warning::signing secrets not set; building a debug APK that cannot update the installed app"
+            ~/godot/godot --headless --export-debug "Android" build/AgeOfChampions.apk 2>&1 | tail -5
+          fi
+          test -s build/AgeOfChampions.apk
+          ls -la build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AgeOfChampions-${{ steps.ver.outputs.name }}-apk
+          path: build/AgeOfChampions.apk
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.ver.outputs.name }}"
+          cp build/AgeOfChampions.apk "build/AgeOfChampions-${TAG}.apk"
+          gh release create "$TAG" "build/AgeOfChampions-${TAG}.apk" build/AgeOfChampions.apk \
+            --title "Age of Champions $TAG" \
+            --notes "Built from ${GITHUB_SHA::7}: $(git log -1 --pretty=%s)
+
+          Install on Android: download **AgeOfChampions.apk** and open it." \
+            --latest
