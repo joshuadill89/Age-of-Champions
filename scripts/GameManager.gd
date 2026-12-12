@@ -259,6 +259,19 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 		else:
 			tapped_building = null
 
+	# With villagers selected, a tap on a resource node or a completed farm is a
+	# gather order, even next to a building or another villager (issue #25,
+	# REQ-VIL-02). A tap closer to a unit than to the resource still selects it.
+	if _selection_can_gather():
+		var resource = _get_farm_resource(tapped_building)
+		if resource == null:
+			resource = _get_resource_at(world_pos)
+		if resource != null and _tap_prefers_resource(resource, world_pos, tapped_unit, tapped_building):
+			for unit in selected_units:
+				if is_instance_valid(unit) and unit.has_method("command_gather"):
+					unit.command_gather(resource)
+			return
+
 	if tapped_unit != null and tapped_unit.is_in_group("player_units"):
 		_deselect_all()
 		_select_unit(tapped_unit)
@@ -284,6 +297,38 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 					unit.command_gather(resource)
 		else:
 			_deselect_all()
+
+func _selection_can_gather() -> bool:
+	for unit in selected_units:
+		if is_instance_valid(unit) and unit.has_method("command_gather"):
+			return true
+	return false
+
+# The food node of a completed player farm, or null.
+func _get_farm_resource(building):
+	if building == null or not building.is_in_group("player_buildings"):
+		return null
+	if building.get("building_type") != 2 or building.get("build_state") != 2:
+		return null
+	for child in building.get_children():
+		if child.has_method("can_gather") and child.can_gather() and child.has_method("get_resource_key") and child.get_resource_key() == "food":
+			return child
+	return null
+
+func _tap_prefers_resource(resource: Node, world_pos: Vector2, tapped_unit, tapped_building) -> bool:
+	var res_d: float = resource.global_position.distance_to(world_pos)
+	if tapped_unit != null:
+		# Enemies are attacked; a player unit wins when the tap is closer to it than to the resource.
+		if tapped_unit.is_in_group("enemy_units"):
+			return false
+		return res_d <= tapped_unit.global_position.distance_to(world_pos)
+	if tapped_building != null:
+		if tapped_building.is_in_group("enemy_buildings"):
+			return false
+		if resource.get_parent() == tapped_building:
+			return true  # the tapped building is the farm itself
+		return res_d <= _distance_to_footprint(tapped_building, world_pos)
+	return true
 
 func handle_right_click(world_pos: Vector2):
 	if selected_units.size() > 0:
