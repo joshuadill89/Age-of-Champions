@@ -407,6 +407,43 @@ func _handle_building_tap(tapped_building: Node):
 			elif unit.has_method("command_garrison") and max_g != null and max_g > 0 and bstate == 2:
 				unit.command_garrison(tapped_building)
 
+# D-018 / REQ-VIL-04: the Garrison button sends each selected villager into the nearest completed
+# Town Center with room (max_garrison, counting villagers already on their way). Returns how many were sent.
+func garrison_selected_villagers() -> int:
+	var tcs: Array = []
+	for tc in get_tree().get_nodes_in_group("town_centers"):
+		if is_instance_valid(tc) and tc.is_in_group("player_buildings") and tc.get("build_state") == 2 \
+				and tc.get("max_garrison") != null and tc.max_garrison > 0:
+			tcs.append(tc)
+	var room := {}
+	for tc in tcs:
+		room[tc] = tc.max_garrison - tc.garrisoned_units.size()
+	for v in get_tree().get_nodes_in_group("villagers"):
+		var gt = v.get("garrison_target")
+		if gt != null and is_instance_valid(gt) and room.has(gt) and not selected_units.has(v):
+			room[gt] -= 1
+	var sent := 0
+	for unit in selected_units:
+		if not is_instance_valid(unit) or not unit.is_in_group("villagers") or not unit.has_method("command_garrison"):
+			continue
+		if unit.get("state") == 6:  # Villager.State.GARRISONED: already inside
+			continue
+		var best = null
+		var best_d := INF
+		for tc in tcs:
+			if room[tc] <= 0:
+				continue
+			var d: float = unit.global_position.distance_to(tc.global_position)
+			if d < best_d:
+				best_d = d
+				best = tc
+		if best == null:
+			continue
+		room[best] -= 1
+		unit.command_garrison(best)
+		sent += 1
+	return sent
+
 func _move_selected_units(target_pos: Vector2):
 	if map_generator:
 		var tile = map_generator.world_to_tile(target_pos)
@@ -464,7 +501,8 @@ func _get_unit_at(world_pos: Vector2):
 	var closest = null
 	var closest_dist = 44.0
 	for unit in get_tree().get_nodes_in_group("player_units"):
-		if not is_instance_valid(unit): continue
+		# Garrisoned villagers are hidden inside the Town Center: a tap there is on the building (#49)
+		if not is_instance_valid(unit) or not unit.visible: continue
 		var d = unit.global_position.distance_to(world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	for unit in get_tree().get_nodes_in_group("enemy_units"):

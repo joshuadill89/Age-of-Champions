@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "monkey"]
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
 const MIN_BTN_FONT := 12
 
@@ -626,6 +626,37 @@ func scenario_build_existing_site():
 	await tap_world(tc.global_position)
 	check(gm.get_selected_units().has(tc) and v2.get("build_target") == site, "REQ-CORE-02",
 		"with a villager selected, tapping a completed building selects it (selected=%s)" % str(gm.get_selected_units()))
+	gm._deselect_all()
+
+func scenario_garrison_touch():
+	## #49 / D-018: with villagers selected, a Garrison button sends them into the nearest Town Center
+	## with room (REQ-VIL-04); with the Town Center selected, "Ungarrison All" lets them out again.
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	gm._deselect_all()
+	v.global_position = walkable_spot(tc.global_position, 220, 400)  # make it walk there
+	await frames(2)
+	check(find_button("Garrison") == null, "REQ-VIL-04", "no Garrison button with nothing selected")
+	await tap_world(v.global_position)
+	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
+		return
+	await snap("garrison_button")
+	if not check(await tap_button("Garrison"), "REQ-VIL-04", "a Garrison button shows while a villager is selected (D-018)"):
+		return
+	check(v.get("garrison_target") == tc, "REQ-VIL-04", "tapping Garrison sends the villager to the Town Center (target=%s)" % str(v.get("garrison_target")))
+	var ok := await wait_until(func(): return v.get("state") == 6 and tc.garrisoned_units.has(v), 60.0)
+	check(ok and not v.visible, "REQ-VIL-04", "the villager ends up garrisoned in the Town Center (state=%s, garrison %d/%d)" % [str(v.get("state")), tc.garrisoned_units.size(), tc.max_garrison])
+
+	# Let it out again by touch: tap the Town Center, then "Ungarrison All".
+	await tap_world(tc.global_position)
+	if not check(gm.get_selected_units() == [tc], "REQ-CORE-02", "tapping the Town Center selects it (selected=%s)" % str(gm.get_selected_units())):
+		return
+	await snap("garrison_tc_panel")
+	if not check(await tap_button("Ungarrison All"), "REQ-VIL-04", "the selected Town Center shows an Ungarrison All button"):
+		return
+	await frames(3)
+	check(tc.garrisoned_units.is_empty() and v.visible and v.get("state") == 0, "REQ-VIL-04",
+		"Ungarrison All lets the villager out (state=%s, visible=%s, garrison %d)" % [str(v.get("state")), str(v.visible), tc.garrisoned_units.size()])
 	gm._deselect_all()
 
 func scenario_combat():
