@@ -404,6 +404,9 @@ func die():
 	set_process(false)
 	emit_signal("died", self)
 	_drop_loot()
+	# A boss dying may be the last thing between the player and victory (REQ-FLOW-02)
+	if enemy_type == EnemyType.GOBLIN_BOSS and game_manager and game_manager.has_method("check_win_condition"):
+		game_manager.check_win_condition()
 	call_deferred("queue_free")
 
 func _drop_loot():

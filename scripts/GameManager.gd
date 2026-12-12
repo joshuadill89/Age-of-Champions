@@ -227,11 +227,15 @@ func _check_lose_condition():
 func check_win_condition():
 	if game_won or game_lost:
 		return
-	var enemy_bases = get_tree().get_nodes_in_group("enemy_base")
-	var enemy_units = get_tree().get_nodes_in_group("enemy_units")
-	if enemy_bases.size() == 0 and enemy_units.size() == 0:
-		game_won = true
-		emit_signal("game_over", true)
+	# REQ-FLOW-02 (D-007): win once all enemy buildings and bosses are destroyed;
+	# leftover regular goblins don't matter.
+	if get_tree().get_nodes_in_group("enemy_buildings").size() > 0:
+		return
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if e.get("enemy_type") == Enemy.EnemyType.GOBLIN_BOSS:
+			return
+	game_won = true
+	emit_signal("game_over", true)
 
 func _on_enemy_base_destroyed():
 	# Give player some time to mop up remaining goblins, then check win
