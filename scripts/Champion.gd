@@ -810,21 +810,26 @@ func _spawn_grave_deferred():
 	# At this point self is still valid (queue_free is also deferred).
 	if get_parent() == null:
 		return
+	var grave = make_grave(int(champion_class), unit_name)
+	var death_pos = global_position
+	get_parent().add_child(grave)
+	grave.global_position = death_pos
+
+## A grave for a dead champion (also used to restore graves from a save, REQ-FLOW-09).
+static func make_grave(class_enum: int, saved_name: String) -> Node2D:
 	var grave = Node2D.new()
-	grave.name = "Grave_%s" % unit_name
+	grave.name = "Grave_%s" % saved_name
 	grave.z_index = 30
 	grave.add_to_group("graves")
-	grave.set_meta("champ_class_enum", int(champion_class))
-	grave.set_meta("saved_name", unit_name)
+	grave.set_meta("champ_class_enum", class_enum)
+	grave.set_meta("saved_name", saved_name)
 	var stone = Polygon2D.new()
 	stone.polygon = PackedVector2Array([Vector2(-6,0),Vector2(6,0),Vector2(6,-14),Vector2(3,-18),Vector2(0,-20),Vector2(-3,-18),Vector2(-6,-14)])
 	stone.color = Color(0.5,0.5,0.55)
 	grave.add_child(stone)
 	var cv = ColorRect.new(); cv.color = Color(0.3,0.3,0.35); cv.size = Vector2(2,8); cv.position = Vector2(-1,-18); grave.add_child(cv)
 	var ch = ColorRect.new(); ch.color = Color(0.3,0.3,0.35); ch.size = Vector2(6,2); ch.position = Vector2(-3,-15); grave.add_child(ch)
-	var death_pos = global_position
-	get_parent().add_child(grave)
-	grave.global_position = death_pos
+	return grave
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Public API
