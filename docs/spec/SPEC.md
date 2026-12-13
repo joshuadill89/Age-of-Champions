@@ -23,7 +23,7 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | REQ-FLOW-01 | Player **loses** if their Town Center is destroyed. | ✅ |
 | REQ-FLOW-02 | Player **wins** when all enemy buildings **and** bosses are destroyed; leftover regular goblins don't matter *(D-007)*. | ❌ |
 | REQ-FLOW-03 | Map starts blacked out beyond the starting area; must be explored to become visible. | ✅ |
-| REQ-FLOW-04 | Fog of war: explored areas with no player unit in vision are grayed: terrain visible, enemy activity hidden. | ✅ |
+| REQ-FLOW-04 | Fog of war: explored areas with no player unit in vision are grayed: terrain visible, enemy activity hidden. A discovered goblin base stays drawn, greyed out (last-seen memory); enemy units there are hidden *(D-021)*. | 🟡 |
 | REQ-FLOW-05 | Minimap in the upper-left corner shows player units and buildings, plus enemy units/buildings not hidden by fog. | 🟡 |
 | REQ-FLOW-06 | Player can pause the game. | ✅ |
 | REQ-FLOW-07 | Player can quit the game. | 🟡 |
@@ -43,8 +43,8 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-RES-01 | Four resources: Food, Wood, Gold, Stone. | ✅ |
-| REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. | 🟡 |
-| REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds. | ❌ |
+| REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019; HP etc. open: #76)*. | 🟡 |
+| REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ❌ |
 | REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**. | 🟡 |
 | REQ-RES-05 | Gold comes from gold deposits of varying sizes, **at least one close to the starting base**. | ✅ |
 | REQ-RES-06 | Stone comes from stone deposits of varying sizes, **at least one close to the starting base**. | ✅ |
@@ -148,7 +148,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-STANCE-AGG | Aggressive: attack enemies within range (ranged) or aggro distance (melee). Not available to the Healer Role. | 🟡 |
-| REQ-STANCE-DEF | Defensive: only attack if attacked. | ✅ |
+| REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. | 🟡 |
 | REQ-STANCE-HOLD | Hold: stay fixed in position. | ✅ |
 
 ## 10. Enemies
