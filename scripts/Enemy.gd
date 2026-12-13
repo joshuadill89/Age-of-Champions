@@ -192,6 +192,9 @@ func _patrol_tick(delta: float):
 		state = State.PATROL
 	elif waypoints.is_empty() and not is_rooted:
 		_move_to_pos(patrol_target)
+		# Paths end on the goal tile's centre; a guard stops on its exact spot so it stays within its radius (D-024).
+		if is_guard and not waypoints.is_empty():
+			waypoints[waypoints.size() - 1] = patrol_target
 
 func _chase_tick():
 	if _past_leash():
