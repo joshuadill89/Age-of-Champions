@@ -1514,7 +1514,10 @@ func _check_fresh_game(where: String):
 	check(get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "%s: exactly one Town Center" % where)
 	check(r["food"] == 20 and r["wood"] == 20 and r["gold"] == 20 and r["stone"] == 20, "REQ-START-03", "%s: 20 of each resource (got %s)" % [where, r])
 	check(_count_in(main, "villagers") == 2 and get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "%s: 2 villagers, no leftover units" % where)
-	check(get_tree().get_nodes_in_group("enemy_units").size() == 0, "REQ-FLOW-10", "%s: no leftover goblins" % where)
+	# The only goblins are the new game's base garrison: 8 guards + the boss (D-024).
+	var en := get_tree().get_nodes_in_group("enemy_units")
+	check(en.size() == 9 and _count_in(main, "enemy_units") == 9 and en.all(func(e): return e.is_guard), "REQ-FLOW-10",
+		"%s: no leftover goblins, only the base garrison (%d enemies)" % [where, en.size()])
 	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-10", "%s: game not paused" % where)
 	check(not gm.game_lost and not gm.game_won and not ui.pause_menu.visible, "REQ-FLOW-10", "%s: no game-over or pause menu showing" % where)
 
@@ -1846,8 +1849,19 @@ func scenario_goblin_base():
 	check(k in gm.get_selected_units(), "D-015", "tap selects the champion next to the goblin base")
 	await tap_world(boss.global_position)
 	check(k.current_target == boss, "REQ-CMB-02", "tapping the boss makes it the champion's attack target")
+	# Tap a hut where no guard stands (a tap on a unit picks the unit).
 	var hut = huts[0]
-	await tap_world(hut.global_position + Vector2(0, -8))
+	var tap_at: Vector2 = hut.global_position
+	var best := -1.0
+	for h in huts:
+		for off in [Vector2(0, -8), Vector2(0, -24), Vector2(-18, -16), Vector2(18, -16), Vector2(0, 8)]:
+			var q: Vector2 = h.global_position + off
+			var clear := INF
+			for e in get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("player_units"):
+				clear = minf(clear, e.global_position.distance_to(q))
+			if clear > best:
+				best = clear; hut = h; tap_at = q
+	await tap_world(tap_at)
 	check(k.current_target == hut, "REQ-CMB-02", "tapping a hut makes it the champion's attack target")
 	k.queue_free()
 	await frames(2)
