@@ -208,10 +208,10 @@ func _ai_tank():
 		if not _target_valid_enemy():
 			if stance == "Aggressive":
 				current_target = _find_nearest_enemy(attack_range * 3.0)
-			else:
+			elif stance != "Defensive":  # Defensive never starts a fight (D-020)
 				current_target = _find_nearest_enemy(attack_range * 1.5)
 		# Switch from building to a threatening unit if one is within attack range
-		elif current_target != null and current_target.is_in_group("enemy_buildings"):
+		elif stance != "Defensive" and current_target != null and current_target.is_in_group("enemy_buildings"):
 			var threat = _find_nearest_enemy(attack_range * 1.2)
 			if threat != null:
 				current_target = threat
@@ -224,13 +224,16 @@ func _ai_tank():
 func _ai_dps():
 	if _should_search():
 		if not _target_valid_enemy():
-			current_target = _find_tanked_enemy()
-			if not is_instance_valid(current_target):
-				if stance == "Aggressive":
-					current_target = _find_nearest_enemy(attack_range * 2.5)
-				else:
-					current_target = _find_nearest_enemy(attack_range * 1.5)
-		elif current_target != null and current_target.is_in_group("enemy_buildings"):
+			# Defensive never starts a fight: it only fights back against whoever
+			# attacks it (take_damage) or an enemy the player taps (D-020).
+			if stance != "Defensive":
+				current_target = _find_tanked_enemy()
+				if not is_instance_valid(current_target):
+					if stance == "Aggressive":
+						current_target = _find_nearest_enemy(attack_range * 2.5)
+					else:
+						current_target = _find_nearest_enemy(attack_range * 1.5)
+		elif stance != "Defensive" and current_target != null and current_target.is_in_group("enemy_buildings"):
 			# Switch from building to a closer threatening unit
 			var threat = _find_nearest_enemy(attack_range * 1.2)
 			if threat != null:
@@ -622,7 +625,7 @@ func take_damage(amount: float, attacker):
 	health -= remaining
 	# Auto retaliate
 	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
-		if stance == "Aggressive" or (stance == "Defensive" and current_target == null):
+		if stance == "Aggressive" or (stance == "Defensive" and (current_target == null or not is_instance_valid(current_target))):
 			current_target = attacker
 	if health <= 0:
 		die()
