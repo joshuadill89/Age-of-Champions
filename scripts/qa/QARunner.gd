@@ -1948,9 +1948,11 @@ func _compare_snapshot(where: String, a: Dictionary, b: Dictionary):
 	check(a["pop"] == b["pop"] and a["cap"] == b["cap"], "REQ-FLOW-09", "%s: population %d/%d → %d/%d" % [where, a["pop"], a["cap"], b["pop"], b["cap"]])
 	check(absf(a["time"] - b["time"]) < 1.0, "REQ-FLOW-09", "%s: game clock %.1f → %.1f s" % [where, a["time"], b["time"]])
 	check(a["tc_level"] == b["tc_level"], "REQ-FLOW-09", "%s: Town Center level %d → %d" % [where, a["tc_level"], b["tc_level"]])
-	check(_match_all(a["buildings"], b["buildings"], func(x, y): return x["type"] == y["type"] and x["pos"].distance_to(y["pos"]) < 1.0 \
+	if not check(_match_all(a["buildings"], b["buildings"], func(x, y): return x["type"] == y["type"] and x["pos"].distance_to(y["pos"]) < 1.0 \
 			and x["level"] == y["level"] and x["state"] == y["state"] and absf(x["hp"] - y["hp"]) <= 2.0),
-		"REQ-FLOW-09", "%s: %d buildings restored (type, position, level, state, HP; got %d)" % [where, a["buildings"].size(), b["buildings"].size()])
+		"REQ-FLOW-09", "%s: %d buildings restored (type, position, level, state, HP; got %d)" % [where, a["buildings"].size(), b["buildings"].size()]):
+		print("[QA]     saved buildings:  %s" % [a["buildings"]])
+		print("[QA]     loaded buildings: %s" % [b["buildings"]])
 	check(_match_all(a["villagers"], b["villagers"], func(x, y): return x["pos"].distance_to(y["pos"]) < TILE_PX \
 			and x["carry"] == y["carry"] and absf(x["hp"] - y["hp"]) < 0.5),
 		"REQ-FLOW-09", "%s: %d villagers restored within a tile with their load and HP (got %d)" % [where, a["villagers"].size(), b["villagers"].size()])
@@ -1966,20 +1968,32 @@ func _compare_snapshot(where: String, a: Dictionary, b: Dictionary):
 	check(absi(a["resources_left"] - b["resources_left"]) <= 5, "REQ-FLOW-09", "%s: resource nodes' remaining amounts %d → %d" % [where, a["resources_left"], b["resources_left"]])
 
 ## Waits until a new game scene that restored a save is set up.
-func _await_loaded(old_scene) -> bool:
+## With `freeze`, the tree is held paused from the moment the new scene appears, so no game frame runs
+## between the restore and the caller's snapshot (#84: a goblin whose saved cooldown was about to end
+## would otherwise land its next hit first). The caller restores `_paused_before_freeze` after its snapshot.
+var _paused_before_freeze := false
+
+func _await_loaded(old_scene, freeze := false) -> bool:
 	main = null
 	gm = null
+	var frozen := false
 	for i in 900:
 		await get_tree().process_frame
 		var cs = get_tree().current_scene
 		if cs == null or (is_instance_valid(old_scene) and cs == old_scene) or not cs.has_node("GameManager"):
 			continue
+		if freeze and not frozen:
+			frozen = true
+			_paused_before_freeze = get_tree().paused
+			get_tree().paused = true
 		var g = cs.get_node("GameManager")
 		if g.get("setup_done"):
 			main = cs
 			gm = g
 			break
 	if main == null:
+		if frozen:
+			get_tree().paused = _paused_before_freeze
 		return false
 	ui = main.get_game_ui()
 	camera = main.get_camera()
@@ -2076,9 +2090,10 @@ func scenario_save_load():
 	var old_scene = get_tree().current_scene
 	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "pause-menu load list shows '%s'" % QA_SAVE):
 		return
-	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loading from the pause menu starts the saved game"):
+	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "loading from the pause menu starts the saved game"):
 		return
 	_compare_snapshot("pause-menu load", snap0, _snapshot())
+	get_tree().paused = _paused_before_freeze
 	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-09", "loaded game is running, not paused")
 	await snap("loaded_from_pause")
 
@@ -2094,9 +2109,11 @@ func scenario_save_load():
 	old_scene = get_tree().current_scene
 	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "start-screen load list shows '%s'" % QA_SAVE):
 		return
-	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loading from the start screen starts the saved game"):
+	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "loading from the start screen starts the saved game"):
 		return
 	_compare_snapshot("start-screen load", snap0, _snapshot())
+	get_tree().paused = _paused_before_freeze
+	check(not get_tree().paused, "REQ-FLOW-09", "game loaded from the start screen is running, not paused")
 	await snap("loaded_from_start")
 	SaveGame.remove(QA_SAVE)
 	Engine.time_scale = speed
@@ -2119,7 +2136,19 @@ func scenario_save_load_raid():
 	# One raider is mid-fight with a villager, like a raid that met a defender on the way.
 	raiders[1].current_target = v0
 	raiders[1].state = Enemy.State.CHASE
+	# #84: a Goblin Warrior hitting the Town Center, saved right after its swing (cooldown running).
+	var hitter = Enemy.new()
+	hitter.enemy_type = Enemy.EnemyType.GOBLIN_WARRIOR
+	main.get_units_layer().add_child(hitter)
+	hitter.global_position = walkable_spot(tc.global_position, 40, 100)
+	hitter.set_march_target(tc)
+	hitter.current_target = tc
+	hitter.state = Enemy.State.ATTACK
 	await frames(2)
+	Engine.time_scale = 1.0
+	hitter.attack_timer = 0.8
+	var hitter_pos: Vector2 = hitter.global_position
+	var tc_hp: float = tc.health
 	var states := raiders.map(func(e): return Enemy.State.keys()[e.state])
 	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s' with 3 raiders (states %s)" % [sname, states])
 	var old_scene = get_tree().current_scene
@@ -2133,4 +2162,12 @@ func scenario_save_load_raid():
 		if is_instance_valid(e) and e.global_position.distance_to(tc2.global_position) < 400.0 and e.march_target != tc2:
 			lost.append("%s (%s)" % [e.unit_name, Enemy.State.keys()[e.state]])
 	check(lost.is_empty(), "REQ-FLOW-09", "raiders near the base still march on the Town Center after load (lost their target: %s)" % [lost])
+	var hitter2 = null
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e) and e.enemy_type == Enemy.EnemyType.GOBLIN_WARRIOR and e.global_position.distance_to(hitter_pos) < 1.0:
+			hitter2 = e
+	check(hitter2 != null and hitter2.attack_timer > 0.5, "REQ-FLOW-09",
+		"a goblin saved mid-attack keeps its attack cooldown after load, no free hit (#84) (cooldown %s)" % [hitter2.attack_timer if hitter2 else null])
+	check(absf(tc2.health - tc_hp) <= 2.0, "REQ-FLOW-09", "Town Center HP right after load matches the save (%.0f → %.0f) (#84)" % [tc_hp, tc2.health])
+	Engine.time_scale = speed
 	SaveGame.remove(sname)
