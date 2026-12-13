@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "defensive_stance", "other_stances_unchanged", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "defensive_stance", "other_stances_unchanged", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1736,6 +1736,134 @@ func scenario_fog_of_war():
 	await frames(3)
 	await snap("fog_explored_unwatched")
 	check(not g.is_visible_in_tree(), "REQ-FLOW-04", "an enemy in explored-but-unwatched fog is hidden (goblin drawn: %s)" % str(g.is_visible_in_tree()))
+	if is_instance_valid(g):
+		g.queue_free()
+
+## #77 (REQ-RES-02/03, D-019, D-022): animals on the map; a tapped animal is hunted, then its carcass gathered.
+func scenario_hunting():
+	var tc := town_center()
+	var mg = gm.map_generator
+	var animals := get_tree().get_nodes_in_group("animals")
+	var herds: Array = mg.animal_herds
+	var in_herds := 0
+	var herd_sizes: Array = []
+	var near_base := INF
+	for h in herds:
+		in_herds += h.size()
+		herd_sizes.append(h.size())
+		for a in h:
+			near_base = minf(near_base, a.global_position.distance_to(tc.global_position))
+	var singles := animals.size() - in_herds
+	check(singles >= 10 and singles <= 14, "REQ-RES-03", "about 12 single animals (got %d)" % singles)
+	check(herds.size() == 3 and herd_sizes.all(func(n): return n >= 3 and n <= 5), "REQ-RES-03", "3 herds of 3-5 animals (got %s)" % [herd_sizes])
+	check(near_base < 900.0, "REQ-RES-03", "one herd near the starting base (%.0f px from the Town Center)" % near_base)
+	check(animals.all(func(a): return a.max_amount == 30 and a.current_amount == 30), "REQ-RES-02", "each animal yields 30 food (D-019)")
+	check(animals.all(func(a): return a.max_health == 25.0 and a.is_alive_animal()), "REQ-RES-02", "each animal starts alive with 25 HP (D-022)")
+	check(animals.all(func(a): return not a.is_in_group("enemy_units") and not a.is_in_group("enemy_buildings")), "REQ-FLOW-02",
+		"animals don't count as enemies")
+
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	check(not v.has_method("set_attack_target"), "REQ-RES-02", "villagers still can't attack goblins (D-022)")
+	var animal: Node = null
+	for a in animals:
+		if animal == null or a.global_position.distance_to(tc.global_position) < animal.global_position.distance_to(tc.global_position):
+			animal = a
+	if not check(animal != null, "REQ-RES-03", "an animal to hunt"):
+		return
+	var a_pos: Vector2 = animal.global_position
+	var food0: int = gm.get_resources()["food"]
+	await tap_world(v.global_position)
+	await tap_world(a_pos)
+	check(await wait_until(func(): return v.get("current_resource") == animal, 5.0), "REQ-RES-02", "tapping an animal with a villager selected sends it to hunt")
+	check(v.get_status_text() == "Hunting", "REQ-RES-02", "villager status reads Hunting (got %s)" % v.get_status_text())
+	await snap("hunting_order")
+	check(await wait_until(func(): return animal.health < animal.max_health, 60.0), "REQ-RES-02", "villager reaches the animal and attacks it")
+	var t0: float = gm.game_time
+	await wait(1.0)
+	var saved: Dictionary = gm.build_save_data().get("animal_hp", {})
+	check(saved.has(str(mg.resource_nodes.find(animal))), "REQ-FLOW-08", "a hurt animal's HP is saved")
+	check(animal.current_amount == 30 and v.carry_amount == 0, "REQ-RES-02", "nothing is gathered from a live animal")
+	await snap("hunting_attack")
+	var died := await wait_until(func(): return not animal.is_alive_animal(), 15.0)
+	var kill_s: float = gm.game_time - t0
+	check(died and kill_s > 3.5 and kill_s < 7.0, "REQ-RES-02", "one villager kills a 25 HP animal at 5 damage/s in ~5 s (took %.1f s)" % kill_s)
+	check(animal.global_position == a_pos, "REQ-RES-02", "the animal does nothing when attacked: it stays put (D-022)")
+	await snap("hunting_carcass")
+	check(await wait_until(func(): return gm.get_resources()["food"] > food0, 60.0), "REQ-VIL-02", "villager gathers the carcass and delivers food (food %d → %d)" % [food0, gm.get_resources()["food"]])
+	var gone := await wait_until(func(): return not is_instance_valid(animal) and v.carry_amount == 0 and v.state != 4, 300.0)
+	check(gone, "REQ-RES-02", "an emptied carcass disappears")
+	check(gm.get_resources()["food"] - food0 == 30, "REQ-RES-02", "the animal yields 30 food in total (got %d)" % (gm.get_resources()["food"] - food0))
+
+
+func scenario_fog_goblin_base():
+	## REQ-FLOW-04 (D-021): a discovered goblin base stays drawn, greyed out, in explored fog (last-seen memory);
+	## enemy units next to it are hidden and can't be tapped.
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var bases := get_tree().get_nodes_in_group("enemy_buildings")
+	if not check(fog != null and bases.size() >= 1, "REQ-FLOW-04", "fog of war and a goblin base exist"):
+		return
+	var base = bases[0]
+	var bp: Vector2 = base.global_position
+	check(not fog.is_explored_at(bp), "REQ-FLOW-03", "the goblin base starts undiscovered (black fog)")
+	var v = null
+	for u in get_tree().get_nodes_in_group("villagers"):
+		if is_instance_valid(u):
+			v = u
+			break
+	if not check(v != null, "REQ-FLOW-04", "a villager to scout with"):
+		return
+	# Setup: place a scout next to the base (a long walk otherwise), so it discovers the base.
+	var home: Vector2 = v.global_position
+	var scout := Vector2.INF
+	for ring in range(40, 160, 10):
+		for a in range(0, 360, 15):
+			var q: Vector2 = bp + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(q)):
+				scout = q
+				break
+		if scout != Vector2.INF:
+			break
+	if not check(scout != Vector2.INF, "REQ-FLOW-04", "found a walkable spot next to the goblin base"):
+		return
+	v.global_position = scout
+	var ok := await wait_until(func(): return fog.is_visible_at(bp), 10.0)
+	if not check(ok, "REQ-FLOW-04", "the scout's vision reveals the goblin base"):
+		return
+	# A goblin beside the base, on a tile the scout sees (vision is counted in tiles, not pixels).
+	var gp := Vector2.INF
+	for ring in range(50, 200, 10):
+		for a in range(0, 360, 15):
+			var q: Vector2 = bp + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if fog.is_visible_at(q) and fog._world_to_tile(q) != fog._world_to_tile(bp) and q.distance_to(scout) > 30.0:
+				gp = q
+				break
+		if gp != Vector2.INF:
+			break
+	if not check(gp != Vector2.INF, "REQ-FLOW-04", "found a seen tile beside the base for a goblin"):
+		return
+	var g = _qa_dummy_goblin(gp)
+	await frames(3)
+	camera.position = bp
+	await frames(3)
+	await snap("base_in_vision")
+	check(base.is_visible_in_tree() and g.is_visible_in_tree(), "REQ-FLOW-04", "base and goblin are drawn while in vision")
+	# Leave: the base drops out of vision but stays explored.
+	v.global_position = home
+	ok = await wait_until(func(): return not fog.is_visible_at(bp) and not fog.is_visible_at(gp), 10.0)
+	if not check(ok, "REQ-FLOW-04", "the base leaves vision once the scout is gone"):
+		g.queue_free()
+		return
+	await frames(3)
+	camera.position = bp
+	await frames(3)
+	await snap("base_explored_unwatched")
+	var t: Vector2i = fog._world_to_tile(bp)
+	var poly = fog.fog_sprites[t.x][t.y]
+	check(fog.is_explored_at(bp) and poly != null and poly.visible and poly.color.a < 0.95, "REQ-FLOW-04", "the base's tile is grey explored fog, not black (fog alpha %.2f)" % (poly.color.a if poly else -1.0))
+	check(is_instance_valid(base) and base.is_visible_in_tree(), "REQ-FLOW-04", "D-021: the discovered goblin base stays drawn in explored fog")
+	check(not g.is_visible_in_tree(), "REQ-FLOW-04", "D-021: a goblin next to the discovered base is hidden in explored fog")
+	check(gm._get_unit_at(g.global_position) != g, "REQ-FLOW-04", "a hidden goblin can't be picked by a tap")
 	if is_instance_valid(g):
 		g.queue_free()
 

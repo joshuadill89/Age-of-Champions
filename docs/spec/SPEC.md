@@ -43,8 +43,8 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-RES-01 | Four resources: Food, Wood, Gold, Stone. | ✅ |
-| REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019; HP etc. open: #76)*. | 🟡 |
-| REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ❌ |
+| REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019)*. Animals have **25 HP**; villagers deal **5 damage/s** when hunting, only against animals (they can't attack goblins); an attacked animal does nothing and dies *(D-022)*. | ✅ |
+| REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ✅ |
 | REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**. | 🟡 |
 | REQ-RES-05 | Gold comes from gold deposits of varying sizes, **at least one close to the starting base**. | ✅ |
 | REQ-RES-06 | Stone comes from stone deposits of varying sizes, **at least one close to the starting base**. | ✅ |
@@ -74,14 +74,14 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | REQ-TC-02 | Town Center | Trains villagers. | ✅ |
 | REQ-TC-03 | Town Center | Drop-off point for all resources. | ✅ |
 | REQ-TC-04 | Town Center | 3 levels. L2: 200 of each resource **and** ≥4 champions. L3: 500 of each resource **and** ≥10 champions. | 🟡 |
-| REQ-TC-05 | Town Center | Shoots arrows at enemies; damage increases with garrisoned villagers (max garrison 10) and with TC level. | ❌ |
-| REQ-TC-06 | Town Center | HP increases with level. | ❌ |
+| REQ-TC-05 | Town Center | Shoots arrows at enemies; damage increases with garrisoned villagers (max garrison 10) and with TC level. *(D-023)* | ❌ |
+| REQ-TC-06 | Town Center | HP increases with level. *(D-023)* | ❌ |
 | REQ-HOUSE-01 | House | Costs 20 wood; +5 villager population cap. | ✅ |
 | REQ-LUMB-01 | Lumber Mill | Costs 30 wood; wood drop-off; 3 levels (REQ-BLD-05). | 🟡 |
 | REQ-GRAN-01 | Granary | Costs 20 stone + 20 wood; food drop-off; 3 levels (REQ-BLD-05). | 🟡 |
 | REQ-MINE-01 | Mine | Costs 30 stone; stone and gold drop-off; 3 levels (REQ-BLD-05). | 🟡 |
 | REQ-FARM-01 | Farm | Costs 20 wood; worked by villagers for food; **total yield 30 food** *(D-010; the doc said 50)*. | 🟡 |
-| REQ-TOWER-01 | Guard Tower | Costs 30 wood + 30 stone; shoots arrows at enemies; 3 levels (REQ-BLD-05); more damage at higher levels. *(Buildable; does not shoot yet.)* | 🟡 |
+| REQ-TOWER-01 | Guard Tower | Costs 30 wood + 30 stone; shoots arrows at enemies; 3 levels (REQ-BLD-05); more damage at higher levels. *(Buildable; does not shoot yet.)* *(D-023)* | 🟡 |
 
 ## 8. Military buildings
 Common to all six: build cost 30 wood + 30 stone; 3 levels; upgrade L2 = 40 wood + 40 stone, L3 = 50 wood + 50 stone;
@@ -155,7 +155,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-ENEMY-01 | Sporadic goblin raids attack the base after the player has had some time to build: first wave at **5 min**, then every **90 s** *(D-013)*. | ❌ |
-| REQ-ENEMY-02 | A goblin base with many goblins, goblin buildings, and a goblin boss unit. | 🟡 |
+| REQ-ENEMY-02 | A goblin base with many goblins, goblin buildings, and a goblin boss unit. *(D-024)* | 🟡 |
 | REQ-ENEMY-03 | Enemy aggro rises under the usual conditions (being attacked, units getting too close, etc.). | ✅ |
 
 ## 11. Out of scope for now

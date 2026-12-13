@@ -19,6 +19,8 @@ var walkable: Array = []
 var base_texture: Texture2D = null
 var props_texture: Texture2D = null
 var resource_nodes: Array = []
+var animal_seed: int = 0          # GameManager sets this from the map seed
+var animal_herds: Array = []      # [[node, ...], ...] for QA and debugging
 
 var start_cell: Vector2i = Vector2i(int(MAP_WIDTH / 2.0), int(MAP_HEIGHT / 2.0))
 
@@ -133,6 +135,7 @@ func generate(tm: TileMapLayer, deco: Node2D):
 	_ensure_starting_area()
 	_place_deposits()
 	_place_starter_forests()
+	_place_animals()
 	_add_border_mask()
 
 func _init_noise():
@@ -423,6 +426,90 @@ func _place_deposits():
 			continue
 		_place_resource_deposit(rx, ry, types[deposited])
 		deposited += 1
+
+# ── Animals (REQ-RES-03, D-019) ──────────────────────────────────────────
+# About 12 single animals + 3 herds of 3-5, one herd near the starting base. A separate RNG keeps the
+# rest of the map identical for a given seed.
+const ANIMAL_SINGLES: int = 12
+const ANIMAL_HERDS: int = 3
+var _animal_rng := RandomNumberGenerator.new()
+var _animal_tiles: Array = []
+
+func _place_animals():
+	_animal_rng.seed = animal_seed
+	_animal_tiles.clear()
+	animal_herds.clear()
+	# Herd near the base: 9-12 tiles out, in a direction clear of the starter forests and deposits.
+	var dirs = [Vector2(0.3, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)]
+	for d in dirs:
+		var herd := _try_place_herd(Vector2(d).normalized(), 9.0, 12.0)
+		if not herd.is_empty():
+			animal_herds.append(herd)
+			break
+	var attempts := 0
+	while animal_herds.size() < ANIMAL_HERDS and attempts < 200:
+		attempts += 1
+		var herd := _try_place_herd(Vector2.RIGHT.rotated(_animal_rng.randf() * TAU), 14.0, 19.0)
+		if not herd.is_empty():
+			animal_herds.append(herd)
+	var singles := 0
+	attempts = 0
+	while singles < ANIMAL_SINGLES and attempts < 600:
+		attempts += 1
+		var t := Vector2i(_animal_rng.randi_range(2, MAP_WIDTH - 3), _animal_rng.randi_range(2, MAP_HEIGHT - 3))
+		if Vector2(t - start_cell).length() < 10.0 or not _animal_tile_ok(t, 3.0):
+			continue
+		_place_animal(t)
+		singles += 1
+
+func _try_place_herd(dir: Vector2, min_d: float, max_d: float) -> Array:
+	for i in 12:
+		var dist := _animal_rng.randf_range(min_d, max_d)
+		var c := start_cell + Vector2i(roundi(dir.x * dist), roundi(dir.y * dist))
+		if not _animal_tile_ok(c, 4.0):
+			continue
+		var want := _animal_rng.randi_range(3, 5)
+		var tiles: Array = [c]
+		for off in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			if tiles.size() >= want:
+				break
+			var t: Vector2i = c + off
+			if _animal_tile_ok(t, 0.0) and not tiles.has(t):
+				tiles.append(t)
+		if tiles.size() < 3:
+			continue
+		var herd: Array = []
+		for t in tiles:
+			herd.append(_place_animal(t))
+		return herd
+	return []
+
+## Open grass, away from other animals by at least `spacing` tiles, outside the starting carve-out.
+func _animal_tile_ok(t: Vector2i, spacing: float) -> bool:
+	if t.x < 1 or t.x >= MAP_WIDTH - 1 or t.y < 1 or t.y >= MAP_HEIGHT - 1:
+		return false
+	if not walkable[t.x][t.y] or map_data[t.x][t.y] != TILE_GRASS:
+		return false
+	if Vector2(t - start_cell).length() < 7.0:
+		return false
+	for a in _animal_tiles:
+		if a == t or (spacing > 0.0 and Vector2(a - t).length() < spacing):
+			return false
+	return true
+
+func _place_animal(t: Vector2i) -> Node:
+	var node = load("res://scripts/ResourceNode.gd").new()
+	node.setup_animal(_animal_rng.randf() < 0.5)
+	node.set_meta("tile_x", t.x)
+	node.set_meta("tile_y", t.y)
+	node.z_index = t.x + t.y + 2
+	decoration_layer.add_child(node)
+	node.global_position = tile_to_world(t)
+	node.add_to_group("resource_nodes")
+	node.add_to_group("animals")
+	resource_nodes.append(node)
+	_animal_tiles.append(t)
+	return node
 
 func _place_resource_deposit(x: int, y: int, res_type: String):
 	if x < 0 or x >= MAP_WIDTH or y < 0 or y >= MAP_HEIGHT:

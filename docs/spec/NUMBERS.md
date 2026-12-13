@@ -58,6 +58,5 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 ## Not yet specified anywhere (the owner sets these, or accepts the agents' defaults)
 - Damage numbers for every ability ("small", "medium", "large", "massive" in the doc).
 - XP needed per level, and XP per hit or kill.
-- Guard Tower and Town Center arrow damage, plus the bonus per garrisoned villager.
-- Building HP for every building, and how HP grows with level.
+- Building HP for every building, and how HP grows with level (Town Center: D-023).
 - Construction time per building.
