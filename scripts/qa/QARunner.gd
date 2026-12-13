@@ -1413,6 +1413,11 @@ func scenario_building_upgrade():
 	if ub:
 		check(ub.disabled, "REQ-BLD-04", "Lumber Mill upgrade to L2 disabled while Town Center is L1")
 		check(ub.get_global_rect().size.y >= TOUCH_MIN, "REQ-CORE-02", "Upgrade button >= 48 px tall")
+		# Owner playtest: a disabled button's text must stay readable (light text, not dimmed further).
+		var dc: Color = ub.get_theme_color("font_disabled_color")
+		check(dc.get_luminance() >= 0.7 and ub.modulate.get_luminance() >= 0.99, "REQ-CORE-02", "disabled Upgrade text is readable (luminance %.2f, modulate %.2f)" % [dc.get_luminance(), ub.modulate.get_luminance()])
+	var role_lbl = get_tree().root.find_child("UnitRole", true, false)
+	check(role_lbl == null or not role_lbl.is_visible_in_tree(), "REQ-CORE-02", "building panel has no 'Role:' line")
 	# House: no levels
 	await tap_world(house.global_position)
 	check(await _upgrade_btn() == null, "REQ-BLD-04", "House shows no Upgrade button")

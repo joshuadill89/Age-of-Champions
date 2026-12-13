@@ -178,6 +178,7 @@ func _rebuild_info_panel():
 	var is_building = unit.has_method("garrison_unit")
 	for row in [$InfoPanel/InfoContent/RoleLabel, role_buttons, $InfoPanel/InfoContent/StanceLabel, stance_buttons]:
 		row.visible = not is_building
+	unit_role_label.visible = not is_building  # "Role: Barracks" means nothing for a building (owner playtest)
 	abilities_container.columns = 1 if is_building else 3
 
 	var is_champion = unit.has_method("get_current_level")
@@ -315,6 +316,7 @@ func _build_building_buttons(building):
 				cv.custom_minimum_size = Vector2(160, TOUCH_MIN)
 				cv.add_theme_font_size_override("font_size", BTN_FONT)
 				cv.disabled = not can_train
+				_readable_when_disabled(cv)
 				cv.pressed.connect(func(): _train_villager(building))
 				actions.append(cv)
 			if ungarrison_btn:
@@ -402,6 +404,7 @@ func _add_military_training_buttons(building, btype: int, to_add: Array):
 		btn.custom_minimum_size = Vector2(180, TOUCH_MIN)
 		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		btn.disabled = not can_train
+		_readable_when_disabled(btn)
 		if level_locked:
 			btn.tooltip_text = "Requires building level %d" % min_level
 		elif missing_sanctum:
@@ -528,7 +531,7 @@ func _add_upgrade_ui(building, to_add: Array, actions: Array):
 	up.add_theme_font_size_override("font_size", BTN_FONT)
 	up.disabled = reason != ""
 	up.tooltip_text = reason
-	up.modulate = Color(1,1,1) if reason == "" else Color(0.6,0.6,0.6)
+	_readable_when_disabled(up)
 	up.pressed.connect(func(): _upgrade_building(building))
 	actions.append(up)
 	if reason.begins_with("Needs"):
@@ -898,3 +901,9 @@ func _update_building_live(building):
 		if status_lbl:
 			var pct = int(float(building.health) / float(building.max_health) * 100.0)
 			status_lbl.text = "Construction: %d%%" % pct
+
+# Disabled panel buttons keep their text readable on a phone (owner playtest): a light grey
+# instead of the theme's faint default, so the cost and label can still be read.
+const DISABLED_TEXT := Color(0.80, 0.80, 0.76)
+func _readable_when_disabled(btn: Button) -> void:
+	btn.add_theme_color_override("font_disabled_color", DISABLED_TEXT)
