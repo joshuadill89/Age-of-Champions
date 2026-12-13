@@ -23,6 +23,10 @@ var game_time: float = 0.0
 var is_paused: bool = false
 var game_won: bool  = false
 var game_lost: bool = false
+# REQ-FLOW-08/09: the map is generated from this seed, so a save stores it and a load rebuilds the same map.
+var map_seed: int = 0
+var _load_data: Dictionary = {}
+var setup_done: bool = false  # starting entities spawned or save restored
 
 # Enemy wave state
 const FIRST_WAVE_DELAY: float = 180.0  # 3 min before goblin base sends first wave
@@ -39,6 +43,10 @@ signal game_over(player_won: bool)
 
 func initialize(main: Node2D):
 	main_scene = main
+	_load_data = SaveGame.pending
+	SaveGame.pending = {}
+	map_seed = int(_load_data["map_seed"]) if not _load_data.is_empty() else randi()
+	seed(map_seed)
 	_setup_combat_manager()
 	_setup_map()
 	_setup_fog_of_war()
@@ -72,7 +80,11 @@ func _setup_fog_of_war():
 		fog_of_war.reveal_starting_area(start_pos, 8)
 	_setup_minimap()
 	await get_tree().process_frame
-	_spawn_starting_entities()
+	if _load_data.is_empty():
+		_spawn_starting_entities()
+	else:
+		_restore_game(_load_data)
+		_load_data = {}
 
 func _spawn_starting_entities():
 	var start_pos = map_generator.get_start_position() if map_generator else Vector2.ZERO
@@ -100,7 +112,14 @@ func _spawn_starting_entities():
 		main_scene.get_units_layer().add_child(v)
 		update_population(1)
 
-	# Build Manager
+	_setup_build_manager()
+
+	# Place Goblin Base on opposite side of map
+	await get_tree().process_frame
+	_spawn_goblin_base(start_pos)
+	setup_done = true
+
+func _setup_build_manager():
 	var BuildManagerScript = load("res://scripts/BuildManager.gd")
 	build_manager = BuildManagerScript.new()
 	build_manager.name = "BuildManager"
@@ -109,10 +128,6 @@ func _spawn_starting_entities():
 	var ui = main_scene.get_game_ui()
 	if ui and ui.has_method("setup_build_manager"):
 		ui.setup_build_manager(build_manager)
-
-	# Place Goblin Base on opposite side of map
-	await get_tree().process_frame
-	_spawn_goblin_base(start_pos)
 
 func _spawn_goblin_base(start_pos: Vector2):
 	# Place base in tile space: pick a corner offset 13 tiles diagonally from start.
@@ -141,6 +156,9 @@ func _spawn_goblin_base(start_pos: Vector2):
 				break
 		if found: break
 
+	_place_goblin_base(target_tile)
+
+func _place_goblin_base(target_tile: Vector2i) -> Node:
 	var base_pos = map_generator.tile_to_world(target_tile)
 	var GoblinBaseScript = load("res://scripts/GoblinBase.gd")
 	var goblin_base = GoblinBaseScript.new()
@@ -155,6 +173,7 @@ func _spawn_goblin_base(start_pos: Vector2):
 			var ty = target_tile.y + fy
 			if tx >= 0 and tx < MAP_WIDTH and ty >= 0 and ty < MAP_HEIGHT:
 				map_generator.walkable[tx][ty] = false
+	return goblin_base
 
 func _setup_minimap():
 	var MinimapScript = load("res://scripts/Minimap.gd")
@@ -605,3 +624,312 @@ func pause_game():
 func resume_game():
 	is_paused = false
 	get_tree().paused = false
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Save / load (REQ-FLOW-08, REQ-FLOW-09, #66)
+#  A save holds the map seed (the map is regenerated from it) plus everything that changed on it.
+# ─────────────────────────────────────────────────────────────────────────
+static func _v2(v: Vector2) -> Array:
+	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01)]
+
+static func _to_v2(a) -> Vector2:
+	return Vector2(float(a[0]), float(a[1])) if a is Array and a.size() >= 2 else Vector2.ZERO
+
+static func _farm_food(b: Node) -> Node:
+	for child in b.get_children():
+		if child.has_meta("is_farm") and is_instance_valid(child) and not child.is_queued_for_deletion():
+			return child
+	return null
+
+static func _alive(n) -> bool:
+	return n != null and is_instance_valid(n) and not n.is_queued_for_deletion()
+
+func save_game(save_name: String) -> String:
+	if not setup_done:
+		return "Game not ready"
+	return SaveGame.write(save_name, build_save_data())
+
+func build_save_data() -> Dictionary:
+	var d := {
+		"map_seed": map_seed,
+		"game_time": game_time,
+		"resources": resources.duplicate(),
+		"population": population,
+		"population_cap": population_cap,
+		"town_center_level": town_center_level,
+	}
+	var cam: Camera2D = main_scene.get_camera()
+	d["camera"] = {"pos": _v2(cam.position), "zoom": cam.zoom.x}
+
+	# Fog of war: explored (or visible) tiles, x-major.
+	var fog := ""
+	for x in fog_of_war.map_width:
+		for y in fog_of_war.map_height:
+			fog += "0" if fog_of_war.fog_state[x][y] == fog_of_war.FOG_HIDDEN else "1"
+	d["fog"] = fog
+
+	# Map resource nodes by generation order; 0 = used up.
+	var amounts: Array = []
+	for n in map_generator.resource_nodes:
+		amounts.append(n.current_amount if _alive(n) else 0)
+	d["resource_amounts"] = amounts
+
+	var buildings: Array = []
+	var b_index := {}
+	for b in get_tree().get_nodes_in_group("player_buildings"):
+		if not _alive(b) or not b.has_method("get_build_cost"):
+			continue
+		b_index[b] = buildings.size()
+		var e := {
+			"type": int(b.building_type), "pos": _v2(b.global_position),
+			"health": b.health, "max_health": b.max_health, "state": int(b.build_state),
+			"level": b.level, "up_total": b.upgrade_time_total, "up_left": b.upgrade_time_left,
+			"trained": b.trained_count, "max_garrison": b.max_garrison,
+		}
+		var vt = b.get_node_or_null("TrainingTimer")
+		if vt:
+			e["train_villager"] = vt.time_left
+		var ct = b.get_node_or_null("ChampTrainingTimer")
+		if ct:
+			e["train_champion"] = {"class": str(b.get_meta("training_class", "")), "left": ct.time_left}
+		var farm = _farm_food(b)
+		if farm:
+			e["food"] = farm.current_amount
+		buildings.append(e)
+	d["buildings"] = buildings
+
+	var villagers: Array = []
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if not _alive(v):
+			continue
+		var e := {
+			"name": str(v.name), "unit_name": v.unit_name, "pos": _v2(v.global_position), "health": v.health,
+			"state": int(v.state), "carry": v.carry_amount, "carry_type": v.carry_type, "gather_timer": v.gather_timer,
+		}
+		var r = v.current_resource
+		if _alive(r):
+			var i: int = map_generator.resource_nodes.find(r)
+			if i >= 0:
+				e["res_map"] = i
+			elif b_index.has(r.get_parent()):
+				e["res_farm"] = b_index[r.get_parent()]
+		if _alive(v.build_target) and b_index.has(v.build_target):
+			e["build"] = b_index[v.build_target]
+		if _alive(v.garrison_target) and b_index.has(v.garrison_target):
+			e["garrison"] = b_index[v.garrison_target]
+		if v.state == Villager.State.GARRISONED:
+			for b in b_index:
+				if b.garrisoned_units.has(v):
+					e["garrison"] = b_index[b]
+		if v.state == Villager.State.MOVING and not v.waypoints.is_empty():
+			e["dest"] = _v2(v.waypoints.back())
+		villagers.append(e)
+	d["villagers"] = villagers
+
+	var champions: Array = []
+	for c in get_tree().get_nodes_in_group("champions"):
+		if not _alive(c) or c.state == Champion.State.DEAD:
+			continue
+		var e := {
+			"class": int(c.champion_class), "name": str(c.name), "unit_name": c.unit_name,
+			"pos": _v2(c.global_position), "health": c.health, "role": c.current_role,
+			"role_levels": c.role_levels.duplicate(), "role_xp": c.role_xp.duplicate(), "stance": c.stance,
+		}
+		if c.state == Champion.State.MOVING and c._ordered_move and not c.waypoints.is_empty():
+			e["dest"] = _v2(c.waypoints.back())
+		champions.append(e)
+	d["champions"] = champions
+
+	var graves: Array = []
+	for g in get_tree().get_nodes_in_group("graves"):
+		if _alive(g):
+			graves.append({"pos": _v2(g.global_position), "class": int(g.get_meta("champ_class_enum", -1)),
+				"name": str(g.get_meta("saved_name", "Champion"))})
+	d["graves"] = graves
+
+	var enemies: Array = []
+	for en in get_tree().get_nodes_in_group("enemy_units"):
+		if not _alive(en) or en.state == Enemy.State.DEAD:
+			continue
+		enemies.append({"type": int(en.enemy_type), "pos": _v2(en.global_position), "health": en.health,
+			"patrol_origin": _v2(en.patrol_origin), "march": en.state == Enemy.State.MARCHING})
+	d["enemies"] = enemies
+
+	for base in get_tree().get_nodes_in_group("enemy_base"):
+		if _alive(base) and not base.is_destroyed:
+			d["goblin_base"] = {"pos": _v2(base.global_position), "health": base.health,
+				"wave_timer": base.wave_timer, "wave_number": base.wave_number, "boss_spawned": base.boss_spawned}
+			break
+	return d
+
+func _restore_game(d: Dictionary):
+	game_time = float(d.get("game_time", 0.0))
+	var res: Dictionary = d.get("resources", {})
+	for k in resources:
+		resources[k] = int(res.get(k, 0))
+	population = int(d.get("population", 0))
+	population_cap = int(d.get("population_cap", 5))
+	town_center_level = int(d.get("town_center_level", 1))
+	var cam: Camera2D = main_scene.get_camera()
+	var cd: Dictionary = d.get("camera", {})
+	if cd.has("pos"):
+		cam.position = _to_v2(cd["pos"])
+		var z := float(cd.get("zoom", 1.0))
+		cam.zoom = Vector2(z, z)
+		cam.reset_smoothing()
+
+	var fog: String = d.get("fog", "")
+	var fh: int = fog_of_war.map_height
+	if fog.length() == fog_of_war.map_width * fh:
+		for x in fog_of_war.map_width:
+			for y in fh:
+				if fog[x * fh + y] == "1" and fog_of_war.fog_state[x][y] == fog_of_war.FOG_HIDDEN:
+					fog_of_war.fog_state[x][y] = fog_of_war.FOG_EXPLORED
+
+	var amounts: Array = d.get("resource_amounts", [])
+	for i in mini(amounts.size(), map_generator.resource_nodes.size()):
+		var n = map_generator.resource_nodes[i]
+		if not _alive(n):
+			continue
+		var a := int(amounts[i])
+		if a <= 0:
+			n.remove_from_group("resource_nodes")
+			n._on_depleted()
+		elif a < n.current_amount:
+			n.current_amount = a
+			if n.resource_type == ResourceNode.Type.TREE:
+				n._show_chopped()
+
+	_setup_build_manager()
+	var ui = main_scene.get_game_ui()
+	var blds: Array = []
+	for e in d.get("buildings", []):
+		var b = build_manager._create_building_instance(int(e["type"]))
+		b.max_health = float(e.get("max_health", b.max_health))
+		b.max_garrison = int(e.get("max_garrison", 0))
+		b.level = int(e.get("level", 1))
+		b.trained_count = int(e.get("trained", 0))
+		b.upgrade_time_total = float(e.get("up_total", 0.0))
+		b.upgrade_time_left = float(e.get("up_left", 0.0))
+		b.position = _to_v2(e["pos"])
+		if int(e.get("state", 2)) == Building.BuildState.COMPLETE:
+			b.build_state = Building.BuildState.COMPLETE
+		else:
+			b.start_construction()
+		b.health = float(e.get("health", b.max_health))
+		main_scene.get_buildings_layer().add_child(b)
+		if b.build_state == Building.BuildState.COMPLETE and b.building_type == Building.BuildingType.FARM:
+			b._create_farm_resource()
+			var farm = _farm_food(b)
+			if farm and e.has("food"):
+				farm.current_amount = int(e["food"])
+		if ui:
+			if e.has("train_villager"):
+				ui.start_villager_training(b, float(e["train_villager"]))
+			if e.has("train_champion"):
+				var cname := str(e["train_champion"].get("class", ""))
+				var cenum := 1
+				for ci in 8:
+					if Champion.class_name_from_enum(ci) == cname:
+						cenum = ci
+				ui.start_champion_training(b, cenum, cname, float(e["train_champion"].get("left", 10.0)))
+		blds.append(b)
+
+	var gb = d.get("goblin_base", null)
+	if gb is Dictionary:
+		var pos := _to_v2(gb["pos"])
+		var base = _place_goblin_base(map_generator.world_to_tile(pos))
+		base.global_position = pos
+		base.health = float(gb.get("health", base.max_health))
+		base.wave_timer = float(gb.get("wave_timer", base.wave_timer))
+		base.wave_number = int(gb.get("wave_number", 0))
+		base.boss_spawned = bool(gb.get("boss_spawned", false))
+
+	var VillagerScript = load("res://scripts/Villager.gd")
+	for e in d.get("villagers", []):
+		var v = VillagerScript.new()
+		v.name = str(e.get("name", "Villager"))
+		v.unit_name = str(e.get("unit_name", "Villager"))
+		v.position = _to_v2(e["pos"])
+		main_scene.get_units_layer().add_child(v)
+		v.health = float(e.get("health", v.max_health))
+		var st := int(e.get("state", 0))
+		var bi := int(e.get("build", e.get("garrison", -1)))
+		var bld = blds[bi] if bi >= 0 and bi < blds.size() else null
+		match st:
+			Villager.State.MOVING:
+				if e.has("dest"):
+					v.move_to(_to_v2(e["dest"]))
+			Villager.State.GATHERING, Villager.State.RETURNING:
+				var r = null
+				if e.has("res_map"):
+					var ri := int(e["res_map"])
+					if ri >= 0 and ri < map_generator.resource_nodes.size() and _alive(map_generator.resource_nodes[ri]) \
+							and map_generator.resource_nodes[ri].is_in_group("resource_nodes"):
+						r = map_generator.resource_nodes[ri]
+				elif e.has("res_farm"):
+					var fi := int(e["res_farm"])
+					if fi >= 0 and fi < blds.size():
+						r = _farm_food(blds[fi])
+				v.current_resource = r
+				v.carry_type = str(e.get("carry_type", ""))
+				v.carry_amount = int(e.get("carry", 0))
+				v.gather_timer = float(e.get("gather_timer", 0.0))
+				v.set_state(st)
+			Villager.State.BUILDING:
+				if bld:
+					v.build_target = bld
+					v.set_state(st)
+			Villager.State.GARRISONING:
+				if bld:
+					v.garrison_target = bld
+					v.set_state(st)
+			Villager.State.GARRISONED:
+				if bld:
+					bld.garrisoned_units.append(v)
+					v.visible = false
+					v.set_state(st)
+
+	for e in d.get("champions", []):
+		var c = Champion.new()
+		c.champion_class = int(e.get("class", 1))
+		c.unit_name = str(e.get("unit_name", "Champion"))
+		c.name = str(e.get("name", "Champion"))
+		c.position = _to_v2(e["pos"])
+		main_scene.get_units_layer().add_child(c)
+		var rl: Dictionary = e.get("role_levels", {})
+		for r in rl:
+			c.role_levels[r] = int(rl[r])
+		var rx: Dictionary = e.get("role_xp", {})
+		for r in rx:
+			c.role_xp[r] = float(rx[r])
+		var role := str(e.get("role", c.current_role))
+		if role in c.available_roles:
+			c.current_role = role
+		c.stance = str(e.get("stance", c.stance))
+		c.max_health = c._get_max_health_for_role(c.current_role)
+		c.health = minf(float(e.get("health", c.max_health)), c.max_health)
+		c._refresh_abilities()
+		if e.has("dest"):
+			c.move_to(_to_v2(e["dest"]))
+
+	for e in d.get("graves", []):
+		var g = Champion.make_grave(int(e.get("class", -1)), str(e.get("name", "Champion")))
+		main_scene.get_units_layer().add_child(g)
+		g.global_position = _to_v2(e["pos"])
+
+	var tcs := get_tree().get_nodes_in_group("town_centers")
+	for e in d.get("enemies", []):
+		var en = Enemy.new()
+		en.enemy_type = int(e.get("type", 0))
+		en.position = _to_v2(e["pos"])
+		main_scene.get_units_layer().add_child(en)
+		en.health = minf(float(e.get("health", en.max_health)), en.max_health)
+		en.patrol_origin = _to_v2(e.get("patrol_origin", e["pos"]))
+		if e.get("march", false) and not tcs.is_empty():
+			en.set_march_target(tcs[0])
+
+	setup_done = true
+	await get_tree().process_frame  # GameUI connects its signals one frame after it is ready
+	emit_signal("resources_changed", resources)
+	emit_signal("population_changed", population, population_cap)
