@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "defensive_stance", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "defensive_stance", "other_stances_unchanged", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1017,6 +1017,35 @@ func scenario_defensive_stance():
 		ok = await wait_until(func(): return not is_instance_valid(g2) or g2.health < g2hp0, 20.0)
 		check(ok, "REQ-STANCE-DEF", "Defensive %s attacks an enemy the player taps" % role)
 		for n in [g2, k]:
+			if is_instance_valid(n):
+				n.queue_free()
+		await frames(5)
+
+func scenario_other_stances_unchanged():
+	## #75 acceptance: only Defensive changed (D-020). An Aggressive champion still
+	## attacks a passive enemy nearby by itself (REQ-STANCE-AGG), in the Tank and
+	## the DPS role, and a Hold champion still hits an enemy inside its attack range.
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	for setup in [["Tank", "Aggressive", 1.2], ["DPS", "Aggressive", 1.2], ["Tank", "Hold", 0.8]]:
+		var role: String = setup[0]
+		var st: String = setup[1]
+		var k = CScript.new()
+		k.champion_class = 1  # Knight
+		k.unit_name = "QA Knight"
+		main.get_units_layer().add_child(k)
+		k.set_role(role)
+		k.set_stance(st)
+		k.global_position = walkable_spot(tc.global_position, 200, 450)
+		k.max_health = 100000.0; k.health = 100000.0
+		var dir: Vector2 = (k.global_position - tc.global_position).normalized()
+		var g = _qa_dummy_goblin(k.global_position + dir * k.attack_range * float(setup[2]))
+		await frames(5)
+		var ghp0: float = g.health
+		var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 10.0)
+		check(ok, "REQ-STANCE-AGG" if st == "Aggressive" else "REQ-STANCE-HOLD",
+			"%s %s attacks a passive enemy at %.1fx attack range by itself (goblin HP %.0f -> %.0f)" % [st, role, float(setup[2]), ghp0, g.health if is_instance_valid(g) else -1.0])
+		for n in [g, k]:
 			if is_instance_valid(n):
 				n.queue_free()
 		await frames(5)
