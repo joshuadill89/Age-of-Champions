@@ -1701,6 +1701,40 @@ func scenario_stances():
 	k.current_target = null
 	await frames(3)
 
+	# D-020 (#71, option A): a Defensive champion never starts a fight, at any distance, in any role.
+	# A passive enemy inside the old 1.5x guard radius must be left alone: 1.2x range for a Tank (which walks
+	# over to attack), 0.7x for a DPS (which only attacks what is already in range). Known bug #75.
+	for role in ["Tank", "DPS"]:
+		var f: float = 1.2 if role == "Tank" else 0.7
+		k.set_role(role)
+		k.current_target = null
+		k.health = k.max_health
+		await frames(3)
+		start = k.global_position
+		g = _qa_dummy_goblin(walkable_spot(start, rng_ * f, rng_ * (f + 0.1)))
+		ghp0 = g.health
+		await wait(10.0)
+		check(g.health == ghp0, "REQ-STANCE-DEF",
+			"D-020: a Defensive %s champion never starts a fight with a passive enemy close by (%d px away, range %d; goblin hp %.0f -> %.0f)" % [role, int(g.global_position.distance_to(start)), int(rng_), ghp0, g.health])
+		g.queue_free()
+		k.current_target = null
+		await frames(3)
+	k.set_role("Tank")
+	k.health = k.max_health
+	await frames(3)
+
+	# Tapping an enemy with a Defensive champion selected still makes it attack.
+	g = _qa_dummy_goblin(walkable_spot(k.global_position, rng_ * 2.0, rng_ * 2.6))
+	ghp0 = g.health
+	if not gm.get_selected_units().has(k):
+		await tap_world(k.global_position)
+	await tap_world(g.global_position)
+	ok = await wait_until(func(): return g.health < ghp0, 15.0)
+	check(ok, "REQ-STANCE-DEF", "a Defensive champion attacks an enemy the player taps (goblin hp %.0f -> %.0f)" % [ghp0, g.health])
+	g.queue_free()
+	k.current_target = null
+	await frames(3)
+
 	# Aggressive: an enemy within aggro distance is attacked without being provoked.
 	ok = await set_stance_by_touch.call("Aggressive")
 	if not check(ok, "REQ-STANCE-AGG", "Aggressive button sets the stance (stance=%s)" % k.stance):
