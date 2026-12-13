@@ -449,7 +449,9 @@ class Goblin:
 # ───────────────────────── output ─────────────────────────
 
 ANIM_META = {"idle": (8, True), "run": (10, True), "attack1": (12, False), "attack2": (12, False)}
-KINDS = {"goblin": "goblin", "warrior": "goblin_warrior_new", "shaman": "goblin_shaman", "boss": "goblin_boss"}
+# New folders: the old goblin_warrior / goblin_archer folders (tinted Tiny Swords knight/archer
+# stand-ins) are left untouched and are no longer referenced by the game.
+KINDS = {"goblin": "goblin", "warrior": "goblin_axe_warrior", "shaman": "goblin_shaman", "boss": "goblin_boss"}
 
 
 def build_all():
