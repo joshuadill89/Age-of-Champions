@@ -43,6 +43,14 @@ var patrol_target: Vector2  = Vector2.ZERO
 var patrol_timer: float     = 0.0
 const PATROL_RADIUS: float  = 120.0
 const PATROL_WAIT: float    = 2.5
+var patrol_radius: float    = PATROL_RADIUS
+
+# Base guards and the boss (D-024): stay near their post, never join raids, and give up a chase
+# that would pull them more than LEASH_RADIUS from it.
+var is_guard: bool          = false
+const GUARD_RADIUS: float   = 60.0    # guards stand around their post
+const BOSS_LOITER_RADIUS: float = 100.0  # the boss wanders a bit more
+const LEASH_RADIUS: float   = 320.0
 
 # March: when set, enemy heads toward this target until something interrupts
 var march_target: Node      = null
@@ -166,8 +174,9 @@ func _march_tick(delta: float):
 		_move_to_pos(march_target.global_position)
 
 func _patrol_tick(delta: float):
-	# Check for players to aggro
-	var player = _find_nearest_player(aggro_radius)
+	# Check for players to aggro (a guard walking back from beyond its leash doesn't turn around)
+	var returning := is_guard and global_position.distance_to(patrol_origin) > LEASH_RADIUS * 0.8
+	var player = null if returning else _find_nearest_player(aggro_radius)
 	if player:
 		current_target = player
 		state = State.CHASE
@@ -185,6 +194,8 @@ func _patrol_tick(delta: float):
 		_move_to_pos(patrol_target)
 
 func _chase_tick():
+	if _past_leash():
+		return
 	# Lose aggro if target gone or too far
 	if not _target_valid():
 		current_target = null
@@ -217,6 +228,8 @@ func _attack_tick(delta: float):
 		current_target = null
 		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		return
+	if _past_leash():
+		return
 	var dist = PathfindingScript.distance_to_node(global_position, current_target)
 	if dist > attack_range + 20.0:
 		state = State.CHASE
@@ -232,6 +245,27 @@ func _attack_tick(delta: float):
 			if hp_a != null and hp_a <= 0 and hp_b != null and hp_b > 0:
 				combat_manager.resolve_kill_xp(self, current_target)
 
+## A guard that strayed too far from its post drops its target and walks back (D-024).
+func _past_leash() -> bool:
+	if not is_guard or global_position.distance_to(patrol_origin) <= LEASH_RADIUS:
+		return false
+	current_target = null
+	forced_target = null
+	state = State.PATROL
+	patrol_target = patrol_origin
+	patrol_timer = PATROL_WAIT
+	_move_to_pos(patrol_origin)
+	return true
+
+## Make this enemy a base guard posted at `post` (D-024).
+func make_guard(post: Vector2):
+	is_guard = true
+	march_target = null
+	patrol_origin = post
+	patrol_radius = BOSS_LOITER_RADIUS if enemy_type == EnemyType.GOBLIN_BOSS else GUARD_RADIUS
+	state = State.PATROL
+	_pick_patrol_target()
+
 func _flee_from_nearest_enemy():
 	var player = _find_nearest_player(500.0)
 	if player and not is_rooted:
@@ -241,7 +275,7 @@ func _flee_from_nearest_enemy():
 
 func _pick_patrol_target():
 	var angle = randf() * TAU
-	var dist  = randf_range(30.0, PATROL_RADIUS)
+	var dist  = randf_range(minf(30.0, patrol_radius * 0.5), patrol_radius)
 	patrol_target = patrol_origin + Vector2(cos(angle), sin(angle)) * dist
 	if _map_gen == null:
 		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")

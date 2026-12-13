@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "goblin_base", "hunting", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1170,10 +1170,9 @@ func scenario_win_condition():
 	g.enemy_type = 0  # regular goblin, left alive at the goblin base, far from the player's units
 	main.get_units_layer().add_child(g)
 	g.global_position = bases[0].global_position + Vector2(-60, 40)
-	var boss = EScript.new()
-	boss.enemy_type = 3  # GOBLIN_BOSS
-	main.get_units_layer().add_child(boss)
-	boss.global_position = bases[0].global_position + Vector2(60, 40)
+	var bosses := _bosses()
+	if not check(bosses.size() == 1, "REQ-FLOW-02", "the goblin boss exists from the start (D-024)"):
+		return
 	await frames(5)
 	check(not gm.game_won, "REQ-FLOW-02", "no victory while enemy buildings stand")
 	for b in bases:
@@ -1181,7 +1180,7 @@ func scenario_win_condition():
 	await wait(0.5)
 	check(get_tree().get_nodes_in_group("enemy_buildings").is_empty(), "REQ-FLOW-02", "enemy buildings destroyed")
 	check(not gm.game_won, "REQ-FLOW-02", "no victory while a boss is alive")
-	boss.die()
+	bosses[0].die()
 	await wait(0.5)
 	await snap("win_condition_end")
 	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
@@ -1720,6 +1719,8 @@ func scenario_fog_goblin_base():
 	var base = bases[0]
 	var bp: Vector2 = base.global_position
 	check(not fog.is_explored_at(bp), "REQ-FLOW-03", "the goblin base starts undiscovered (black fog)")
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: the base's guards hold still so they don't kill the scout
 	var v = null
 	for u in get_tree().get_nodes_in_group("villagers"):
 		if is_instance_valid(u):
@@ -1780,6 +1781,99 @@ func scenario_fog_goblin_base():
 	check(gm._get_unit_at(g.global_position) != g, "REQ-FLOW-04", "a hidden goblin can't be picked by a tap")
 	if is_instance_valid(g):
 		g.queue_free()
+
+func _bosses() -> Array:
+	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.enemy_type == 3)
+
+func _guards() -> Array:
+	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.is_guard and e.enemy_type != 3)
+
+func scenario_goblin_base():
+	## REQ-ENEMY-02 (D-024): the goblin base is a hall (600 HP) + 3 huts (250 HP), ~8 guards, and the boss
+	## loitering around it from the start; none of them leave. REQ-FLOW-02 (D-007): win once every goblin
+	## building and the boss are destroyed. Huts and the boss are tappable attack targets (D-015).
+	var halls := get_tree().get_nodes_in_group("enemy_base")
+	var huts := get_tree().get_nodes_in_group("goblin_huts")
+	if not check(halls.size() == 1, "REQ-ENEMY-02", "one goblin hall"):
+		return
+	var hall = halls[0]
+	var hp: Vector2 = hall.global_position
+	check(hall.max_health == 600.0 and hall.health == 600.0, "REQ-ENEMY-02", "goblin hall has 600 HP (%d/%d)" % [hall.health, hall.max_health])
+	check(huts.size() == 3, "REQ-ENEMY-02", "3 goblin huts around the hall (got %d)" % huts.size())
+	check(huts.all(func(h): return h.max_health == 250.0 and h.health == 250.0 and h.global_position.distance_to(hp) < 300.0),
+		"REQ-ENEMY-02", "each hut has 250 HP and stands near the hall")
+	check(get_tree().get_nodes_in_group("enemy_buildings").size() == 4, "REQ-FLOW-02", "hall + huts are the enemy buildings")
+	var guards := _guards()
+	var near := guards.filter(func(g): return g.global_position.distance_to(hp) < 300.0).size()
+	check(guards.size() >= 7 and guards.size() <= 9 and near == guards.size(), "REQ-ENEMY-02", "%d guards, %d within 300 px of the hall" % [guards.size(), near])
+	var bosses := _bosses()
+	if not check(bosses.size() == 1, "REQ-ENEMY-02", "exactly one goblin boss from the start (got %d)" % bosses.size()):
+		return
+	var boss = bosses[0]
+	check(boss.max_health == 600.0 and boss.base_attack_damage == 30.0, "REQ-ENEMY-02", "boss has 600 HP and 30 damage")
+	check(boss.is_guard and boss.global_position.distance_to(boss.patrol_origin) <= boss.patrol_radius + 8.0 \
+		and boss.patrol_origin.distance_to(hp) < 200.0, "REQ-ENEMY-02", "boss starts within its loiter radius at the base")
+	# Raid time: nobody leaves the base on their own (60 s of game time, before the first raid).
+	var t0: float = gm.game_time
+	var max_boss_d := 0.0
+	var max_guard_d := 0.0
+	Engine.time_scale = 20.0
+	while gm.game_time - t0 < 60.0:
+		await get_tree().process_frame
+		max_boss_d = maxf(max_boss_d, boss.global_position.distance_to(boss.patrol_origin))
+		for g in guards:
+			if is_instance_valid(g):
+				max_guard_d = maxf(max_guard_d, g.global_position.distance_to(hp))
+	Engine.time_scale = speed
+	check(max_boss_d <= boss.patrol_radius + 16.0, "REQ-ENEMY-02", "boss loiters within its radius for 60 s (max %d px)" % int(max_boss_d))
+	check(max_guard_d < 300.0 and guards.all(func(g): return is_instance_valid(g) and g.march_target == null),
+		"REQ-ENEMY-02", "guards stay at the base and don't march (max %d px from the hall)" % int(max_guard_d))
+	check(boss.march_target == null, "REQ-ENEMY-02", "the boss doesn't join raids")
+	# Touch: with a champion selected, tapping the boss and then a hut makes them its attack target.
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: the garrison holds still while the champion is next to it
+	var k = load("res://scripts/Champion.gd").new()
+	k.champion_class = 1  # Knight
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.global_position = _walkable_any(boss.global_position, 70, 160)
+	await frames(5)
+	await wait_until(func(): return gm.fog_of_war.is_visible_at(boss.global_position), 5.0)
+	camera.position = hp
+	await frames(3)
+	await snap("goblin_base")
+	await tap_world(k.global_position)
+	check(k in gm.get_selected_units(), "D-015", "tap selects the champion next to the goblin base")
+	await tap_world(boss.global_position)
+	check(k.current_target == boss, "REQ-CMB-02", "tapping the boss makes it the champion's attack target")
+	var hut = huts[0]
+	await tap_world(hut.global_position + Vector2(0, -8))
+	check(k.current_target == hut, "REQ-CMB-02", "tapping a hut makes it the champion's attack target")
+	k.queue_free()
+	await frames(2)
+	# Win condition (D-007): boss, then huts, then the hall; leftover guards don't matter.
+	boss.die()
+	await wait(0.5)
+	check(not gm.game_won, "REQ-FLOW-02", "no victory with the boss dead but buildings standing")
+	huts[0].take_damage(1.0e9, null)
+	huts[1].take_damage(1.0e9, null)
+	hall.take_damage(1.0e9, null)
+	await wait(6.0)  # the hall re-checks the win 5 s after it falls
+	check(not gm.game_won, "REQ-FLOW-02", "no victory while a hut stands")
+	huts[2].take_damage(1.0e9, null)
+	await wait(0.5)
+	check(_guards().size() > 0, "REQ-FLOW-02", "regular goblins are still alive")
+	check(gm.game_won, "REQ-FLOW-02", "victory once the hall, every hut and the boss are destroyed")
+
+func _walkable_any(near: Vector2, min_d: float, max_d: float) -> Vector2:
+	## Like walkable_spot, but the spot may still be in fog.
+	var mg = gm.map_generator
+	for ring in range(int(min_d), int(max_d), 10):
+		for a in range(0, 360, 20):
+			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(p)):
+				return p
+	return near + Vector2(min_d, 0)
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
