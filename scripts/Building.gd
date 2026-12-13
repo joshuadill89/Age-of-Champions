@@ -36,6 +36,19 @@ const MAX_LEVEL := 3
 var upgrade_time_total: float = 0.0  # > 0 while an upgrade runs
 var upgrade_time_left: float = 0.0
 
+# REQ-TC-05, REQ-TOWER-01 (D-023): Town Center and Guard Tower shoot arrows at enemies.
+const TC_ARROW_INTERVAL := 2.0
+const TC_ARROW_RANGE := 250.0
+const TC_ARROW_DAMAGE := 6.0
+const TC_LEVEL_DAMAGE_MULT := [1.0, 1.5, 2.0]
+const TC_MAX_HEALTH := [500.0, 750.0, 1000.0]  # REQ-TC-06 (D-023)
+const TOWER_ARROW_INTERVAL := 1.5
+const TOWER_ARROW_RANGE := 220.0
+const TOWER_ARROW_DAMAGE := [8.0, 12.0, 16.0]
+const ARROW_FLIGHT_TIME := 0.3
+var arrow_cooldown: float = 0.0
+var arrows_fired: int = 0
+
 signal construction_complete()
 signal building_destroyed()
 signal garrison_changed(units: Array)
@@ -196,6 +209,7 @@ func _get_building_size() -> Vector2:
 
 func _process(delta):
 	_update_health_bar()
+	_update_arrows(delta)
 	if is_upgrading():
 		upgrade_time_left -= delta
 		if upgrade_time_left <= 0.0:
@@ -436,6 +450,90 @@ func _finish_upgrade():
 	upgrade_time_total = 0.0
 	upgrade_time_left = 0.0
 	level = min(level + 1, MAX_LEVEL)
-	if building_type == BuildingType.TOWN_CENTER and game_manager:
-		game_manager.town_center_level = level
+	if building_type == BuildingType.TOWN_CENTER:
+		# REQ-TC-06 (D-023): max HP rises with level; the difference is added to current HP.
+		var new_max := town_center_max_health(level)
+		health += new_max - max_health
+		max_health = new_max
+		if game_manager:
+			game_manager.town_center_level = level
 	emit_signal("upgrade_finished", level)
+
+static func town_center_max_health(lv: int) -> float:
+	return TC_MAX_HEALTH[clampi(lv, 1, MAX_LEVEL) - 1]
+
+func shoots_arrows() -> bool:
+	return building_type == BuildingType.TOWN_CENTER or building_type == BuildingType.GUARD_TOWER
+
+func arrow_range() -> float:
+	return TC_ARROW_RANGE if building_type == BuildingType.TOWN_CENTER else TOWER_ARROW_RANGE
+
+func arrow_interval() -> float:
+	return TC_ARROW_INTERVAL if building_type == BuildingType.TOWN_CENTER else TOWER_ARROW_INTERVAL
+
+## D-023: TC = (6 + 1 per garrisoned villager) x level multiplier (the garrison bonus is added before
+## the multiplier); Guard Tower = 8 / 12 / 16 by level.
+func arrow_damage() -> float:
+	var i := clampi(level, 1, MAX_LEVEL) - 1
+	if building_type == BuildingType.TOWN_CENTER:
+		var g := mini(garrisoned_units.size(), 10)
+		return (TC_ARROW_DAMAGE + g) * TC_LEVEL_DAMAGE_MULT[i]
+	return TOWER_ARROW_DAMAGE[i]
+
+func _update_arrows(delta: float):
+	if not shoots_arrows() or build_state != BuildState.COMPLETE or health <= 0.0 or is_queued_for_deletion():
+		return
+	arrow_cooldown -= delta
+	if arrow_cooldown > 0.0:
+		return
+	var target := _nearest_enemy_in_range()
+	if target == null:
+		arrow_cooldown = 0.0  # stay ready: shoot as soon as an enemy comes in range
+		return
+	# Carry the frame overshoot (capped) so the rate stays right at low frame rates.
+	arrow_cooldown = arrow_interval() + maxf(arrow_cooldown, -0.5 * arrow_interval())
+	_fire_arrow(target)
+
+## Enemies only (goblins, boss): animals and player units are in other groups.
+func _nearest_enemy_in_range() -> Node2D:
+	var best: Node2D = null
+	var best_d := arrow_range()
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if not is_instance_valid(e) or e.is_queued_for_deletion():
+			continue
+		var d: float = global_position.distance_to(e.global_position)
+		if d <= best_d:
+			best_d = d
+			best = e
+	return best
+
+func _fire_arrow(target: Node2D):
+	arrows_fired += 1
+	var dmg := arrow_damage()
+	var start := global_position + Vector2(0, -_get_sprite_height() * 0.6)
+	var end := target.global_position + Vector2(0, -12)
+	var arrow := Node2D.new()
+	arrow.z_index = 800
+	arrow.scale = Vector2(2.0, 2.0)
+	var shaft := Polygon2D.new()
+	shaft.polygon = PackedVector2Array([Vector2(-12, -1), Vector2(8, -1), Vector2(8, 1), Vector2(-12, 1)])
+	shaft.color = Color(0.22, 0.13, 0.06)
+	arrow.add_child(shaft)
+	var head := Polygon2D.new()
+	head.polygon = PackedVector2Array([Vector2(8, -3), Vector2(13, 0), Vector2(8, 3)])
+	head.color = Color(0.75, 0.75, 0.8)
+	arrow.add_child(head)
+	var fletch := Polygon2D.new()
+	fletch.polygon = PackedVector2Array([Vector2(-12, -3), Vector2(-15, 0), Vector2(-12, 3)])
+	fletch.color = Color(0.95, 0.95, 0.95)
+	arrow.add_child(fletch)
+	var layer: Node = get_parent() if get_parent() else self
+	layer.add_child(arrow)
+	arrow.global_position = start
+	arrow.rotation = (end - start).angle()
+	var tw := arrow.create_tween()
+	tw.tween_property(arrow, "global_position", end, ARROW_FLIGHT_TIME)
+	var cm = get_node_or_null("/root/Main/GameManager/CombatManager")
+	if cm:  # the CombatManager outlives this building, so the hit still lands if the building falls mid-flight
+		tw.tween_callback(cm.building_arrow_hit.bind(target, dmg, weakref(self)))
+	tw.tween_callback(arrow.queue_free)

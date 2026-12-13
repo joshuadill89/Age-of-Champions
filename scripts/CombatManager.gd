@@ -135,6 +135,15 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 		reduction *= 0.7
 	return damage * (1.0 - reduction)
 
+## REQ-TC-05, REQ-TOWER-01 (D-023): a Town Center / Guard Tower arrow lands. Fixed damage (no miss, crit
+## or armor), enemies only; the damage number shows as usual (D-009).
+func building_arrow_hit(target: Variant, damage: float, attacker_ref: WeakRef):
+	if not is_instance_valid(target) or target.is_queued_for_deletion() or not target.is_in_group("enemy_units"):
+		return
+	var pos: Vector2 = target.global_position
+	target.take_damage(damage, attacker_ref.get_ref())
+	_spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
+
 func _spawn_floating_text(world_pos: Vector2, text: String, color: Color, bold: bool):
 	var lbl = Label.new()
 	lbl.text = text
