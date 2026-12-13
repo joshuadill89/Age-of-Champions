@@ -19,6 +19,16 @@ const STUMP_REGIONS: Array = [
 ]
 const WOOD_PILE_REGION: Rect2 = Rect2(1181,948,47,28)
 
+# Hunting (REQ-RES-02, D-019, D-022): an animal must be killed before its carcass can be gathered.
+const ANIMAL_HP: float = 25.0       # D-022
+const ANIMAL_FOOD: int = 30         # D-019
+const SHEEP_REGION: Rect2 = Rect2(963,932,45,44)
+var is_animal: bool = false
+var health: float = 0.0
+var max_health: float = 0.0
+var animal_sprite: Sprite2D = null
+var _hp_bar: ColorRect = null
+
 signal depleted(node: ResourceNode)
 signal amount_changed(amount: int, max_amt: int)
 
@@ -48,7 +58,59 @@ func get_resource_key() -> String:
 func can_gather() -> bool:
 	return current_amount > 0
 
+## Turn this node into a live animal with HP (MapGenerator calls this before adding it to the tree).
+func setup_animal(flip: bool):
+	is_animal = true
+	resource_type = Type.ANIMAL
+	resource_amount = ANIMAL_FOOD
+	max_amount = ANIMAL_FOOD
+	max_health = ANIMAL_HP
+	health = ANIMAL_HP
+	var tex: Texture2D = load(PROPS_PATH) as Texture2D
+	if tex:
+		animal_sprite = Sprite2D.new()
+		animal_sprite.texture = tex
+		animal_sprite.region_enabled = true
+		animal_sprite.region_rect = SHEEP_REGION
+		animal_sprite.flip_h = flip
+		animal_sprite.scale = Vector2(0.85, 0.85)
+		animal_sprite.position = Vector2(0, -SHEEP_REGION.size.y * 0.85 * 0.5 + 6.0)
+		add_child(animal_sprite)
+	var bg = ColorRect.new()
+	bg.color = Color(0.15, 0.15, 0.15); bg.size = Vector2(22, 3); bg.position = Vector2(-11, -38)
+	add_child(bg)
+	_hp_bar = ColorRect.new()
+	_hp_bar.color = Color(0.85, 0.2, 0.2); _hp_bar.size = Vector2(22, 3)
+	bg.add_child(_hp_bar)
+	bg.visible = false
+
+## A live animal still has HP: villagers must kill it before gathering (D-019).
+func is_alive_animal() -> bool:
+	return is_animal and health > 0.0
+
+## Villager hunting damage. The animal doesn't react (D-022: stands still and dies).
+func take_hunt_damage(amount: float):
+	if not is_alive_animal():
+		return
+	set_animal_health(health - amount)
+
+func set_animal_health(value: float):
+	health = clampf(value, 0.0, max_health)
+	if _hp_bar:
+		_hp_bar.size.x = 22.0 * health / max_health
+		_hp_bar.get_parent().visible = health > 0.0 and health < max_health
+	if health <= 0.0:
+		_become_carcass()
+
+func _become_carcass():
+	if animal_sprite:
+		animal_sprite.rotation = deg_to_rad(90.0 if animal_sprite.flip_h else -90.0)
+		animal_sprite.position = Vector2(0, -6)
+		animal_sprite.modulate = Color(0.75, 0.55, 0.5)
+
 func gather(amount: int) -> int:
+	if is_alive_animal():
+		return 0
 	# Always gather in multiples of 5
 	var rounded_amount = (amount / 5) * 5
 	if rounded_amount <= 0: rounded_amount = 5

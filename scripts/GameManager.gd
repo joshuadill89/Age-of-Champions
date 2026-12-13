@@ -64,6 +64,7 @@ func _setup_map():
 	map_generator = MapGeneratorScript.new()
 	map_generator.name = "MapGenerator"
 	add_child(map_generator)
+	map_generator.animal_seed = map_seed
 	map_generator.generate(main_scene.get_tile_map(), main_scene.get_decoration_layer())
 
 func _setup_fog_of_war():
@@ -678,6 +679,13 @@ func build_save_data() -> Dictionary:
 	for n in map_generator.resource_nodes:
 		amounts.append(n.current_amount if _alive(n) else 0)
 	d["resource_amounts"] = amounts
+	# Hurt animals keep their HP (D-022); same indices as resource_amounts.
+	var animal_hp := {}
+	for i in map_generator.resource_nodes.size():
+		var n = map_generator.resource_nodes[i]
+		if _alive(n) and n.is_animal and n.health < n.max_health:
+			animal_hp[str(i)] = n.health
+	d["animal_hp"] = animal_hp
 
 	var buildings: Array = []
 	var b_index := {}
@@ -804,6 +812,12 @@ func _restore_game(d: Dictionary):
 			n.current_amount = a
 			if n.resource_type == ResourceNode.Type.TREE:
 				n._show_chopped()
+	var animal_hp: Dictionary = d.get("animal_hp", {})
+	for k in animal_hp:
+		var i := int(k)
+		if i >= 0 and i < map_generator.resource_nodes.size() and _alive(map_generator.resource_nodes[i]) \
+				and map_generator.resource_nodes[i].is_animal:
+			map_generator.resource_nodes[i].set_animal_health(float(animal_hp[k]))
 
 	_setup_build_manager()
 	var ui = main_scene.get_game_ui()

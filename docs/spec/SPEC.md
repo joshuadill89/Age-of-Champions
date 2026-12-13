@@ -43,8 +43,8 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-RES-01 | Four resources: Food, Wood, Gold, Stone. | ✅ |
-| REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019; HP etc. open: #76)*. | 🟡 |
-| REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ❌ |
+| REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019)*. Animals have **25 HP**; villagers deal **5 damage/s** when hunting, only against animals (they can't attack goblins); an attacked animal does nothing and dies *(D-022)*. | ✅ |
+| REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ✅ |
 | REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**. | 🟡 |
 | REQ-RES-05 | Gold comes from gold deposits of varying sizes, **at least one close to the starting base**. | ✅ |
 | REQ-RES-06 | Stone comes from stone deposits of varying sizes, **at least one close to the starting base**. | ✅ |

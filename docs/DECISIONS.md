@@ -75,13 +75,16 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-019: Animals for hunting (owner, 2026-12-13, #67)
 - **Decision:** 1A 2A 3B. Each animal yields **30 food** (same as a farm, D-010). About **12 single animals + 3 herds of 3–5** across the map, with **one herd near the starting base**. Animals **have HP: villagers kill them first, then gather the carcass** (REQ-RES-02/03).
-- Animal HP, villager hunting damage and how an animal reacts are open: #76. Implementation: #77.
+- Animal HP, villager hunting damage and how an animal reacts: **D-022**. Implementation: #77.
 
 ### D-020: Defensive stance (owner, 2026-12-13, #71)
 - **Decision:** Option A, **follow the spec**. Defensive champions never start a fight: they only fight back against whoever attacks them, or an enemy the player taps (REQ-STANCE-DEF). The current 1.5× attack-range guard radius goes: #75.
 
 ### D-021: Discovered goblin base in explored fog (owner, 2026-12-13, #74)
 - **Decision:** Option 1. Once discovered, the goblin base **stays drawn, greyed out, in explored fog** (last-seen memory). Enemy units around it stay hidden (REQ-FLOW-04). No code change.
+
+### D-022: Hunting numbers (owner, 2026-12-13, [#76](https://github.com/joshuadill89/Age-of-Champions/issues/76), Q-006)
+- **Decision:** 1A 2A 3A. Animals have **25 HP**. Villagers deal **5 damage per second** when hunting, **only against animals** (villagers still can't attack goblins). An attacked animal **does nothing**: it stays put and dies (REQ-RES-02).
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
@@ -93,4 +96,4 @@ Until decided, agents must not change these behaviors.
 ## Open: questions the spec doesn't answer
 | ID | Question | Issue |
 |---|---|---|
-| Q-006 | Hunting numbers: animal HP, villager hunting damage, how an animal reacts when attacked | #76 |
+| | *(none open)* | |
