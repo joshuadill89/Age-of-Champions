@@ -942,13 +942,18 @@ func scenario_champion_orders():
 	var g = EScript.new()
 	g.enemy_type = 0
 	main.get_units_layer().add_child(g)
-	g.global_position = walkable_spot(k.global_position, 240, 400)
+	# Beyond melee reach (the knight must walk) but inside its vision: enemies
+	# hidden by fog can't be tapped (REQ-FLOW-04), and the tap would become a
+	# move order (which only passed while Defensive auto-attacked, before D-020).
+	g.global_position = walkable_spot(k.global_position, 120, 170)
 	g.set_process(false)  # a dummy: stands still, does not fight back
 	g.max_health = 100000.0; g.health = 100000.0  # survives, so the fight goes on
 	await frames(5)
+	await wait_until(func(): return g.visible, 5.0)
 	var ghp0: float = g.health
 	await tap_world(k.global_position)
 	await tap_world(g.global_position)
+	check(k.get("_ordered_target") == g, "REQ-CMB-02", "tapping a visible enemy with a champion selected orders an attack")
 	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 25.0)
 	if not check(ok, "REQ-CMB-02", "Defensive melee champion walks to the tapped enemy and damages it"):
 		return
