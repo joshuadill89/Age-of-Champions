@@ -86,6 +86,15 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-022: Hunting numbers (owner, 2026-12-13, [#76](https://github.com/joshuadill89/Age-of-Champions/issues/76), Q-006)
 - **Decision:** 1A 2A 3A. Animals have **25 HP**. Villagers deal **5 damage per second** when hunting, **only against animals** (villagers still can't attack goblins). An attacked animal **does nothing**: it stays put and dies (REQ-RES-02).
 
+### D-023: Defensive arrows and Town Center HP (owner, 2026-12-13, in chat)
+- **Decision (Medium):** The **Town Center** shoots an arrow every **2 s** for **6 damage**, range **250 px**; **+1 damage per garrisoned villager** (max 10 villagers, so max +10); damage **x1.5 at L2** and **x2 at L3** (REQ-TC-05). The **Guard Tower** shoots every **1.5 s**, range **220 px**, for **8 / 12 / 16 damage** at L1 / L2 / L3 (REQ-TOWER-01). Arrows target enemies only.
+- **Town Center HP:** **500 / 750 / 1000** at L1 / L2 / L3 (REQ-TC-06).
+
+### D-024: Goblin base and boss (owner, 2026-12-13, in chat)
+- **Base:** a main **goblin hall (600 HP)** plus **3 goblin huts (250 HP each)** around it, and about **8 goblins standing guard** (REQ-ENEMY-02).
+- **Boss:** present **from the start of the game**, **loitering around the goblin base** and guarding it; it does **not** join raids. **600 HP, 30 damage** (today's boss numbers). The boss no longer spawns after wave 8.
+- You win by destroying every goblin building **and** the boss (D-007).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
