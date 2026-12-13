@@ -901,8 +901,11 @@ func scenario_combat():
 	var g = EScript.new()
 	g.enemy_type = 0
 	main.get_units_layer().add_child(g)
-	g.global_position = walkable_spot(k.global_position, 240, 400)  # outside aggro range: knight must be ordered
+	# Inside the knight's vision: enemies hidden by fog can't be tapped
+	# (REQ-FLOW-04), and the tap would become a move order (#73).
+	g.global_position = walkable_spot(k.global_position, 120, 170)
 	await frames(5)
+	await wait_until(func(): return is_instance_valid(g) and g.visible, 5.0)
 	var ghp0: float = g.health
 	await tap_world(k.global_position)
 	check(gm.get_selected_units().has(k), "REQ-CMB-02", "tapping a champion selects it")
@@ -913,6 +916,7 @@ func scenario_combat():
 	# the tap landing. The pursuit after the order is what this scenario tests.
 	g.set_process(false)
 	await tap_world(g.global_position)
+	check(k.get("_ordered_target") == g, "REQ-CMB-02", "tapping a visible enemy with a champion selected orders an attack")
 	if is_instance_valid(g):
 		g.set_process(true)
 	await snap("combat_start")
