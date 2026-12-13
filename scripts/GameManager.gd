@@ -210,6 +210,10 @@ func _update_fog_of_war():
 			var vr = building.get("vision_radius") if building.get("vision_radius") != null else 200.0
 			vision_sources.append({"pos": building.global_position, "radius": vr})
 	fog_of_war.update_vision(vision_sources)
+	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e):
+			e.visible = fog_of_war.is_visible_at(e.global_position)
 
 func _check_lose_condition():
 	if game_lost or game_won:
@@ -506,7 +510,8 @@ func _get_unit_at(world_pos: Vector2):
 		var d = unit.global_position.distance_to(world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	for unit in get_tree().get_nodes_in_group("enemy_units"):
-		if not is_instance_valid(unit): continue
+		# Enemies hidden by fog can't be tapped (REQ-FLOW-04)
+		if not is_instance_valid(unit) or not unit.visible: continue
 		var d = unit.global_position.distance_to(world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	return closest
