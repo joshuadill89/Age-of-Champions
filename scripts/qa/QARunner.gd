@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1889,3 +1889,37 @@ func scenario_save_load():
 	await snap("loaded_from_start")
 	SaveGame.remove(QA_SAVE)
 	Engine.time_scale = speed
+
+func scenario_save_load_raid():
+	## REQ-FLOW-09 / #66 AC3: enemies raiding the base keep raiding after a load, even when the save is
+	## made while they are fighting (CHASE/ATTACK) rather than walking (MARCHING).
+	var sname := "qa_save_raid"
+	SaveGame.remove(sname)
+	var tc := town_center()
+	var v0 = get_tree().get_nodes_in_group("villagers")[0]
+	var raiders: Array = []
+	for i in 3:
+		var e = Enemy.new()
+		e.enemy_type = Enemy.EnemyType.GOBLIN
+		main.get_units_layer().add_child(e)
+		e.global_position = walkable_spot(tc.global_position, 200, 320)
+		e.set_march_target(tc)
+		raiders.append(e)
+	# One raider is mid-fight with a villager, like a raid that met a defender on the way.
+	raiders[1].current_target = v0
+	raiders[1].state = Enemy.State.CHASE
+	await frames(2)
+	var states := raiders.map(func(e): return Enemy.State.keys()[e.state])
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s' with 3 raiders (states %s)" % [sname, states])
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
+		return
+	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loaded '%s'" % sname):
+		return
+	var tc2 := town_center()
+	var lost: Array = []
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e) and e.global_position.distance_to(tc2.global_position) < 400.0 and e.march_target != tc2:
+			lost.append("%s (%s)" % [e.unit_name, Enemy.State.keys()[e.state]])
+	check(lost.is_empty(), "REQ-FLOW-09", "raiders near the base still march on the Town Center after load (lost their target: %s)" % [lost])
+	SaveGame.remove(sname)
