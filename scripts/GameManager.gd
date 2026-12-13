@@ -752,7 +752,7 @@ func build_save_data() -> Dictionary:
 		if not _alive(en) or en.state == Enemy.State.DEAD:
 			continue
 		enemies.append({"type": int(en.enemy_type), "pos": _v2(en.global_position), "health": en.health,
-			"patrol_origin": _v2(en.patrol_origin), "march": en.state == Enemy.State.MARCHING})
+			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target)})  # raiders mid-fight keep raiding
 	d["enemies"] = enemies
 
 	for base in get_tree().get_nodes_in_group("enemy_base"):
