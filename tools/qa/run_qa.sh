@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 mkdir -p "$OUT"
 LOG="$OUT/godot.log"
 
-ARGS=(--path "$ROOT" --resolution 1280x720 -- --qa="$SCEN" --qa-out="$OUT" --qa-seed="$SEED" --qa-speed=4)
+ARGS=(--path "$ROOT" --resolution 1280x720 ${QA_MAX_FPS:+--max-fps "$QA_MAX_FPS"} -- --qa="$SCEN" --qa-out="$OUT" --qa-seed="$SEED" --qa-speed="${QA_SPEED:-4}")
 if command -v xvfb-run >/dev/null 2>&1 && [ -z "${QA_HEADLESS:-}" ]; then
   timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --rendering-driver opengl3 "${ARGS[@]}" >"$LOG" 2>&1
 else
@@ -60,7 +60,7 @@ for s in r['results']:
         if c['ok']: continue
         ki=known_issue(s['scenario'],c)
         if ki: known_fail+=1; bad.append(f"`{c['req']}` {c['msg']} (known: {ki})")
-        else: new_fail+=1; bad.append(f"**`{c['req']}` {c['msg']}**")
+        else: new_fail+=1; bad.append(f"**`{c['req']}` {c['msg']}**" + (f"<br><sub>diag: {c['diag']}</sub>" if c.get('diag') else ""))
     icon='✅' if s['passed'] else ('🟡' if all('(known:' in b for b in bad) else '❌')
     rows.append(f"| {s['scenario']} | {icon} | {'<br>'.join(bad)} |")
 viol=[v for v in r['invariant_violations'] if not any(k.get("scenario")=="*invariant*" and k.get("msg_contains","") in v['msg'] for k in known)]
@@ -76,6 +76,14 @@ open(sys.argv[3],"w").write("pass" if ok else "fail")
 PY
   else
     echo "**Result:** ❌ no report produced (Godot exit code $CODE). See godot.log."
+    # Agents can't download CI artifacts, so put the end of the log (QA steps + crash backtrace) in the summary.
+    echo
+    echo "<details><summary>Last lines of godot.log</summary>"
+    echo
+    echo '```'
+    grep -v "^ALSA lib" "$LOG" | tail -n 60
+    echo '```'
+    echo "</details>"
   fi
   echo
   echo "**Script errors in log:** $NERR new, $NKNOWN known (tracked in tools/qa/known_issues.json)"

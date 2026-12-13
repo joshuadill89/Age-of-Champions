@@ -31,9 +31,15 @@ var garrisoned_units: Array = []
 var max_garrison: int = 0  # 0 = cannot garrison
 var trained_count: int = 0  # For military buildings - champions trained so far
 
+# REQ-BLD-04/05/06 (D-017): timed upgrades, no villagers needed.
+const MAX_LEVEL := 3
+var upgrade_time_total: float = 0.0  # > 0 while an upgrade runs
+var upgrade_time_left: float = 0.0
+
 signal construction_complete()
 signal building_destroyed()
 signal garrison_changed(units: Array)
+signal upgrade_finished(new_level: int)
 
 func _ready():
 	game_manager = get_node_or_null("/root/Main/GameManager")
@@ -167,6 +173,10 @@ func _get_building_color() -> Color:
 		BuildingType.SANCTUM:       return Color(0.65, 0.6, 0.5)
 	return Color(0.5, 0.5, 0.5)
 
+# Footprint (width, height) of the isometric base diamond; used for tap picking.
+func get_footprint_size() -> Vector2:
+	return _get_building_size()
+
 func _get_building_size() -> Vector2:
 	match building_type:
 		BuildingType.TOWN_CENTER:   return Vector2(56, 40)
@@ -186,6 +196,10 @@ func _get_building_size() -> Vector2:
 
 func _process(delta):
 	_update_health_bar()
+	if is_upgrading():
+		upgrade_time_left -= delta
+		if upgrade_time_left <= 0.0:
+			_finish_upgrade()
 	if sprite_view:
 		var frac = health / max_health if max_health > 0 else 0.0
 		sprite_view.update_fx(delta, frac, build_state == BuildState.COMPLETE)
@@ -335,3 +349,93 @@ func get_build_cost() -> Dictionary:
 		BuildingType.GROVE:       return {"wood": 30, "stone": 30}
 		BuildingType.SANCTUM:     return {"wood": 30, "stone": 30}
 	return {}
+
+
+# ─── Upgrades: REQ-BLD-04/05/06, REQ-MIL-01, REQ-TC-04, D-017 ───
+
+func has_levels() -> bool:
+	# Houses and Farms have no levels in the spec.
+	return building_type not in [BuildingType.HOUSE, BuildingType.FARM]
+
+func is_military() -> bool:
+	return building_type in [BuildingType.BARRACKS, BuildingType.ARCHERY_RANGE, BuildingType.WIZARDS_TOWER,
+		BuildingType.THIEVES_DEN, BuildingType.GROVE, BuildingType.SANCTUM]
+
+func is_upgrading() -> bool:
+	return upgrade_time_total > 0.0
+
+func upgrade_progress() -> float:
+	return 1.0 - upgrade_time_left / upgrade_time_total if is_upgrading() else 0.0
+
+# Cost of the next level, or {} when there is none.
+func get_upgrade_cost() -> Dictionary:
+	if not has_levels() or level >= MAX_LEVEL:
+		return {}
+	var next := level + 1
+	if building_type == BuildingType.TOWN_CENTER:  # REQ-TC-04
+		var each := 200 if next == 2 else 500
+		return {"food": each, "wood": each, "gold": each, "stone": each}
+	if is_military():  # REQ-MIL-01
+		var n := 40 if next == 2 else 50
+		return {"wood": n, "stone": n}
+	var out := {}  # REQ-BLD-05: L2 = 2x, L3 = 3x build cost
+	var base := get_build_cost()
+	for k in base:
+		out[k] = base[k] * next
+	return out
+
+# D-017: 30 s to L2, 60 s to L3.
+func get_upgrade_time() -> float:
+	return 30.0 if level + 1 == 2 else 60.0
+
+# REQ-TC-04: champions needed for the Town Center's next level.
+func get_upgrade_champions_needed() -> int:
+	if building_type != BuildingType.TOWN_CENTER:
+		return 0
+	return 4 if level == 1 else 10
+
+static func town_center_level(tree: SceneTree) -> int:
+	var lv := 1
+	for tc in tree.get_nodes_in_group("town_centers"):
+		if is_instance_valid(tc) and tc.get("build_state") == BuildState.COMPLETE:
+			lv = maxi(lv, int(tc.level))
+	return lv
+
+static func player_champion_count(tree: SceneTree) -> int:
+	return tree.get_nodes_in_group("player_units").filter(
+		func(u): return is_instance_valid(u) and not u.is_in_group("villagers")).size()
+
+# Why the upgrade can't start right now, or "" when it can.
+func upgrade_block_reason() -> String:
+	if build_state != BuildState.COMPLETE or not has_levels():
+		return "Not upgradable"
+	if level >= MAX_LEVEL:
+		return "Max level"
+	if is_upgrading():
+		return "Upgrading"
+	if building_type != BuildingType.TOWN_CENTER and level + 1 > town_center_level(get_tree()):
+		return "Needs Town Center Lv%d" % (level + 1)  # REQ-BLD-04
+	var need := get_upgrade_champions_needed()
+	if need > 0 and player_champion_count(get_tree()) < need:
+		return "Needs %d champions" % need
+	if game_manager and not game_manager.can_afford(get_upgrade_cost()):
+		return "Not enough resources"
+	return ""
+
+# Pays the cost once and starts the timer. Returns false if not allowed.
+func start_upgrade() -> bool:
+	if upgrade_block_reason() != "":
+		return false
+	if not game_manager or not game_manager.spend_resources(get_upgrade_cost()):
+		return false
+	upgrade_time_total = get_upgrade_time()
+	upgrade_time_left = upgrade_time_total
+	return true
+
+func _finish_upgrade():
+	upgrade_time_total = 0.0
+	upgrade_time_left = 0.0
+	level = min(level + 1, MAX_LEVEL)
+	if building_type == BuildingType.TOWN_CENTER and game_manager:
+		game_manager.town_center_level = level
+	emit_signal("upgrade_finished", level)

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432">
+ <defs><radialGradient id="bg" cx="50%" cy="42%" r="70%"><stop offset="0" stop-color="#6fd0e8"/><stop offset="1" stop-color="#2f6fa8"/></radialGradient></defs>
+ <rect width="432" height="432" fill="url(#bg)"/>
+ <g fill="none" stroke="#ffffff" stroke-opacity=".18" stroke-width="26"><circle cx="216" cy="226" r="150"/></g>
+ <!-- plume -->
+ <path d="M206 112 C170 60 214 30 262 44 C306 56 318 100 300 128 C286 110 264 104 246 118 C238 102 222 100 206 112Z" fill="#e2463f" stroke="#2a2238" stroke-width="10" stroke-linejoin="round"/>
+ <path d="M236 70 C258 62 284 72 290 96" fill="none" stroke="#ff8a7a" stroke-width="9" stroke-linecap="round"/>
+ <!-- helm -->
+ <path d="M132 214 C132 146 170 112 216 112 C262 112 300 146 300 214 L300 300 C300 326 282 340 256 340 L176 340 C150 340 132 326 132 300Z" fill="#f2c14e" stroke="#2a2238" stroke-width="12" stroke-linejoin="round"/>
+ <path d="M158 210 C160 160 186 134 216 132" fill="none" stroke="#fff1b8" stroke-width="12" stroke-linecap="round"/>
+ <path d="M300 214 L300 300 C300 326 282 340 256 340 L236 340 C262 330 276 312 276 290 L276 214 C276 170 262 140 240 124 C276 134 300 168 300 214Z" fill="#c9922a"/>
+ <!-- visor cross -->
+ <path d="M206 200 h20 v40 h40 v20 h-40 v52 h-20 v-52 h-40 v-20 h40z" fill="#2a2238" stroke="#2a2238" stroke-width="6" stroke-linejoin="round"/>
+ <!-- rivets -->
+ <g fill="#2a2238"><circle cx="158" cy="300" r="7"/><circle cx="274" cy="300" r="7"/></g>
+</svg>

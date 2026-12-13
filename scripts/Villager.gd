@@ -24,6 +24,7 @@ var gather_duration: float = 4.0
 var build_target: Node = null
 var build_rate: float = 20.0
 var garrison_target: Node = null
+const HUNT_DPS: float = 5.0  # D-022: hunting damage per second, only against animals
 
 # A* movement
 var waypoints: Array = []
@@ -144,7 +145,8 @@ func _update_movement(delta):
 	var step = dir.normalized()
 	if step.length() > 0.01:
 		_last_move_dir = step
-	var new_pos = global_position + step * move_speed * delta
+	# Never step past the waypoint: at low FPS one step can exceed the arrive radius (#36)
+	var new_pos = global_position + step * min(move_speed * delta, dist)
 	new_pos.x = clamp(new_pos.x, -1200.0, 1200.0)
 	new_pos.y = clamp(new_pos.y, -200.0, 1400.0)
 	global_position = new_pos
@@ -228,6 +230,10 @@ func _update_action(delta):
 			is_moving_to_target = false
 			if carry_amount >= carry_capacity:
 				_start_returning()
+				return
+			# Hunting: kill the animal first, then gather the carcass (D-019, D-022)
+			if current_resource.has_method("is_alive_animal") and current_resource.is_alive_animal():
+				current_resource.take_hunt_damage(HUNT_DPS * delta)
 				return
 			gather_timer += delta
 			var duration = gather_duration * (2.0 if carry_type == "food" else 1.0)
@@ -341,6 +347,8 @@ func _find_nearest_resource(res_type: String, exclude: Node = null) -> Node:
 		if not node.has_method("get_resource_key"): continue
 		if node.get_resource_key() != res_type: continue
 		if node == exclude: continue
+		# Only an explicit tap starts a hunt; idle villagers don't chase live animals.
+		if node.has_method("is_alive_animal") and node.is_alive_animal(): continue
 		var d = global_position.distance_to(node.global_position)
 		if d < best_dist:
 			best_dist = d
@@ -420,7 +428,7 @@ func set_selected(value: bool):
 	selected = value
 	if selection_indicator: selection_indicator.visible = value
 
-func take_damage(amount: float):
+func take_damage(amount: float, _attacker = null):
 	health -= amount
 	if health <= 0: die()
 
@@ -449,6 +457,9 @@ func get_status_text() -> String:
 			return "Moving"
 		State.GATHERING:
 			if carry_amount > 0: return "Carrying %d %s" % [carry_amount, carry_type.capitalize()]
+			if current_resource and is_instance_valid(current_resource) and current_resource.has_method("is_alive_animal") \
+					and current_resource.is_alive_animal():
+				return "Hunting"
 			match carry_type:
 				"food":  return "Gathering Food"
 				"gold":  return "Mining Gold"

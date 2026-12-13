@@ -35,21 +35,74 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-006: Later, not now (from project history)
 - Web/HTML5 and multiplayer (Oct 2026 chat) and PixelLab-generated art (Dec 2026 chat) are **future** topics, not in scope until the owner raises them.
 
+### D-007: Win condition (owner, 2026-12-12, #3, C-001)
+- **Decision:** Option A, **follow the spec**. The player wins once all enemy **buildings and bosses** are destroyed; leftover regular goblins don't matter (REQ-FLOW-02).
+
+### D-008: Warlock / Paladin unlock level (owner, 2026-12-12, #4, C-002)
+- **Decision:** Option B. Keep both trainable at building **level 1 for now**. Apply the level-2 lock (REQ-WIZ-01, REQ-BARR-01) in the same PR that adds building upgrades (REQ-BLD-04). The Sanctum rule for Paladins stays.
+
+### D-009: Damage number colors (owner, 2026-12-12, #5, C-003)
+- **Decision:** Option A, **follow the spec**. All damage numbers red; critical hits red **and bold** (and a bit larger so they read on a phone); healing green (REQ-CMB-04).
+
+### D-010: Farm yield (owner, 2026-12-12, #6, C-004)
+- **Decision:** Option B. A farm yields **30 food** total (the current game), not the doc's 50. Owner's reason: from playing it, 30 was best for balance because of how quickly villagers gather it. REQ-FARM-01 updated.
+
+### D-011: Smoke Bomb numbers (owner, 2026-12-12, #7, Q-001)
+- **Decision:** Accepted the suggestion: Smoke Bomb lasts **6 seconds** with a **5-minute cooldown** (REQ-THIEF-03).
+
+### D-012: Rogue types (owner, 2026-12-12, #8, Q-002)
+- **Decision:** Rogue damage type **Melee**, armor type **Leather** (REQ-CLS-ROGUE).
+
+### D-013: Goblin raid timing (owner, 2026-12-12, #9, Q-003)
+- **Decision:** Option B. First goblin wave at **5 minutes**, then one every **90 seconds** (REQ-ENEMY-01).
+
+### D-014: Quit (owner, 2026-12-12, #10, Q-004)
+- **Decision:** Option A. **Quit returns to the start screen** (once it exists, REQ-FLOW-10); the start screen has its own Exit. Until the start screen exists, Quit keeps closing the app.
+
+### D-015: Touch target size (owner, 2026-12-12, #2)
+- **Decision:** Make the buttons bigger so they're easy to tap on a phone: at least **48 px** at 1280x720 (CLAUDE.md rule; REQ-CORE-02).
+
+### D-016: Game numbers (owner, 2026-12-12, #14, Q-005)
+- **Decision:** Use the **v5 numbers** (the owner's Phase4_v5 build, merged in #15) for HP, damage, attack range and speed, armor and magic bypass, and enemy stats. `docs/spec/NUMBERS.md` lists them and is now part of the spec; QA may assert them. Later decisions still apply (farm 30 food: D-010; raids at 5 min / 90 s: D-013).
+- Values the doc and v5 don't set (ability damage, XP curve, tower and building HP, construction times; see NUMBERS.md "Not yet specified") stay as the game has them until the owner sets them.
+
+### D-017: Building upgrade time (owner, 2026-12-12, #45)
+- **Decision:** Option B. An upgrade is **timed and needs no villagers**: tap Upgrade, pay, and it finishes on its own. Times: **30 s for L2, 60 s for L3** (the values proposed in #45; the owner may change them).
+- While an upgrade runs, the building's info panel shows an **upgrade progress bar**.
+
+### D-018: Garrison by touch (owner, 2026-12-12, #49)
+- **Decision:** Option B. With villagers selected, the command panel shows a **Garrison** button (at least 48 px, D-015) that sends them into the nearest Town Center with room (REQ-VIL-04). Tapping buildings keeps its current meaning (selects a completed building; builds a construction site, #46).
+
+### D-019: Animals for hunting (owner, 2026-12-13, #67)
+- **Decision:** 1A 2A 3B. Each animal yields **30 food** (same as a farm, D-010). About **12 single animals + 3 herds of 3–5** across the map, with **one herd near the starting base**. Animals **have HP: villagers kill them first, then gather the carcass** (REQ-RES-02/03).
+- Animal HP, villager hunting damage and how an animal reacts: **D-022**. Implementation: #77.
+
+### D-020: Defensive stance (owner, 2026-12-13, #71)
+- **Decision:** Option A, **follow the spec**. Defensive champions never start a fight: they only fight back against whoever attacks them, or an enemy the player taps (REQ-STANCE-DEF). The current 1.5× attack-range guard radius goes: #75.
+
+### D-021: Discovered goblin base in explored fog (owner, 2026-12-13, #74)
+- **Decision:** Option 1. Once discovered, the goblin base **stays drawn, greyed out, in explored fog** (last-seen memory). Enemy units around it stay hidden (REQ-FLOW-04). No code change.
+
+### D-022: Hunting numbers (owner, 2026-12-13, [#76](https://github.com/joshuadill89/Age-of-Champions/issues/76), Q-006)
+- **Decision:** 1A 2A 3A. Animals have **25 HP**. Villagers deal **5 damage per second** when hunting, **only against animals** (villagers still can't attack goblins). An attacked animal **does nothing**: it stays put and dies (REQ-RES-02).
+
+### D-023: Defensive arrows and Town Center HP (owner, 2026-12-13, in chat)
+- **Decision (Medium):** The **Town Center** shoots an arrow every **2 s** for **6 damage**, range **250 px**; **+1 damage per garrisoned villager** (max 10 villagers, so max +10); damage **x1.5 at L2** and **x2 at L3** (REQ-TC-05). The **Guard Tower** shoots every **1.5 s**, range **220 px**, for **8 / 12 / 16 damage** at L1 / L2 / L3 (REQ-TOWER-01). Arrows target enemies only.
+- **Town Center HP:** **500 / 750 / 1000** at L1 / L2 / L3 (REQ-TC-06).
+
+### D-024: Goblin base and boss (owner, 2026-12-13, in chat)
+- **Base:** a main **goblin hall (600 HP)** plus **3 goblin huts (250 HP each)** around it, and about **8 goblins standing guard** (REQ-ENEMY-02).
+- **Boss:** present **from the start of the game**, **loitering around the goblin base** and guarding it; it does **not** join raids. **600 HP, 30 damage** (today's boss numbers). The boss no longer spawns after wave 8.
+- You win by destroying every goblin building **and** the boss (D-007).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
 | ID | Spec says | Game does now | Issue |
 |---|---|---|---|
-| C-001 | REQ-FLOW-02: win when all enemy **buildings and bosses** are destroyed | Win when the goblin base is destroyed **and every goblin** is dead | #3 |
-| C-002 | REQ-WIZ-01 / REQ-BARR-01: Warlocks and Paladins unlock at **building level 2** | Available at level 1 (building upgrades don't exist yet; the Sanctum rule for Paladins is enforced) | #4 |
-| C-003 | REQ-CMB-04: damage numbers **red**, crits **bold** | Normal hits yellow, crits red, crits not bold | #5 |
-| C-004 | REQ-FARM-01: farm total yield **50 food** | 30 food | #6 |
+| | *(none open)* | | |
 
 ## Open: questions the spec doesn't answer
 | ID | Question | Issue |
 |---|---|---|
-| Q-001 | Smoke Bomb (Thieves Den L3): duration and cooldown? | #7 |
-| Q-002 | Rogue damage type and armor type? | #8 |
-| Q-003 | Goblin raid timing: currently first wave 60 s after start, then every 45 s, boss after wave 8. Keep? | #9 |
-| Q-005 | Numbers pass: confirm or adjust the current values for HP, damage, armor, gather rates, ability effects (`docs/spec/NUMBERS.md`) | #14 |
-| Q-004 | "Quit" currently closes the app. Should it return to a start screen instead (once one exists)? | #10 |
+| | *(none open)* | |

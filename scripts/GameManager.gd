@@ -23,6 +23,10 @@ var game_time: float = 0.0
 var is_paused: bool = false
 var game_won: bool  = false
 var game_lost: bool = false
+# REQ-FLOW-08/09: the map is generated from this seed, so a save stores it and a load rebuilds the same map.
+var map_seed: int = 0
+var _load_data: Dictionary = {}
+var setup_done: bool = false  # starting entities spawned or save restored
 
 # Enemy wave state
 const FIRST_WAVE_DELAY: float = 180.0  # 3 min before goblin base sends first wave
@@ -39,6 +43,10 @@ signal game_over(player_won: bool)
 
 func initialize(main: Node2D):
 	main_scene = main
+	_load_data = SaveGame.pending
+	SaveGame.pending = {}
+	map_seed = int(_load_data["map_seed"]) if not _load_data.is_empty() else randi()
+	seed(map_seed)
 	_setup_combat_manager()
 	_setup_map()
 	_setup_fog_of_war()
@@ -56,6 +64,7 @@ func _setup_map():
 	map_generator = MapGeneratorScript.new()
 	map_generator.name = "MapGenerator"
 	add_child(map_generator)
+	map_generator.animal_seed = map_seed
 	map_generator.generate(main_scene.get_tile_map(), main_scene.get_decoration_layer())
 
 func _setup_fog_of_war():
@@ -72,7 +81,11 @@ func _setup_fog_of_war():
 		fog_of_war.reveal_starting_area(start_pos, 8)
 	_setup_minimap()
 	await get_tree().process_frame
-	_spawn_starting_entities()
+	if _load_data.is_empty():
+		_spawn_starting_entities()
+	else:
+		_restore_game(_load_data)
+		_load_data = {}
 
 func _spawn_starting_entities():
 	var start_pos = map_generator.get_start_position() if map_generator else Vector2.ZERO
@@ -100,7 +113,14 @@ func _spawn_starting_entities():
 		main_scene.get_units_layer().add_child(v)
 		update_population(1)
 
-	# Build Manager
+	_setup_build_manager()
+
+	# Place Goblin Base on opposite side of map
+	await get_tree().process_frame
+	_spawn_goblin_base(start_pos)
+	setup_done = true
+
+func _setup_build_manager():
 	var BuildManagerScript = load("res://scripts/BuildManager.gd")
 	build_manager = BuildManagerScript.new()
 	build_manager.name = "BuildManager"
@@ -109,10 +129,6 @@ func _spawn_starting_entities():
 	var ui = main_scene.get_game_ui()
 	if ui and ui.has_method("setup_build_manager"):
 		ui.setup_build_manager(build_manager)
-
-	# Place Goblin Base on opposite side of map
-	await get_tree().process_frame
-	_spawn_goblin_base(start_pos)
 
 func _spawn_goblin_base(start_pos: Vector2):
 	# Place base in tile space: pick a corner offset 13 tiles diagonally from start.
@@ -141,6 +157,9 @@ func _spawn_goblin_base(start_pos: Vector2):
 				break
 		if found: break
 
+	_place_goblin_base(target_tile)
+
+func _place_goblin_base(target_tile: Vector2i) -> Node:
 	var base_pos = map_generator.tile_to_world(target_tile)
 	var GoblinBaseScript = load("res://scripts/GoblinBase.gd")
 	var goblin_base = GoblinBaseScript.new()
@@ -155,6 +174,7 @@ func _spawn_goblin_base(start_pos: Vector2):
 			var ty = target_tile.y + fy
 			if tx >= 0 and tx < MAP_WIDTH and ty >= 0 and ty < MAP_HEIGHT:
 				map_generator.walkable[tx][ty] = false
+	return goblin_base
 
 func _setup_minimap():
 	var MinimapScript = load("res://scripts/Minimap.gd")
@@ -210,6 +230,10 @@ func _update_fog_of_war():
 			var vr = building.get("vision_radius") if building.get("vision_radius") != null else 200.0
 			vision_sources.append({"pos": building.global_position, "radius": vr})
 	fog_of_war.update_vision(vision_sources)
+	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e):
+			e.visible = fog_of_war.is_visible_at(e.global_position)
 
 func _check_lose_condition():
 	if game_lost or game_won:
@@ -227,11 +251,15 @@ func _check_lose_condition():
 func check_win_condition():
 	if game_won or game_lost:
 		return
-	var enemy_bases = get_tree().get_nodes_in_group("enemy_base")
-	var enemy_units = get_tree().get_nodes_in_group("enemy_units")
-	if enemy_bases.size() == 0 and enemy_units.size() == 0:
-		game_won = true
-		emit_signal("game_over", true)
+	# REQ-FLOW-02 (D-007): win once all enemy buildings and bosses are destroyed;
+	# leftover regular goblins don't matter.
+	if get_tree().get_nodes_in_group("enemy_buildings").size() > 0:
+		return
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if e.get("enemy_type") == Enemy.EnemyType.GOBLIN_BOSS:
+			return
+	game_won = true
+	emit_signal("game_over", true)
 
 func _on_enemy_base_destroyed():
 	# Give player some time to mop up remaining goblins, then check win
@@ -240,12 +268,37 @@ func _on_enemy_base_destroyed():
 # ─────────────────────────────────────────────────────────────────────────
 #  Input handling
 # ─────────────────────────────────────────────────────────────────────────
+const UNIT_TAP_RADIUS: float = 32.0  # about a villager sprite; taps on a unit pick the unit
+
 func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	if build_manager and build_manager.is_in_build_mode:
 		build_manager.try_place_building(world_pos)
 		return
 	var tapped_unit = _get_unit_at(world_pos)
 	var tapped_building = _get_building_at(world_pos)
+	# When both a unit and a building are in reach, the object the finger is
+	# actually on wins: compare the unit's distance with the distance to the
+	# building's footprint (0 when the tap is inside it). Issue #1.
+	if tapped_unit != null and tapped_building != null:
+		# A tap right on a unit's body always picks the unit (villagers stand on the TC's base when they spawn).
+		var unit_d: float = tapped_unit.global_position.distance_to(world_pos)
+		if unit_d > UNIT_TAP_RADIUS and _distance_to_footprint(tapped_building, world_pos) <= unit_d:
+			tapped_unit = null
+		else:
+			tapped_building = null
+
+	# With villagers selected, a tap on a resource node or a completed farm is a
+	# gather order, even next to a building or another villager (issue #25,
+	# REQ-VIL-02). A tap closer to a unit than to the resource still selects it.
+	if _selection_can_gather():
+		var resource = _get_farm_resource(tapped_building)
+		if resource == null:
+			resource = _get_resource_at(world_pos)
+		if resource != null and _tap_prefers_resource(resource, world_pos, tapped_unit, tapped_building):
+			for unit in selected_units:
+				if is_instance_valid(unit) and unit.has_method("command_gather"):
+					unit.command_gather(resource)
+			return
 
 	if tapped_unit != null and tapped_unit.is_in_group("player_units"):
 		_deselect_all()
@@ -255,6 +308,11 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 			for unit in selected_units:
 				if unit.has_method("set_attack_target"):
 					unit.set_attack_target(tapped_unit)
+	elif tapped_building != null and tapped_building.is_in_group("player_buildings") \
+			and tapped_building.get("build_state") == 1 and _selection_can_build():
+		# With villagers selected, a tap on your own construction site sends them
+		# to build it; a phone has no right-click (issue #46, REQ-VIL-03, REQ-BLD-03).
+		_command_selected_build(tapped_building)
 	elif tapped_building != null and tapped_building.is_in_group("player_buildings"):
 		_deselect_all()
 		_select_building(tapped_building)
@@ -267,11 +325,72 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	else:
 		var resource = _get_resource_at(world_pos)
 		if resource and selected_units.size() > 0:
+			# Villagers gather; champions can't, so they walk to the spot.
 			for unit in selected_units:
 				if unit.has_method("command_gather"):
 					unit.command_gather(resource)
+				elif is_instance_valid(unit) and unit.has_method("move_to"):
+					unit.move_to(world_pos)
+		elif _selection_can_move():
+			# A tap on open ground moves the selected units there; on a phone
+			# there is no right-click, so this is the only move order
+			# (REQ-CMB-02, owner playtest).
+			_move_selected_units(world_pos)
 		else:
 			_deselect_all()
+
+func _selection_can_move() -> bool:
+	for unit in selected_units:
+		if is_instance_valid(unit) and unit.has_method("move_to"):
+			return true
+	return false
+
+func _selection_can_build() -> bool:
+	for unit in selected_units:
+		if is_instance_valid(unit) and unit.has_method("command_build"):
+			return true
+	return false
+
+# Selected villagers build the site; ones already building it stay on it.
+func _command_selected_build(site: Node):
+	for unit in selected_units:
+		if not is_instance_valid(unit) or not unit.has_method("command_build"):
+			continue
+		if unit.get("build_target") == site and unit.get("state") == 3:  # Villager.State.BUILDING
+			continue
+		unit.command_build(site)
+
+func _selection_can_gather() -> bool:
+	for unit in selected_units:
+		if is_instance_valid(unit) and unit.has_method("command_gather"):
+			return true
+	return false
+
+# The food node of a completed player farm, or null.
+func _get_farm_resource(building):
+	if building == null or not building.is_in_group("player_buildings"):
+		return null
+	if building.get("building_type") != 2 or building.get("build_state") != 2:
+		return null
+	for child in building.get_children():
+		if child.has_method("can_gather") and child.can_gather() and child.has_method("get_resource_key") and child.get_resource_key() == "food":
+			return child
+	return null
+
+func _tap_prefers_resource(resource: Node, world_pos: Vector2, tapped_unit, tapped_building) -> bool:
+	var res_d: float = resource.global_position.distance_to(world_pos)
+	if tapped_unit != null:
+		# Enemies are attacked; a player unit wins when the tap is closer to it than to the resource.
+		if tapped_unit.is_in_group("enemy_units"):
+			return false
+		return res_d <= tapped_unit.global_position.distance_to(world_pos)
+	if tapped_building != null:
+		if tapped_building.is_in_group("enemy_buildings"):
+			return false
+		if resource.get_parent() == tapped_building:
+			return true  # the tapped building is the farm itself
+		return res_d <= _distance_to_footprint(tapped_building, world_pos)
+	return true
 
 func handle_right_click(world_pos: Vector2):
 	if selected_units.size() > 0:
@@ -311,6 +430,43 @@ func _handle_building_tap(tapped_building: Node):
 							break
 			elif unit.has_method("command_garrison") and max_g != null and max_g > 0 and bstate == 2:
 				unit.command_garrison(tapped_building)
+
+# D-018 / REQ-VIL-04: the Garrison button sends each selected villager into the nearest completed
+# Town Center with room (max_garrison, counting villagers already on their way). Returns how many were sent.
+func garrison_selected_villagers() -> int:
+	var tcs: Array = []
+	for tc in get_tree().get_nodes_in_group("town_centers"):
+		if is_instance_valid(tc) and tc.is_in_group("player_buildings") and tc.get("build_state") == 2 \
+				and tc.get("max_garrison") != null and tc.max_garrison > 0:
+			tcs.append(tc)
+	var room := {}
+	for tc in tcs:
+		room[tc] = tc.max_garrison - tc.garrisoned_units.size()
+	for v in get_tree().get_nodes_in_group("villagers"):
+		var gt = v.get("garrison_target")
+		if gt != null and is_instance_valid(gt) and room.has(gt) and not selected_units.has(v):
+			room[gt] -= 1
+	var sent := 0
+	for unit in selected_units:
+		if not is_instance_valid(unit) or not unit.is_in_group("villagers") or not unit.has_method("command_garrison"):
+			continue
+		if unit.get("state") == 6:  # Villager.State.GARRISONED: already inside
+			continue
+		var best = null
+		var best_d := INF
+		for tc in tcs:
+			if room[tc] <= 0:
+				continue
+			var d: float = unit.global_position.distance_to(tc.global_position)
+			if d < best_d:
+				best_d = d
+				best = tc
+		if best == null:
+			continue
+		room[best] -= 1
+		unit.command_garrison(best)
+		sent += 1
+	return sent
 
 func _move_selected_units(target_pos: Vector2):
 	if map_generator:
@@ -369,11 +525,13 @@ func _get_unit_at(world_pos: Vector2):
 	var closest = null
 	var closest_dist = 44.0
 	for unit in get_tree().get_nodes_in_group("player_units"):
-		if not is_instance_valid(unit): continue
+		# Garrisoned villagers are hidden inside the Town Center: a tap there is on the building (#49)
+		if not is_instance_valid(unit) or not unit.visible: continue
 		var d = unit.global_position.distance_to(world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	for unit in get_tree().get_nodes_in_group("enemy_units"):
-		if not is_instance_valid(unit): continue
+		# Enemies hidden by fog can't be tapped (REQ-FLOW-04)
+		if not is_instance_valid(unit) or not unit.visible: continue
 		var d = unit.global_position.distance_to(world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	return closest
@@ -399,6 +557,19 @@ func _get_building_at(world_pos: Vector2):
 		var d = building.global_position.distance_to(world_pos)
 		if d < closest_dist: closest_dist = d; closest = building
 	return closest
+
+# Distance from world_pos to a building's isometric footprint diamond (0 inside).
+func _distance_to_footprint(building: Node, world_pos: Vector2) -> float:
+	var local = (world_pos - building.global_position).abs()
+	var half = Vector2.ZERO
+	if building.has_method("get_footprint_size"):
+		half = building.get_footprint_size() / 2.0
+	if half.x <= 0.0 or half.y <= 0.0:
+		return local.length()
+	if local.x / half.x + local.y / half.y <= 1.0:
+		return 0.0
+	var edge = Geometry2D.get_closest_point_to_segment(local, Vector2(half.x, 0), Vector2(0, half.y))
+	return local.distance_to(edge)
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Resources / Population
@@ -442,6 +613,14 @@ func update_population_cap(delta: int):
 	emit_signal("population_changed", population, population_cap)
 
 func notify_game_over(player_won: bool):
+	# Record the result so game_won/game_lost match the game-over screen
+	# (the destroyed Town Center is freed before _check_lose_condition runs).
+	if game_won or game_lost:
+		return
+	if player_won:
+		game_won = true
+	else:
+		game_lost = true
 	emit_signal("game_over", player_won)
 
 func pause_game():
@@ -451,3 +630,325 @@ func pause_game():
 func resume_game():
 	is_paused = false
 	get_tree().paused = false
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Save / load (REQ-FLOW-08, REQ-FLOW-09, #66)
+#  A save holds the map seed (the map is regenerated from it) plus everything that changed on it.
+# ─────────────────────────────────────────────────────────────────────────
+static func _v2(v: Vector2) -> Array:
+	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01)]
+
+static func _to_v2(a) -> Vector2:
+	return Vector2(float(a[0]), float(a[1])) if a is Array and a.size() >= 2 else Vector2.ZERO
+
+static func _farm_food(b: Node) -> Node:
+	for child in b.get_children():
+		if child.has_meta("is_farm") and is_instance_valid(child) and not child.is_queued_for_deletion():
+			return child
+	return null
+
+static func _alive(n) -> bool:
+	return n != null and is_instance_valid(n) and not n.is_queued_for_deletion()
+
+func save_game(save_name: String) -> String:
+	if not setup_done:
+		return "Game not ready"
+	return SaveGame.write(save_name, build_save_data())
+
+func build_save_data() -> Dictionary:
+	var d := {
+		"map_seed": map_seed,
+		"game_time": game_time,
+		"resources": resources.duplicate(),
+		"population": population,
+		"population_cap": population_cap,
+		"town_center_level": town_center_level,
+	}
+	var cam: Camera2D = main_scene.get_camera()
+	d["camera"] = {"pos": _v2(cam.position), "zoom": cam.zoom.x}
+
+	# Fog of war: explored (or visible) tiles, x-major.
+	var fog := ""
+	for x in fog_of_war.map_width:
+		for y in fog_of_war.map_height:
+			fog += "0" if fog_of_war.fog_state[x][y] == fog_of_war.FOG_HIDDEN else "1"
+	d["fog"] = fog
+
+	# Map resource nodes by generation order; 0 = used up.
+	var amounts: Array = []
+	for n in map_generator.resource_nodes:
+		amounts.append(n.current_amount if _alive(n) else 0)
+	d["resource_amounts"] = amounts
+	# Hurt animals keep their HP (D-022); same indices as resource_amounts.
+	var animal_hp := {}
+	for i in map_generator.resource_nodes.size():
+		var n = map_generator.resource_nodes[i]
+		if _alive(n) and n.is_animal and n.health < n.max_health:
+			animal_hp[str(i)] = n.health
+	d["animal_hp"] = animal_hp
+
+	var buildings: Array = []
+	var b_index := {}
+	for b in get_tree().get_nodes_in_group("player_buildings"):
+		if not _alive(b) or not b.has_method("get_build_cost"):
+			continue
+		b_index[b] = buildings.size()
+		var e := {
+			"type": int(b.building_type), "pos": _v2(b.global_position),
+			"health": b.health, "max_health": b.max_health, "state": int(b.build_state),
+			"level": b.level, "up_total": b.upgrade_time_total, "up_left": b.upgrade_time_left,
+			"trained": b.trained_count, "max_garrison": b.max_garrison,
+		}
+		var vt = b.get_node_or_null("TrainingTimer")
+		if vt:
+			e["train_villager"] = vt.time_left
+		var ct = b.get_node_or_null("ChampTrainingTimer")
+		if ct:
+			e["train_champion"] = {"class": str(b.get_meta("training_class", "")), "left": ct.time_left}
+		var farm = _farm_food(b)
+		if farm:
+			e["food"] = farm.current_amount
+		buildings.append(e)
+	d["buildings"] = buildings
+
+	var villagers: Array = []
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if not _alive(v):
+			continue
+		var e := {
+			"name": str(v.name), "unit_name": v.unit_name, "pos": _v2(v.global_position), "health": v.health,
+			"state": int(v.state), "carry": v.carry_amount, "carry_type": v.carry_type, "gather_timer": v.gather_timer,
+		}
+		var r = v.current_resource
+		if _alive(r):
+			var i: int = map_generator.resource_nodes.find(r)
+			if i >= 0:
+				e["res_map"] = i
+			elif b_index.has(r.get_parent()):
+				e["res_farm"] = b_index[r.get_parent()]
+		if _alive(v.build_target) and b_index.has(v.build_target):
+			e["build"] = b_index[v.build_target]
+		if _alive(v.garrison_target) and b_index.has(v.garrison_target):
+			e["garrison"] = b_index[v.garrison_target]
+		if v.state == Villager.State.GARRISONED:
+			for b in b_index:
+				if b.garrisoned_units.has(v):
+					e["garrison"] = b_index[b]
+		if v.state == Villager.State.MOVING and not v.waypoints.is_empty():
+			e["dest"] = _v2(v.waypoints.back())
+		villagers.append(e)
+	d["villagers"] = villagers
+
+	var champions: Array = []
+	for c in get_tree().get_nodes_in_group("champions"):
+		if not _alive(c) or c.state == Champion.State.DEAD:
+			continue
+		var e := {
+			"class": int(c.champion_class), "name": str(c.name), "unit_name": c.unit_name,
+			"pos": _v2(c.global_position), "health": c.health, "role": c.current_role,
+			"role_levels": c.role_levels.duplicate(), "role_xp": c.role_xp.duplicate(), "stance": c.stance,
+		}
+		if c.state == Champion.State.MOVING and c._ordered_move and not c.waypoints.is_empty():
+			e["dest"] = _v2(c.waypoints.back())
+		champions.append(e)
+	d["champions"] = champions
+
+	var graves: Array = []
+	for g in get_tree().get_nodes_in_group("graves"):
+		if _alive(g):
+			graves.append({"pos": _v2(g.global_position), "class": int(g.get_meta("champ_class_enum", -1)),
+				"name": str(g.get_meta("saved_name", "Champion"))})
+	d["graves"] = graves
+
+	var enemies: Array = []
+	for en in get_tree().get_nodes_in_group("enemy_units"):
+		if not _alive(en) or en.state == Enemy.State.DEAD:
+			continue
+		enemies.append({"type": int(en.enemy_type), "pos": _v2(en.global_position), "health": en.health,
+			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target)})  # raiders mid-fight keep raiding
+	d["enemies"] = enemies
+
+	for base in get_tree().get_nodes_in_group("enemy_base"):
+		if _alive(base) and not base.is_destroyed:
+			d["goblin_base"] = {"pos": _v2(base.global_position), "health": base.health,
+				"wave_timer": base.wave_timer, "wave_number": base.wave_number, "boss_spawned": base.boss_spawned}
+			break
+	return d
+
+func _restore_game(d: Dictionary):
+	game_time = float(d.get("game_time", 0.0))
+	var res: Dictionary = d.get("resources", {})
+	for k in resources:
+		resources[k] = int(res.get(k, 0))
+	population = int(d.get("population", 0))
+	population_cap = int(d.get("population_cap", 5))
+	town_center_level = int(d.get("town_center_level", 1))
+	var cam: Camera2D = main_scene.get_camera()
+	var cd: Dictionary = d.get("camera", {})
+	if cd.has("pos"):
+		cam.position = _to_v2(cd["pos"])
+		var z := float(cd.get("zoom", 1.0))
+		cam.zoom = Vector2(z, z)
+		cam.reset_smoothing()
+
+	var fog: String = d.get("fog", "")
+	var fh: int = fog_of_war.map_height
+	if fog.length() == fog_of_war.map_width * fh:
+		for x in fog_of_war.map_width:
+			for y in fh:
+				if fog[x * fh + y] == "1" and fog_of_war.fog_state[x][y] == fog_of_war.FOG_HIDDEN:
+					fog_of_war.fog_state[x][y] = fog_of_war.FOG_EXPLORED
+
+	var amounts: Array = d.get("resource_amounts", [])
+	for i in mini(amounts.size(), map_generator.resource_nodes.size()):
+		var n = map_generator.resource_nodes[i]
+		if not _alive(n):
+			continue
+		var a := int(amounts[i])
+		if a <= 0:
+			n.remove_from_group("resource_nodes")
+			n._on_depleted()
+		elif a < n.current_amount:
+			n.current_amount = a
+			if n.resource_type == ResourceNode.Type.TREE:
+				n._show_chopped()
+	var animal_hp: Dictionary = d.get("animal_hp", {})
+	for k in animal_hp:
+		var i := int(k)
+		if i >= 0 and i < map_generator.resource_nodes.size() and _alive(map_generator.resource_nodes[i]) \
+				and map_generator.resource_nodes[i].is_animal:
+			map_generator.resource_nodes[i].set_animal_health(float(animal_hp[k]))
+
+	_setup_build_manager()
+	var ui = main_scene.get_game_ui()
+	var blds: Array = []
+	for e in d.get("buildings", []):
+		var b = build_manager._create_building_instance(int(e["type"]))
+		b.max_health = float(e.get("max_health", b.max_health))
+		b.max_garrison = int(e.get("max_garrison", 0))
+		b.level = int(e.get("level", 1))
+		b.trained_count = int(e.get("trained", 0))
+		b.upgrade_time_total = float(e.get("up_total", 0.0))
+		b.upgrade_time_left = float(e.get("up_left", 0.0))
+		b.position = _to_v2(e["pos"])
+		if int(e.get("state", 2)) == Building.BuildState.COMPLETE:
+			b.build_state = Building.BuildState.COMPLETE
+		else:
+			b.start_construction()
+		b.health = float(e.get("health", b.max_health))
+		main_scene.get_buildings_layer().add_child(b)
+		if b.build_state == Building.BuildState.COMPLETE and b.building_type == Building.BuildingType.FARM:
+			b._create_farm_resource()
+			var farm = _farm_food(b)
+			if farm and e.has("food"):
+				farm.current_amount = int(e["food"])
+		if ui:
+			if e.has("train_villager"):
+				ui.start_villager_training(b, float(e["train_villager"]))
+			if e.has("train_champion"):
+				var cname := str(e["train_champion"].get("class", ""))
+				var cenum := 1
+				for ci in 8:
+					if Champion.class_name_from_enum(ci) == cname:
+						cenum = ci
+				ui.start_champion_training(b, cenum, cname, float(e["train_champion"].get("left", 10.0)))
+		blds.append(b)
+
+	var gb = d.get("goblin_base", null)
+	if gb is Dictionary:
+		var pos := _to_v2(gb["pos"])
+		var base = _place_goblin_base(map_generator.world_to_tile(pos))
+		base.global_position = pos
+		base.health = float(gb.get("health", base.max_health))
+		base.wave_timer = float(gb.get("wave_timer", base.wave_timer))
+		base.wave_number = int(gb.get("wave_number", 0))
+		base.boss_spawned = bool(gb.get("boss_spawned", false))
+
+	var VillagerScript = load("res://scripts/Villager.gd")
+	for e in d.get("villagers", []):
+		var v = VillagerScript.new()
+		v.name = str(e.get("name", "Villager"))
+		v.unit_name = str(e.get("unit_name", "Villager"))
+		v.position = _to_v2(e["pos"])
+		main_scene.get_units_layer().add_child(v)
+		v.health = float(e.get("health", v.max_health))
+		var st := int(e.get("state", 0))
+		var bi := int(e.get("build", e.get("garrison", -1)))
+		var bld = blds[bi] if bi >= 0 and bi < blds.size() else null
+		match st:
+			Villager.State.MOVING:
+				if e.has("dest"):
+					v.move_to(_to_v2(e["dest"]))
+			Villager.State.GATHERING, Villager.State.RETURNING:
+				var r = null
+				if e.has("res_map"):
+					var ri := int(e["res_map"])
+					if ri >= 0 and ri < map_generator.resource_nodes.size() and _alive(map_generator.resource_nodes[ri]) \
+							and map_generator.resource_nodes[ri].is_in_group("resource_nodes"):
+						r = map_generator.resource_nodes[ri]
+				elif e.has("res_farm"):
+					var fi := int(e["res_farm"])
+					if fi >= 0 and fi < blds.size():
+						r = _farm_food(blds[fi])
+				v.current_resource = r
+				v.carry_type = str(e.get("carry_type", ""))
+				v.carry_amount = int(e.get("carry", 0))
+				v.gather_timer = float(e.get("gather_timer", 0.0))
+				v.set_state(st)
+			Villager.State.BUILDING:
+				if bld:
+					v.build_target = bld
+					v.set_state(st)
+			Villager.State.GARRISONING:
+				if bld:
+					v.garrison_target = bld
+					v.set_state(st)
+			Villager.State.GARRISONED:
+				if bld:
+					bld.garrisoned_units.append(v)
+					v.visible = false
+					v.set_state(st)
+
+	for e in d.get("champions", []):
+		var c = Champion.new()
+		c.champion_class = int(e.get("class", 1))
+		c.unit_name = str(e.get("unit_name", "Champion"))
+		c.name = str(e.get("name", "Champion"))
+		c.position = _to_v2(e["pos"])
+		main_scene.get_units_layer().add_child(c)
+		var rl: Dictionary = e.get("role_levels", {})
+		for r in rl:
+			c.role_levels[r] = int(rl[r])
+		var rx: Dictionary = e.get("role_xp", {})
+		for r in rx:
+			c.role_xp[r] = float(rx[r])
+		var role := str(e.get("role", c.current_role))
+		if role in c.available_roles:
+			c.current_role = role
+		c.stance = str(e.get("stance", c.stance))
+		c.max_health = c._get_max_health_for_role(c.current_role)
+		c.health = minf(float(e.get("health", c.max_health)), c.max_health)
+		c._refresh_abilities()
+		if e.has("dest"):
+			c.move_to(_to_v2(e["dest"]))
+
+	for e in d.get("graves", []):
+		var g = Champion.make_grave(int(e.get("class", -1)), str(e.get("name", "Champion")))
+		main_scene.get_units_layer().add_child(g)
+		g.global_position = _to_v2(e["pos"])
+
+	var tcs := get_tree().get_nodes_in_group("town_centers")
+	for e in d.get("enemies", []):
+		var en = Enemy.new()
+		en.enemy_type = int(e.get("type", 0))
+		en.position = _to_v2(e["pos"])
+		main_scene.get_units_layer().add_child(en)
+		en.health = minf(float(e.get("health", en.max_health)), en.max_health)
+		en.patrol_origin = _to_v2(e.get("patrol_origin", e["pos"]))
+		if e.get("march", false) and not tcs.is_empty():
+			en.set_march_target(tcs[0])
+
+	setup_done = true
+	await get_tree().process_frame  # GameUI connects its signals one frame after it is ready
+	emit_signal("resources_changed", resources)
+	emit_signal("population_changed", population, population_cap)

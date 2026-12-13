@@ -27,10 +27,20 @@ var build_manager: Node = null
 var current_selected = null
 var build_panel: PanelContainer = null
 var resource_msg_label: Label = null
+var resource_msg_panel: PanelContainer = null
+var _resource_msg_serial := 0
 var cancel_build_button: Button = null
+var garrison_button: Button = null
 var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
+
+# D-015 / REQ-CORE-02: every button at least 48 px at 1280x720; button text at least 12.
+const TOUCH_MIN := 48
+const BTN_FONT := 12
+# #57: the resource bar starts inside the phone's safe area (camera cutout, rounded corners) plus padding.
+const BAR_PAD := 16
+const BAR_GAP := 32
 
 func _ready():
 	# Make UI panels consume mouse events so they don't reach the game world
@@ -43,11 +53,15 @@ func _ready():
 	pause_button.pressed.connect(_on_pause_pressed)
 	$PauseMenu/PauseVBox/ResumeButton.pressed.connect(_on_resume_pressed)
 	$PauseMenu/PauseVBox/QuitButton.pressed.connect(_on_quit_pressed)
+	$PauseMenu/PauseVBox/SaveButton.pressed.connect(_on_save_pressed)
+	$PauseMenu/PauseVBox/LoadButton.pressed.connect(_on_load_pressed)
 	$GameOverScreen/VBox/NewGameButton.pressed.connect(_on_new_game_pressed)
 	$GameOverScreen/VBox/ExitButton.pressed.connect(_on_exit_pressed)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_menu.process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	apply_safe_area()
+	get_viewport().size_changed.connect(apply_safe_area)
 	await get_tree().process_frame
 	game_manager = get_node_or_null("/root/Main/GameManager")
 	if game_manager:
@@ -56,6 +70,30 @@ func _ready():
 		game_manager.unit_selected.connect(_on_unit_selected)
 		game_manager.unit_deselected.connect(_on_unit_deselected)
 		game_manager.game_over.connect(_on_game_over)
+
+# #57 / REQ-CORE-02: keep the resource bar and Pause button clear of the display cutout and rounded
+# corners. DisplayServer gives the safe area in window pixels; the UI works in 1280x720-based units.
+func apply_safe_area():
+	var left := 0.0
+	var right := 0.0
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if win.x > 0 and safe.size.x > 0:
+		var wpos := DisplayServer.window_get_position()
+		var to_ui: float = get_viewport().get_visible_rect().size.x / float(win.x)
+		left = clampf(safe.position.x - wpos.x, 0.0, win.x * 0.25) * to_ui
+		right = clampf((wpos.x + win.x) - safe.end.x, 0.0, win.x * 0.25) * to_ui
+	layout_resource_bar(left, right)
+
+func layout_resource_bar(left_inset: float, right_inset: float):
+	var bar: PanelContainer = $ResourceBar
+	var sb: StyleBox = bar.get_theme_stylebox("panel").duplicate()
+	sb.content_margin_left = left_inset + BAR_PAD
+	sb.content_margin_right = right_inset + BAR_PAD
+	bar.add_theme_stylebox_override("panel", sb)
+	$ResourceBar/HBoxContainer.add_theme_constant_override("separation", BAR_GAP)
+	pause_button.offset_left = -88 - right_inset
+	pause_button.offset_right = -8 - right_inset
 
 func _on_resources_changed(resources: Dictionary):
 	food_label.text = "Food: %d" % resources.get("food", 0)
@@ -74,6 +112,7 @@ func _on_unit_selected(units: Array):
 	var all_villagers = units.size() > 0 and units.all(func(u): return u.is_in_group("villagers"))
 	if build_panel:
 		build_panel.visible = all_villagers or _is_in_build_mode
+	_refresh_garrison_button()
 	if units.size() == 1:
 		current_selected = units[0]
 		info_panel.visible = true
@@ -96,6 +135,21 @@ func _hide_panels():
 	current_selected = null
 	if build_panel and not _is_in_build_mode:
 		build_panel.visible = false
+	_refresh_garrison_button()
+
+# D-018 / REQ-VIL-04: the Garrison button shows only while villagers are selected.
+func _refresh_garrison_button():
+	if not garrison_button:
+		return
+	var has_vil = game_manager != null and game_manager.get_selected_units().any(
+		func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
+	garrison_button.visible = has_vil
+
+func _on_garrison_pressed():
+	if not game_manager or not game_manager.has_method("garrison_selected_villagers"):
+		return
+	if game_manager.garrison_selected_villagers() == 0:
+		_show_resource_msg("No Town Center with room")
 
 func _rebuild_info_panel():
 	if not current_selected or not is_instance_valid(current_selected):
@@ -121,6 +175,13 @@ func _rebuild_info_panel():
 	if unit.has_method("get_property"):
 		current_role = unit.get_property("current_role") if unit.get_property("current_role") else ""
 	unit_role_label.text = "Role: %s" % current_role
+
+	# #55: role and stance rows are unit-only; buildings lay out their status and actions in one column.
+	var is_building = unit.has_method("garrison_unit")
+	for row in [$InfoPanel/InfoContent/RoleLabel, role_buttons, $InfoPanel/InfoContent/StanceLabel, stance_buttons]:
+		row.visible = not is_building
+	unit_role_label.visible = not is_building  # "Role: Barracks" means nothing for a building (owner playtest)
+	abilities_container.columns = 1 if is_building else 3
 
 	var is_champion = unit.has_method("get_current_level")
 	level_label.visible = is_champion
@@ -157,7 +218,7 @@ func _build_dynamic_buttons(unit):
 	for role in available_roles:
 		var btn = Button.new()
 		btn.text = role
-		btn.custom_minimum_size = Vector2(60, 28)
+		btn.custom_minimum_size = Vector2(60, TOUCH_MIN)
 		if role == current_role: btn.modulate = Color(1,1,0)
 		var r = role
 		btn.pressed.connect(func():
@@ -175,7 +236,7 @@ func _build_dynamic_buttons(unit):
 			if stance == "Aggressive" and current_role == "Healer": continue
 			var btn = Button.new()
 			btn.text = stance
-			btn.custom_minimum_size = Vector2(70, 28)
+			btn.custom_minimum_size = Vector2(70, TOUCH_MIN)
 			if stance == current_stance: btn.modulate = Color(1,1,0)
 			var s = stance
 			btn.pressed.connect(func():
@@ -189,7 +250,9 @@ func _build_dynamic_buttons(unit):
 func _build_building_buttons(building):
 	var btype = building.get("building_type")
 	var bstate = building.get("build_state")
-	var to_add: Array = []
+	var to_add: Array = []    # status lines (build state, garrison, farm food), grouped at the top
+	var actions: Array = []   # action buttons, below one separator, in one column (#55)
+	var ungarrison_btn: Button = null
 
 	var status_lbl = Label.new()
 	status_lbl.name = "ConstructionLbl"
@@ -213,9 +276,10 @@ func _build_building_buttons(building):
 			if gcount > 0:
 				var ug = Button.new()
 				ug.text = "Ungarrison All"
-				ug.custom_minimum_size = Vector2(130, 28)
+				ug.custom_minimum_size = Vector2(130, TOUCH_MIN)
+				ug.add_theme_font_size_override("font_size", BTN_FONT)  # same text size as the other actions
 				ug.pressed.connect(func(): _ungarrison_all(building))
-				to_add.append(ug)
+				ungarrison_btn = ug
 
 		if btype == 2:  # FARM
 			for child in building.get_children():
@@ -227,8 +291,9 @@ func _build_building_buttons(building):
 						to_add.append(fl)
 						break
 
-		if btype == 0:  # TOWN CENTER
-			to_add.append(HSeparator.new())
+		if btype != 0 and ungarrison_btn:
+			actions.append(ungarrison_btn)
+		if btype == 0:  # TOWN CENTER: Train Villager, Ungarrison All, Upgrade
 			var gm = get_node_or_null("/root/Main/GameManager")
 			var food_amt = gm.get_resources().get("food", 0) if gm else 0
 			var pop = gm.population if gm else 0
@@ -239,54 +304,49 @@ func _build_building_buttons(building):
 				prog_lbl.name = "TrainingLbl"
 				prog_lbl.text = "Training villager... %.1fs" % timer_node.time_left
 				prog_lbl.add_theme_font_size_override("font_size", 11)
-				to_add.append(prog_lbl)
+				actions.append(prog_lbl)
 				var prog_bar = ProgressBar.new()
 				prog_bar.name = "TrainingBar"
 				prog_bar.max_value = 8.0
 				prog_bar.value = 8.0 - timer_node.time_left
 				prog_bar.custom_minimum_size = Vector2(160, 16)
-				to_add.append(prog_bar)
+				actions.append(prog_bar)
 			else:
 				var can_train = food_amt >= 20 and pop < cap
 				var cv = Button.new()
 				cv.text = "Train Villager (20 Food)"
-				cv.custom_minimum_size = Vector2(160, 30)
-				cv.add_theme_font_size_override("font_size", 11)
+				cv.custom_minimum_size = Vector2(160, TOUCH_MIN)
+				cv.add_theme_font_size_override("font_size", BTN_FONT)
 				cv.disabled = not can_train
+				_readable_when_disabled(cv)
 				cv.pressed.connect(func(): _train_villager(building))
-				to_add.append(cv)
-			var tc_lvl = building.get("level") if building.get("level") else 1
-			if tc_lvl < 3:
-				to_add.append(HSeparator.new())
-				var champs = get_tree().get_nodes_in_group("player_units").filter(
-					func(u): return not u.is_in_group("villagers"))
-				var need = 4 if tc_lvl == 1 else 10
-				var cost_each = 200 if tc_lvl == 1 else 500
-				var need_res = {"food":cost_each,"wood":cost_each,"gold":cost_each,"stone":cost_each}
-				var can_up = champs.size() >= need and (gm and gm.can_afford(need_res))
-				var up = Button.new()
-				up.text = "Upgrade Lv%d→%d\n%d each, %d champions" % [tc_lvl, tc_lvl+1, cost_each, need]
-				up.custom_minimum_size = Vector2(160, 42)
-				up.add_theme_font_size_override("font_size", 10)
-				up.disabled = not can_up
-				up.modulate = Color(1,1,1) if can_up else Color(0.6,0.6,0.6)
-				up.pressed.connect(func(): _upgrade_tc(building, gm, need_res))
-				to_add.append(up)
+				actions.append(cv)
+			if ungarrison_btn:
+				actions.append(ungarrison_btn)
+
+		# REQ-BLD-04/05/06 (D-017): every leveled building, the Town Center included
+		if building.has_method("has_levels") and building.has_levels():
+			_add_upgrade_ui(building, to_add, actions)
 
 		# Military buildings: add champion training UI
 		if btype in MILITARY_CONFIG:
-			to_add.append(HSeparator.new())
-			_add_military_training_buttons(building, btype, to_add)
+			_add_military_training_buttons(building, btype, actions)
 
+	if not actions.is_empty():
+		to_add.append(HSeparator.new())
+		to_add.append_array(actions)
 	for n in to_add:
+		if n is Control and not (n is Label):
+			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # buttons and bars share one column width
 		abilities_container.call_deferred("add_child", n)
 
 # Military building config: [class_enum, class_name, min_building_level]
 # Paladin (1) requires Sanctum to be built
+# D-008: Paladins need Barracks L2 (REQ-BARR-01), Warlocks need Wizard's Tower L2 (REQ-WIZ-01).
 const MILITARY_CONFIG = {
-	7: [[1, "Knight", 1], [2, "Paladin", 1]],       # Barracks
+	7: [[1, "Knight", 1], [2, "Paladin", 2]],       # Barracks
 	8: [[5, "Archer", 1]],                            # Archery Range
-	9: [[0, "Mage", 1], [4, "Warlock", 1]],           # Wizard's Tower
+	9: [[0, "Mage", 1], [4, "Warlock", 2]],           # Wizard's Tower
 	10: [[6, "Rogue", 1]],                            # Thieves Den
 	11: [[7, "Treant", 1]],                           # Grove
 	12: [[3, "Priest", 1]]                            # Sanctum
@@ -333,15 +393,23 @@ func _add_military_training_buttons(building, btype: int, to_add: Array):
 		var has_sanctum = get_tree().get_nodes_in_group("sanctums").any(
 			func(b): return is_instance_valid(b) and b.get("build_state") == 2)
 		var missing_sanctum = requires_sanctum and not has_sanctum
+		var min_level: int = cinfo[2]
+		var b_level: int = building.get("level") if building.get("level") else 1
+		var level_locked = b_level < min_level
 		var can_afford = gold_amt >= 20
 		var has_pop = pop < cap
-		var can_train = can_afford and has_pop and trained < max_champions and not missing_sanctum
+		var can_train = can_afford and has_pop and trained < max_champions and not missing_sanctum and not level_locked
 		var btn = Button.new()
 		btn.text = "Train %s (20 Gold)" % cname
-		btn.custom_minimum_size = Vector2(180, 28)
-		btn.add_theme_font_size_override("font_size", 10)
+		if level_locked:
+			btn.text = "Train %s (needs Lv%d)" % [cname, min_level]
+		btn.custom_minimum_size = Vector2(180, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		btn.disabled = not can_train
-		if missing_sanctum:
+		_readable_when_disabled(btn)
+		if level_locked:
+			btn.tooltip_text = "Requires building level %d" % min_level
+		elif missing_sanctum:
 			btn.tooltip_text = "Requires a completed Sanctum"
 		elif not has_pop:
 			btn.tooltip_text = "Population cap reached"
@@ -356,10 +424,15 @@ func _train_champion(building, cenum: int, cname: String):
 	var gm = get_node_or_null("/root/Main/GameManager")
 	if not gm or not gm.spend_resources({"gold": 20}): return
 	gm.update_population(1)
+	start_champion_training(building, cenum, cname, 10.0)
+
+## Runs a champion's training timer (also restores one from a save, REQ-FLOW-09). Already paid for.
+func start_champion_training(building, cenum: int, cname: String, seconds: float):
+	var gm = get_node_or_null("/root/Main/GameManager")
 	building.set_meta("training_class", cname)
 	var t = Timer.new()
 	t.name = "ChampTrainingTimer"
-	t.wait_time = 10.0
+	t.wait_time = maxf(seconds, 0.05)
 	t.one_shot = true
 	building.add_child(t)
 	t.start()
@@ -388,9 +461,14 @@ func _train_villager(tc):
 	var gm = get_node_or_null("/root/Main/GameManager")
 	if not gm or not gm.spend_resources({"food": 20}): return
 	gm.update_population(1)
+	start_villager_training(tc, 8.0)
+
+## Runs a villager's training timer (also restores one from a save, REQ-FLOW-09). Already paid for.
+func start_villager_training(tc, seconds: float):
+	var gm = get_node_or_null("/root/Main/GameManager")
 	var t = Timer.new()
 	t.name = "TrainingTimer"
-	t.wait_time = 8.0
+	t.wait_time = maxf(seconds, 0.05)
 	t.one_shot = true
 	tc.add_child(t)
 	t.start()
@@ -421,9 +499,68 @@ func _schedule_rebuild(unit):
 	for c in stance_buttons.get_children(): c.queue_free()
 	for c in abilities_container.get_children(): c.queue_free()
 
-func _upgrade_tc(building, gm, cost):
-	if gm and gm.spend_resources(cost):
-		building.level += 1
+const RES_ORDER := ["food", "wood", "gold", "stone"]
+
+func _cost_text(cost: Dictionary) -> String:
+	var parts = []
+	for k in RES_ORDER:
+		if cost.has(k):
+			parts.append("%d %s" % [cost[k], k.capitalize()])
+	return ", ".join(parts)
+
+# REQ-BLD-04/05/06, REQ-TC-04 (D-017): level, Upgrade button, and a progress bar while upgrading.
+func _add_upgrade_ui(building, to_add: Array, actions: Array):
+	var lv_lbl = Label.new()
+	lv_lbl.name = "BuildingLevelLbl"
+	lv_lbl.text = "Level %d/%d" % [building.level, building.MAX_LEVEL]
+	lv_lbl.add_theme_font_size_override("font_size", 11)
+	to_add.append(lv_lbl)  # status line
+	if building.is_upgrading():
+		var prog_lbl = Label.new()
+		prog_lbl.name = "UpgradeLbl"
+		prog_lbl.text = "Upgrading to Lv%d... %.0fs" % [building.level + 1, max(building.upgrade_time_left, 0.0)]
+		prog_lbl.add_theme_font_size_override("font_size", 11)
+		actions.append(prog_lbl)
+		var bar = ProgressBar.new()
+		bar.name = "UpgradeBar"
+		bar.max_value = building.upgrade_time_total
+		bar.value = building.upgrade_time_total - building.upgrade_time_left
+		bar.custom_minimum_size = Vector2(160, 16)
+		actions.append(bar)
+		return
+	if building.level >= building.MAX_LEVEL:
+		return
+	var cost = building.get_upgrade_cost()
+	var reason = building.upgrade_block_reason()
+	var txt = "Upgrade Lv%d→%d\n%s" % [building.level, building.level + 1, _cost_text(cost)]
+	var need = building.get_upgrade_champions_needed()
+	if need > 0:
+		txt += ", %d champions" % need
+	var up = Button.new()
+	up.name = "UpgradeButton"
+	up.text = txt
+	up.custom_minimum_size = Vector2(180, TOUCH_MIN)
+	up.add_theme_font_size_override("font_size", BTN_FONT)
+	up.disabled = reason != ""
+	up.tooltip_text = reason
+	_readable_when_disabled(up)
+	up.pressed.connect(func(): _upgrade_building(building))
+	actions.append(up)
+	if reason.begins_with("Needs"):
+		var why = Label.new()
+		why.text = reason
+		why.add_theme_font_size_override("font_size", 10)
+		actions.append(why)
+
+func _upgrade_building(building):
+	if not is_instance_valid(building):
+		return
+	if not building.start_upgrade():
+		var reason = building.upgrade_block_reason()
+		if reason != "":
+			_show_resource_msg(reason)
+		return
+	_schedule_rebuild(building)
 
 func _ungarrison_all(building):
 	if building.has_method("ungarrison_all"):
@@ -448,6 +585,7 @@ func _show_group_panel(units: Array):
 		c.add_child(hp)
 		var btn = Button.new()
 		btn.text = "Select"
+		btn.custom_minimum_size = Vector2(0, TOUCH_MIN)
 		btn.pressed.connect(func(): if game_manager: game_manager.handle_tap(unit.global_position, Vector2.ZERO))
 		c.add_child(btn)
 		group_hbox.add_child(c)
@@ -463,20 +601,52 @@ func hide_selection_box():
 	selection_box.visible = false
 
 func show_game_over(won: bool):
+	# Game over is the end state: only the game-over screen accepts input (REQ-CORE-02, #16)
+	pause_button.visible = false
+	pause_menu.visible = false
 	game_over_screen.visible = true
 	$GameOverScreen/VBox/GameOverTitle.text = "VICTORY!" if won else "DEFEAT"
 	$GameOverScreen/VBox/GameOverMessage.text = "You defeated all enemies!" if won else "Your town center was destroyed!"
 
 func _on_game_over(won: bool): show_game_over(won)
 func _on_pause_pressed():
+	if game_manager and (game_manager.game_won or game_manager.game_lost):
+		return
 	pause_menu.visible = true
 	if game_manager: game_manager.pause_game()
 func _on_resume_pressed():
 	if game_manager: game_manager.resume_game()
 	pause_menu.visible = false
-func _on_quit_pressed(): get_tree().quit()
+func _on_quit_pressed():
+	# Pause-menu Quit returns to the start screen (REQ-FLOW-10, D-014); the old game is freed with its scene.
+	QA.exit_requested("pause-menu Quit to Menu", false)
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/StartScreen.tscn")
+# REQ-FLOW-08: Save in the pause menu asks for a name and writes the save.
+func _on_save_pressed():
+	if not game_manager:
+		return
+	var dlg := SaveLoadDialog.new()
+	add_child(dlg)
+	dlg.open_save(func(save_name: String) -> String:
+		var err: String = game_manager.save_game(save_name)
+		if err == "":
+			_show_resource_msg("Game saved: %s" % SaveGame.clean_name(save_name))
+		return err)
+
+# REQ-FLOW-09: Load in the pause menu lists the saves; tapping one replaces this game with it.
+func _on_load_pressed():
+	var dlg := SaveLoadDialog.new()
+	add_child(dlg)
+	dlg.open_load(func(save_name: String):
+		if not SaveGame.load_game(get_tree(), save_name):
+			_show_resource_msg("Could not load %s" % save_name))
+
 func _on_new_game_pressed(): get_tree().reload_current_scene()
-func _on_exit_pressed(): get_tree().quit()
+func _on_exit_pressed():
+	if QA.exit_requested("game-over Exit", true):
+		return
+	get_tree().quit()
 
 func setup_build_manager(bm: Node):
 	build_manager = bm
@@ -513,6 +683,7 @@ func _create_build_panel():
 	build_panel.offset_top = -260
 	build_panel.offset_right = 310
 	build_panel.offset_bottom = -8
+	build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # taller buttons: grow upward, stay on screen
 	build_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	build_panel.z_index = 10
 	add_child(build_panel)
@@ -546,8 +717,8 @@ func _create_build_panel():
 	for b in civ_buildings:
 		var btn = Button.new()
 		btn.text = b[1]
-		btn.custom_minimum_size = Vector2(95, 36)
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.custom_minimum_size = Vector2(95, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		var btype = b[0]
 		btn.pressed.connect(func(): _try_build(btype))
 		civ_grid.add_child(btn)
@@ -572,27 +743,89 @@ func _create_build_panel():
 	for b in mil_buildings:
 		var btn = Button.new()
 		btn.text = b[1]
-		btn.custom_minimum_size = Vector2(95, 36)
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.custom_minimum_size = Vector2(95, TOUCH_MIN)
+		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		var btype = b[0]
 		btn.pressed.connect(func(): _try_build(btype))
 		mil_grid.add_child(btn)
 
+	var garrison = Button.new()
+	garrison.text = "Garrison"
+	garrison.custom_minimum_size = Vector2(0, TOUCH_MIN)
+	garrison.add_theme_font_size_override("font_size", BTN_FONT)
+	garrison.mouse_filter = Control.MOUSE_FILTER_STOP
+	garrison.visible = false
+	garrison.pressed.connect(_on_garrison_pressed)
+	vbox.add_child(garrison)
+	garrison_button = garrison
+
 	var cancel = Button.new()
 	cancel.text = "Cancel Build"
-	cancel.custom_minimum_size = Vector2(0, 30)
+	cancel.custom_minimum_size = Vector2(0, TOUCH_MIN)
 	cancel.mouse_filter = Control.MOUSE_FILTER_STOP
 	cancel.visible = false
 	cancel.pressed.connect(func(): if build_manager: build_manager.exit_build_mode())
 	vbox.add_child(cancel)
 	cancel_build_button = cancel
 
+	# #62: re-fit the panel whenever it or its optional buttons are shown or hidden.
+	for c in [build_panel, garrison, cancel]:
+		c.visibility_changed.connect(_queue_fit_build_panel)
+
+	_create_resource_msg()
+
+# #62: Godot skips minimum-size updates for hidden controls, so when the Garrison / Cancel Build buttons were
+# shown or hidden while the build panel was hidden (e.g. Town Center selected), the panel kept a stale height
+# when shown again and its last button was laid out below the screen. Fit it to its contents explicitly,
+# keeping its bottom edge where it is (it grows upward).
+var _fit_build_panel_queued := false
+
+func _queue_fit_build_panel():
+	if _fit_build_panel_queued:
+		return
+	_fit_build_panel_queued = true
+	call_deferred("_fit_build_panel")
+
+func _fit_build_panel():
+	_fit_build_panel_queued = false
+	if not build_panel or not build_panel.is_visible_in_tree():
+		return
+	for c in build_panel.get_children():
+		if c is Control:
+			c.update_minimum_size()
+	build_panel.update_minimum_size()
+	build_panel.offset_top = build_panel.offset_bottom - build_panel.get_combined_minimum_size().y
+
+# #56 / REQ-CORE-02: the "not enough resources" message used to be 10 px text at the bottom edge of the
+# build panel (in the phone's rounded corner, under the finger that tapped). It is now a toast at the
+# top centre of the screen, drawn above every panel, large and high-contrast.
+func _create_resource_msg():
+	resource_msg_panel = PanelContainer.new()
+	resource_msg_panel.name = "ResourceMsg"
+	resource_msg_panel.anchor_left = 0.5
+	resource_msg_panel.anchor_right = 0.5
+	resource_msg_panel.offset_top = 60
+	resource_msg_panel.offset_bottom = 60
+	resource_msg_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	resource_msg_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resource_msg_panel.z_index = 50
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.12, 0.02, 0.02, 0.9)
+	sb.border_color = Color(1, 0.3, 0.3)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(12)
+	resource_msg_panel.add_theme_stylebox_override("panel", sb)
+	resource_msg_panel.visible = false
+	add_child(resource_msg_panel)
 	resource_msg_label = Label.new()
-	resource_msg_label.add_theme_font_size_override("font_size", 10)
-	resource_msg_label.modulate = Color(1, 0.3, 0.3)
-	resource_msg_label.visible = false
-	resource_msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vbox.add_child(resource_msg_label)
+	resource_msg_label.add_theme_font_size_override("font_size", 22)
+	resource_msg_label.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
+	resource_msg_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	resource_msg_label.add_theme_constant_override("outline_size", 4)
+	resource_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	resource_msg_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resource_msg_panel.add_child(resource_msg_label)
 
 func _try_build(btype: int):
 	if not build_manager: return
@@ -611,17 +844,27 @@ func _try_build(btype: int):
 			var need = cost[res]
 			if have < need:
 				missing.append("%d more %s" % [need - have, res.capitalize()])
-		_show_resource_msg("Need: " + ", ".join(missing))
+		_show_resource_msg("Not enough resources: need " + ", ".join(missing))
 		return
 	build_manager.enter_build_mode(btype)
 
+const RESOURCE_MSG_SECONDS := 3.0
+
 func _show_resource_msg(msg: String):
-	if not resource_msg_label: return
+	if not resource_msg_panel: return
 	resource_msg_label.text = msg
-	resource_msg_label.visible = true
-	get_tree().create_timer(3.0).timeout.connect(func():
-		if is_instance_valid(resource_msg_label):
-			resource_msg_label.visible = false
+	# Size to the new text and keep it centred under the resource bar.
+	var w: float = resource_msg_panel.get_combined_minimum_size().x
+	resource_msg_panel.offset_left = -w / 2.0
+	resource_msg_panel.offset_right = w / 2.0
+	resource_msg_panel.visible = true
+	# Each message gets the full time; an older message's timer must not hide a newer one.
+	# Real seconds (ignore_time_scale), so it stays readable whatever the game speed.
+	_resource_msg_serial += 1
+	var serial := _resource_msg_serial
+	get_tree().create_timer(RESOURCE_MSG_SECONDS, true, false, true).timeout.connect(func():
+		if is_instance_valid(resource_msg_panel) and serial == _resource_msg_serial:
+			resource_msg_panel.visible = false
 	)
 
 func _process(_delta):
@@ -675,9 +918,24 @@ func _update_building_live(building):
 		if prog_lbl:
 			var cname = building.get_meta("training_class") if building.has_meta("training_class") else "Champion"
 			prog_lbl.text = "Training %s... %.1fs" % [cname, champ_timer.time_left]
+	# Building upgrade (D-017)
+	var up_bar = abilities_container.get_node_or_null("UpgradeBar")
+	if up_bar and building.has_method("is_upgrading") and not building.is_upgrading() and _rebuild_target == null:
+		_schedule_rebuild(building)  # upgrade finished: drop the bar, show the new level
+		return
+	if building.has_method("is_upgrading") and building.is_upgrading():
+		var up_lbl = abilities_container.get_node_or_null("UpgradeLbl")
+		if up_bar: up_bar.value = building.upgrade_time_total - building.upgrade_time_left
+		if up_lbl: up_lbl.text = "Upgrading to Lv%d... %.0fs" % [building.level + 1, max(building.upgrade_time_left, 0.0)]
 	var bstate = building.get("build_state")
 	if bstate == 1:
 		var status_lbl = abilities_container.get_node_or_null("ConstructionLbl")
 		if status_lbl:
 			var pct = int(float(building.health) / float(building.max_health) * 100.0)
 			status_lbl.text = "Construction: %d%%" % pct
+
+# Disabled panel buttons keep their text readable on a phone (owner playtest): a light grey
+# instead of the theme's faint default, so the cost and label can still be read.
+const DISABLED_TEXT := Color(0.80, 0.80, 0.76)
+func _readable_when_disabled(btn: Button) -> void:
+	btn.add_theme_color_override("font_disabled_color", DISABLED_TEXT)

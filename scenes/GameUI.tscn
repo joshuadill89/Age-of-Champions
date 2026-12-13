@@ -177,10 +177,12 @@ horizontal_alignment = 1
 
 [node name="NewGameButton" type="Button" parent="GameOverScreen/VBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
 text = "New Game"
 
 [node name="ExitButton" type="Button" parent="GameOverScreen/VBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
 text = "Exit"
 
 [node name="PauseMenu" type="PanelContainer" parent="."]
@@ -209,18 +211,22 @@ theme_override_font_sizes/font_size = 28
 
 [node name="ResumeButton" type="Button" parent="PauseMenu/PauseVBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
 text = "Resume"
 
 [node name="SaveButton" type="Button" parent="PauseMenu/PauseVBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
 text = "Save Game"
 
 [node name="LoadButton" type="Button" parent="PauseMenu/PauseVBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
 text = "Load Game"
 
 [node name="QuitButton" type="Button" parent="PauseMenu/PauseVBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
 text = "Quit to Menu"
 
 [node name="PauseButton" type="Button" parent="."]
@@ -231,5 +237,5 @@ anchor_right = 1.0
 anchor_bottom = 0.0
 offset_left = -88
 offset_right = -8
-offset_bottom = 44
+offset_bottom = 48
 text = "Pause"
