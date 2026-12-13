@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "fog_of_war", "stances", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1564,6 +1564,154 @@ func scenario_start_screen():
 	await wait(0.5)
 	_check_fresh_game("second New Game")
 	Engine.time_scale = speed
+
+func _qa_dummy_goblin(pos: Vector2) -> Node:
+	## A goblin that stands still and does not fight back (a target dummy).
+	var g = load("res://scripts/Enemy.gd").new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = pos
+	g.set_process(false)
+	g.max_health = 100000.0; g.health = 100000.0
+	return g
+
+func scenario_fog_of_war():
+	## REQ-FLOW-03: the map starts blacked out beyond the starting area and is revealed by exploring.
+	## REQ-FLOW-04: explored areas with no player unit in vision are grayed: terrain visible, enemy activity hidden.
+	var tc := town_center()
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	if not check(fog != null, "REQ-FLOW-03", "fog of war exists"):
+		return
+	check(fog.is_visible_at(tc.global_position), "REQ-FLOW-03", "the starting area around the Town Center is visible")
+	var hidden := 0
+	for x in fog.map_width:
+		for y in fog.map_height:
+			if fog.fog_state[x][y] == fog.FOG_HIDDEN:
+				hidden += 1
+	var total: int = fog.map_width * fog.map_height
+	check(hidden > total / 2, "REQ-FLOW-03", "most of the map starts blacked out (%d of %d tiles hidden)" % [hidden, total])
+	# A walkable, still-hidden spot not too far from the base.
+	var p := Vector2.INF
+	for ring in range(420, 900, 30):
+		for a in range(0, 360, 15):
+			var q: Vector2 = tc.global_position + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(q)) and not fog.is_explored_at(q) and not fog.is_explored_at(q + Vector2(90, 0)) and mg.is_walkable(mg.world_to_tile(q + Vector2(90, 0))):
+				p = q
+				break
+		if p != Vector2.INF:
+			break
+	if not check(p != Vector2.INF, "REQ-FLOW-03", "found a hidden walkable spot to explore"):
+		return
+	var g = _qa_dummy_goblin(p + Vector2(90, 0))  # clear of the tap point, inside villager vision
+	camera.position = p
+	await frames(3)
+	await snap("fog_hidden")
+	# Explore it by touch: tap a villager, then tap the hidden spot.
+	var v = null
+	for u in get_tree().get_nodes_in_group("villagers"):
+		if is_instance_valid(u):
+			v = u
+			break
+	if not check(v != null, "REQ-FLOW-03", "a villager to explore with"):
+		return
+	await tap_world(v.global_position)
+	if not check(gm.get_selected_units().has(v), "REQ-FLOW-03", "tapping a villager selects it"):
+		return
+	await tap_world(p)
+	var ok := await wait_until(func(): return fog.is_visible_at(p), 60.0)
+	if not check(ok, "REQ-FLOW-03", "a villager sent into the black area reveals it (villager %d px away)" % int(v.global_position.distance_to(p))):
+		return
+	ok = await wait_until(func(): return fog.is_visible_at(g.global_position), 30.0)
+	if not check(ok, "REQ-FLOW-03", "the goblin's tile is revealed as the villager arrives (villager %d px from it)" % int(v.global_position.distance_to(g.global_position))):
+		return
+	camera.position = p
+	await frames(3)
+	await snap("fog_explored_in_vision")
+	check(g.is_visible_in_tree(), "REQ-FLOW-04", "an enemy inside a unit's vision is shown")
+	# Walk away: the spot must stay explored (terrain remembered) but no longer be in vision.
+	if not gm.get_selected_units().has(v):
+		await tap_world(v.global_position)
+	await tap_world(walkable_spot(tc.global_position, 80, 200))
+	ok = await wait_until(func(): return not fog.is_visible_at(p) and not fog.is_visible_at(g.global_position), 60.0)
+	if not check(ok, "REQ-FLOW-04", "the spot leaves vision once the villager walks away"):
+		return
+	await frames(3)
+	check(fog.is_explored_at(p) and fog.is_explored_at(g.global_position), "REQ-FLOW-04", "the explored spot stays explored (not blacked out again)")
+	var t: Vector2i = fog._world_to_tile(g.global_position)
+	var poly = fog.fog_sprites[t.x][t.y]
+	check(poly != null and poly.visible and poly.color.a < 0.95, "REQ-FLOW-04", "explored-but-unwatched terrain is grayed, not black (fog alpha %.2f)" % (poly.color.a if poly else -1.0))
+	camera.position = g.global_position
+	await frames(3)
+	await snap("fog_explored_unwatched")
+	check(not g.is_visible_in_tree(), "REQ-FLOW-04", "an enemy in explored-but-unwatched fog is hidden (goblin drawn: %s)" % str(g.is_visible_in_tree()))
+	if is_instance_valid(g):
+		g.queue_free()
+
+func scenario_stances():
+	## REQ-STANCE-HOLD: Hold = stay fixed in position. REQ-STANCE-DEF: Defensive = only attack if attacked.
+	## REQ-STANCE-AGG: Aggressive = attack enemies within aggro distance (melee).
+	## Stances are set through the real stance buttons on the champion panel.
+	var tc := town_center()
+	var k = load("res://scripts/Champion.gd").new()
+	k.champion_class = 1  # Knight (melee)
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.set_role("Tank")
+	k.global_position = walkable_spot(tc.global_position, 220, 450)
+	await frames(5)
+	var rng_: float = k.attack_range
+	var set_stance_by_touch := func(s: String) -> bool:
+		if not gm.get_selected_units().has(k):
+			await tap_world(k.global_position)
+		var tapped: bool = await tap_button(s)
+		await frames(3)
+		return tapped and k.stance == s
+
+	# Hold: hit by an enemy just out of reach, the champion must not move.
+	var ok: bool = await set_stance_by_touch.call("Hold")
+	if not check(ok, "REQ-STANCE-HOLD", "Hold button sets the stance (stance=%s)" % k.stance):
+		return
+	var start: Vector2 = k.global_position
+	var g = _qa_dummy_goblin(walkable_spot(start, rng_ * 2.0, rng_ * 2.6))
+	for i in 6:
+		k.take_damage(1.0, g)
+		await wait(1.0)
+	await snap("stance_hold")
+	check(k.global_position.distance_to(start) < 16.0, "REQ-STANCE-HOLD", "a Hold champion stays in place while attacked from out of reach (moved %d px)" % int(k.global_position.distance_to(start)))
+	g.queue_free()
+	k.health = k.max_health
+	k.current_target = null
+	await frames(3)
+
+	# Defensive: an enemy nearby that does not attack is left alone; once it attacks, the champion fights back.
+	ok = await set_stance_by_touch.call("Defensive")
+	if not check(ok, "REQ-STANCE-DEF", "Defensive button sets the stance (stance=%s)" % k.stance):
+		return
+	start = k.global_position
+	g = _qa_dummy_goblin(walkable_spot(start, rng_ * 2.0, rng_ * 2.6))
+	var ghp0: float = g.health
+	await wait(5.0)
+	check(g.health == ghp0 and k.global_position.distance_to(start) < 16.0, "REQ-STANCE-DEF",
+		"a Defensive champion ignores an enemy that is not attacking (%d px away; goblin hp %.0f -> %.0f, moved %d px)" % [int(g.global_position.distance_to(k.global_position)), ghp0, g.health, int(k.global_position.distance_to(start))])
+	k.take_damage(1.0, g)
+	ok = await wait_until(func(): return g.health < ghp0, 15.0)
+	check(ok, "REQ-STANCE-DEF", "a Defensive champion fights back once attacked (goblin hp %.0f -> %.0f)" % [ghp0, g.health])
+	g.queue_free()
+	k.current_target = null
+	await frames(3)
+
+	# Aggressive: an enemy within aggro distance is attacked without being provoked.
+	ok = await set_stance_by_touch.call("Aggressive")
+	if not check(ok, "REQ-STANCE-AGG", "Aggressive button sets the stance (stance=%s)" % k.stance):
+		return
+	g = _qa_dummy_goblin(walkable_spot(k.global_position, rng_ * 1.8, rng_ * 2.4))
+	ghp0 = g.health
+	ok = await wait_until(func(): return g.health < ghp0, 15.0)
+	await snap("stance_aggressive")
+	check(ok, "REQ-STANCE-AGG", "an Aggressive champion attacks a nearby enemy unprovoked (%d px away at start; goblin hp %.0f -> %.0f)" % [int(rng_ * 1.8), ghp0, g.health])
+	g.queue_free()
+	k.queue_free()
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
