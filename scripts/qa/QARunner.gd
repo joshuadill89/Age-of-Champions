@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1650,6 +1650,78 @@ func scenario_fog_of_war():
 	await frames(3)
 	await snap("fog_explored_unwatched")
 	check(not g.is_visible_in_tree(), "REQ-FLOW-04", "an enemy in explored-but-unwatched fog is hidden (goblin drawn: %s)" % str(g.is_visible_in_tree()))
+	if is_instance_valid(g):
+		g.queue_free()
+
+func scenario_fog_goblin_base():
+	## REQ-FLOW-04 (D-021): a discovered goblin base stays drawn, greyed out, in explored fog (last-seen memory);
+	## enemy units next to it are hidden and can't be tapped.
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var bases := get_tree().get_nodes_in_group("enemy_buildings")
+	if not check(fog != null and bases.size() >= 1, "REQ-FLOW-04", "fog of war and a goblin base exist"):
+		return
+	var base = bases[0]
+	var bp: Vector2 = base.global_position
+	check(not fog.is_explored_at(bp), "REQ-FLOW-03", "the goblin base starts undiscovered (black fog)")
+	var v = null
+	for u in get_tree().get_nodes_in_group("villagers"):
+		if is_instance_valid(u):
+			v = u
+			break
+	if not check(v != null, "REQ-FLOW-04", "a villager to scout with"):
+		return
+	# Setup: place a scout next to the base (a long walk otherwise), so it discovers the base.
+	var home: Vector2 = v.global_position
+	var scout := Vector2.INF
+	for ring in range(40, 160, 10):
+		for a in range(0, 360, 15):
+			var q: Vector2 = bp + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(q)):
+				scout = q
+				break
+		if scout != Vector2.INF:
+			break
+	if not check(scout != Vector2.INF, "REQ-FLOW-04", "found a walkable spot next to the goblin base"):
+		return
+	v.global_position = scout
+	var ok := await wait_until(func(): return fog.is_visible_at(bp), 10.0)
+	if not check(ok, "REQ-FLOW-04", "the scout's vision reveals the goblin base"):
+		return
+	# A goblin beside the base, on a tile the scout sees (vision is counted in tiles, not pixels).
+	var gp := Vector2.INF
+	for ring in range(50, 200, 10):
+		for a in range(0, 360, 15):
+			var q: Vector2 = bp + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if fog.is_visible_at(q) and fog._world_to_tile(q) != fog._world_to_tile(bp) and q.distance_to(scout) > 30.0:
+				gp = q
+				break
+		if gp != Vector2.INF:
+			break
+	if not check(gp != Vector2.INF, "REQ-FLOW-04", "found a seen tile beside the base for a goblin"):
+		return
+	var g = _qa_dummy_goblin(gp)
+	await frames(3)
+	camera.position = bp
+	await frames(3)
+	await snap("base_in_vision")
+	check(base.is_visible_in_tree() and g.is_visible_in_tree(), "REQ-FLOW-04", "base and goblin are drawn while in vision")
+	# Leave: the base drops out of vision but stays explored.
+	v.global_position = home
+	ok = await wait_until(func(): return not fog.is_visible_at(bp) and not fog.is_visible_at(gp), 10.0)
+	if not check(ok, "REQ-FLOW-04", "the base leaves vision once the scout is gone"):
+		g.queue_free()
+		return
+	await frames(3)
+	camera.position = bp
+	await frames(3)
+	await snap("base_explored_unwatched")
+	var t: Vector2i = fog._world_to_tile(bp)
+	var poly = fog.fog_sprites[t.x][t.y]
+	check(fog.is_explored_at(bp) and poly != null and poly.visible and poly.color.a < 0.95, "REQ-FLOW-04", "the base's tile is grey explored fog, not black (fog alpha %.2f)" % (poly.color.a if poly else -1.0))
+	check(is_instance_valid(base) and base.is_visible_in_tree(), "REQ-FLOW-04", "D-021: the discovered goblin base stays drawn in explored fog")
+	check(not g.is_visible_in_tree(), "REQ-FLOW-04", "D-021: a goblin next to the discovered base is hidden in explored fog")
+	check(gm._get_unit_at(g.global_position) != g, "REQ-FLOW-04", "a hidden goblin can't be picked by a tap")
 	if is_instance_valid(g):
 		g.queue_free()
 
