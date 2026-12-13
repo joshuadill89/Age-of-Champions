@@ -53,6 +53,8 @@ func _ready():
 	pause_button.pressed.connect(_on_pause_pressed)
 	$PauseMenu/PauseVBox/ResumeButton.pressed.connect(_on_resume_pressed)
 	$PauseMenu/PauseVBox/QuitButton.pressed.connect(_on_quit_pressed)
+	$PauseMenu/PauseVBox/SaveButton.pressed.connect(_on_save_pressed)
+	$PauseMenu/PauseVBox/LoadButton.pressed.connect(_on_load_pressed)
 	$GameOverScreen/VBox/NewGameButton.pressed.connect(_on_new_game_pressed)
 	$GameOverScreen/VBox/ExitButton.pressed.connect(_on_exit_pressed)
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -422,10 +424,15 @@ func _train_champion(building, cenum: int, cname: String):
 	var gm = get_node_or_null("/root/Main/GameManager")
 	if not gm or not gm.spend_resources({"gold": 20}): return
 	gm.update_population(1)
+	start_champion_training(building, cenum, cname, 10.0)
+
+## Runs a champion's training timer (also restores one from a save, REQ-FLOW-09). Already paid for.
+func start_champion_training(building, cenum: int, cname: String, seconds: float):
+	var gm = get_node_or_null("/root/Main/GameManager")
 	building.set_meta("training_class", cname)
 	var t = Timer.new()
 	t.name = "ChampTrainingTimer"
-	t.wait_time = 10.0
+	t.wait_time = maxf(seconds, 0.05)
 	t.one_shot = true
 	building.add_child(t)
 	t.start()
@@ -454,9 +461,14 @@ func _train_villager(tc):
 	var gm = get_node_or_null("/root/Main/GameManager")
 	if not gm or not gm.spend_resources({"food": 20}): return
 	gm.update_population(1)
+	start_villager_training(tc, 8.0)
+
+## Runs a villager's training timer (also restores one from a save, REQ-FLOW-09). Already paid for.
+func start_villager_training(tc, seconds: float):
+	var gm = get_node_or_null("/root/Main/GameManager")
 	var t = Timer.new()
 	t.name = "TrainingTimer"
-	t.wait_time = 8.0
+	t.wait_time = maxf(seconds, 0.05)
 	t.one_shot = true
 	tc.add_child(t)
 	t.start()
@@ -610,6 +622,26 @@ func _on_quit_pressed():
 	QA.exit_requested("pause-menu Quit to Menu", false)
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/StartScreen.tscn")
+# REQ-FLOW-08: Save in the pause menu asks for a name and writes the save.
+func _on_save_pressed():
+	if not game_manager:
+		return
+	var dlg := SaveLoadDialog.new()
+	add_child(dlg)
+	dlg.open_save(func(save_name: String) -> String:
+		var err: String = game_manager.save_game(save_name)
+		if err == "":
+			_show_resource_msg("Game saved: %s" % SaveGame.clean_name(save_name))
+		return err)
+
+# REQ-FLOW-09: Load in the pause menu lists the saves; tapping one replaces this game with it.
+func _on_load_pressed():
+	var dlg := SaveLoadDialog.new()
+	add_child(dlg)
+	dlg.open_load(func(save_name: String):
+		if not SaveGame.load_game(get_tree(), save_name):
+			_show_resource_msg("Could not load %s" % save_name))
+
 func _on_new_game_pressed(): get_tree().reload_current_scene()
 func _on_exit_pressed():
 	if QA.exit_requested("game-over Exit", true):

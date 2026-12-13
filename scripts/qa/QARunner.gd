@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "fog_of_war", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -60,7 +60,7 @@ func _ready():
 func exit_requested(source: String, closes_app: bool) -> bool:
 	if not active:
 		return false
-	var expected: bool = not closes_app and current.get("scenario", "") == "start_screen"
+	var expected: bool = not closes_app and current.get("scenario", "") in ["start_screen", "save_load"]
 	if not expected:
 		var msg := "app %s requested by %s (last monkey actions: %s)" % [
 			"exit" if closes_app else "quit to menu", source, ", ".join(_monkey_recent)]
@@ -1565,6 +1565,11 @@ func scenario_start_screen():
 	_check_fresh_game("second New Game")
 	Engine.time_scale = speed
 
+## Buttons the monkey never taps: they leave the game (quit/exit/new game) or replace it (Load Game, #66).
+func _monkey_avoids(b: Button) -> bool:
+	var t := b.text.to_lower()
+	return t.contains("quit") or t.contains("exit") or t.contains("new game") or t.contains("load game")
+
 func _qa_dummy_goblin(pos: Vector2) -> Node:
 	## A goblin that stands still and does not fight back (a target dummy).
 	var g = load("res://scripts/Enemy.gd").new()
@@ -1668,11 +1673,11 @@ func scenario_monkey():
 		if roll < 0.45:
 			var pt := Vector2(rng.randf_range(0, vs.x), rng.randf_range(0, vs.y))
 			# never fuzz-tap a quit/exit control (it would close the game, not crash it)
-			var on_exit := visible_buttons().any(func(b): return b is Button and is_instance_valid(b) and b.get_global_rect().has_point(pt) and (b.text.to_lower().contains("quit") or b.text.to_lower().contains("exit") or b.text.to_lower().contains("new game")))
+			var on_exit := visible_buttons().any(func(b): return b is Button and is_instance_valid(b) and b.get_global_rect().has_point(pt) and _monkey_avoids(b))
 			if not on_exit:
 				await tap_screen(pt)
 		elif roll < 0.75:
-			var btns := visible_buttons().filter(func(b): return b is Button and not (b.text.to_lower().contains("quit") or b.text.to_lower().contains("exit") or b.text.to_lower().contains("new game")))
+			var btns := visible_buttons().filter(func(b): return b is Button and not _monkey_avoids(b))
 			if btns.size() > 0:
 				var b: Button = btns[rng.randi_range(0, btns.size() - 1)]
 				if is_instance_valid(b):
@@ -1694,3 +1699,310 @@ func scenario_monkey():
 	# Losing to a goblin wave during random play is legitimate (v5 waves march on the base); only crashes count.
 	check(is_instance_valid(gm), "REQ-CORE-02", "game still running after %d/%d random touch actions (lost=%s; last actions: %s)" % [done, steps, gm.game_lost if is_instance_valid(gm) else "?", ", ".join(recent)])
 	check(true, "REQ-CORE-02", "no crash during touch fuzzing (script errors are checked from the log)")
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Save / load (REQ-FLOW-08, REQ-FLOW-09, #66)
+# ─────────────────────────────────────────────────────────────────────────
+const QA_SAVE := "qa_save"
+
+func _dialog() -> Node:
+	var cs = get_tree().current_scene
+	return cs.find_child("SaveLoadDialog", true, false) if cs else null
+
+## Taps the dialog's button labelled exactly `text` (the pause menu behind it has "Save Game").
+func tap_dialog_button(text: String) -> bool:
+	await frames(2)
+	var dlg = _dialog()
+	if dlg == null:
+		return false
+	for b in dlg.find_children("*", "Button", true, false):
+		if b.text == text and b.is_visible_in_tree():
+			await tap_screen(b.get_global_rect().get_center())
+			return true
+	return false
+
+## Types like the on-screen keyboard: key events with unicode into the focused field.
+func type_text(text: String):
+	for i in text.length():
+		var ev := InputEventKey.new()
+		ev.pressed = true
+		ev.unicode = text.unicode_at(i)
+		Input.parse_input_event(ev)
+		var up := InputEventKey.new()
+		up.pressed = false
+		up.unicode = text.unicode_at(i)
+		Input.parse_input_event(up)
+		Input.flush_buffered_events()
+		await frames(1)
+
+## Taps the name field, types `save_name`, taps Save. Returns the dialog's message ("" if it closed).
+func _save_via_dialog(save_name: String) -> String:
+	if not await tap_button("Save Game"):
+		check(false, "REQ-FLOW-08", "Save Game button in the pause menu")
+		return "no button"
+	await frames(3)
+	var dlg = _dialog()
+	if dlg == null or dlg.name_edit == null:
+		check(false, "REQ-FLOW-08", "Save opens a name field")
+		return "no dialog"
+	var r: Rect2 = dlg.name_edit.get_global_rect()
+	await tap_screen(r.get_center())
+	await type_text(save_name)
+	if dlg.name_edit.text != save_name:  # key events didn't reach the field: set it like an IME commit
+		print("[QA]   (typed text not received: '%s'; setting the field directly)" % dlg.name_edit.text)
+		dlg.name_edit.text = save_name
+	await tap_dialog_button("Save")
+	await frames(3)
+	if is_instance_valid(dlg) and not dlg.is_queued_for_deletion():
+		return dlg.message.text if dlg.message.visible else "still open"
+	return ""
+
+func _snapshot() -> Dictionary:
+	var s := {"res": gm.get_resources().duplicate(), "pop": gm.population, "cap": gm.population_cap,
+		"time": gm.game_time, "tc_level": gm.town_center_level}
+	var bl: Array = []
+	for b in get_tree().get_nodes_in_group("player_buildings"):
+		if is_instance_valid(b) and not b.is_queued_for_deletion() and b.has_method("get_build_cost"):
+			bl.append({"type": int(b.building_type), "pos": b.global_position, "level": b.level, "state": int(b.build_state), "hp": b.health})
+	s["buildings"] = bl
+	var vl: Array = []
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if is_instance_valid(v) and not v.is_queued_for_deletion():
+			vl.append({"pos": v.global_position, "state": int(v.state), "carry": v.carry_amount, "hp": v.health})
+	s["villagers"] = vl
+	var cl: Array = []
+	for c in get_tree().get_nodes_in_group("champions"):
+		if is_instance_valid(c) and not c.is_queued_for_deletion():
+			cl.append({"class": int(c.champion_class), "pos": c.global_position, "role": c.current_role,
+				"levels": c.role_levels.duplicate(), "stance": c.stance, "hp": c.health})
+	s["champions"] = cl
+	s["enemies"] = get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and not e.is_queued_for_deletion()).size()
+	s["graves"] = get_tree().get_nodes_in_group("graves").filter(func(g): return is_instance_valid(g) and not g.is_queued_for_deletion()).size()
+	var base = null
+	for gb in get_tree().get_nodes_in_group("enemy_base"):
+		if is_instance_valid(gb):
+			base = {"pos": gb.global_position, "hp": gb.health, "wave_timer": gb.wave_timer}
+	s["base"] = base
+	var explored := 0
+	var f = gm.fog_of_war
+	for x in f.map_width:
+		for y in f.map_height:
+			if f.fog_state[x][y] != f.FOG_HIDDEN:
+				explored += 1
+	s["explored"] = explored
+	var left := 0
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and not n.is_queued_for_deletion() and not n.has_meta("is_farm"):
+			left += n.current_amount
+	s["resources_left"] = left
+	return s
+
+## Each entry of `a` has its own entry in `b` (same count) for which `same` holds.
+func _match_all(a: Array, b: Array, same: Callable) -> bool:
+	if a.size() != b.size():
+		return false
+	var used := {}
+	for x in a:
+		var found := false
+		for j in b.size():
+			if not used.has(j) and same.call(x, b[j]):
+				used[j] = true
+				found = true
+				break
+		if not found:
+			return false
+	return true
+
+const TILE_PX := 64.0
+
+func _compare_snapshot(where: String, a: Dictionary, b: Dictionary):
+	check(a["res"] == b["res"], "REQ-FLOW-09", "%s: resources restored (%s → %s)" % [where, a["res"], b["res"]])
+	check(a["pop"] == b["pop"] and a["cap"] == b["cap"], "REQ-FLOW-09", "%s: population %d/%d → %d/%d" % [where, a["pop"], a["cap"], b["pop"], b["cap"]])
+	check(absf(a["time"] - b["time"]) < 1.0, "REQ-FLOW-09", "%s: game clock %.1f → %.1f s" % [where, a["time"], b["time"]])
+	check(a["tc_level"] == b["tc_level"], "REQ-FLOW-09", "%s: Town Center level %d → %d" % [where, a["tc_level"], b["tc_level"]])
+	check(_match_all(a["buildings"], b["buildings"], func(x, y): return x["type"] == y["type"] and x["pos"].distance_to(y["pos"]) < 1.0 \
+			and x["level"] == y["level"] and x["state"] == y["state"] and absf(x["hp"] - y["hp"]) <= 2.0),
+		"REQ-FLOW-09", "%s: %d buildings restored (type, position, level, state, HP; got %d)" % [where, a["buildings"].size(), b["buildings"].size()])
+	check(_match_all(a["villagers"], b["villagers"], func(x, y): return x["pos"].distance_to(y["pos"]) < TILE_PX \
+			and x["carry"] == y["carry"] and absf(x["hp"] - y["hp"]) < 0.5),
+		"REQ-FLOW-09", "%s: %d villagers restored within a tile with their load and HP (got %d)" % [where, a["villagers"].size(), b["villagers"].size()])
+	check(_match_all(a["champions"], b["champions"], func(x, y): return x["class"] == y["class"] and x["pos"].distance_to(y["pos"]) < TILE_PX \
+			and x["role"] == y["role"] and x["levels"] == y["levels"] and x["stance"] == y["stance"] and absf(x["hp"] - y["hp"]) < 0.5),
+		"REQ-FLOW-09", "%s: %d champions restored (class, Role, per-Role levels, stance, HP; got %d)" % [where, a["champions"].size(), b["champions"].size()])
+	check(a["enemies"] == b["enemies"] and a["graves"] == b["graves"], "REQ-FLOW-09", "%s: enemies %d → %d, graves %d → %d" % [where, a["enemies"], b["enemies"], a["graves"], b["graves"]])
+	var ba = a["base"]
+	var bb = b["base"]
+	check(ba != null and bb != null and ba["pos"].distance_to(bb["pos"]) < 1.0 and absf(ba["hp"] - bb["hp"]) < 0.5 and absf(ba["wave_timer"] - bb["wave_timer"]) < 1.0,
+		"REQ-FLOW-09", "%s: goblin base position, HP and raid timer restored (%s → %s)" % [where, ba, bb])
+	check(b["explored"] >= a["explored"] and b["explored"] <= a["explored"] + 10, "REQ-FLOW-09", "%s: explored fog tiles %d → %d" % [where, a["explored"], b["explored"]])
+	check(absi(a["resources_left"] - b["resources_left"]) <= 5, "REQ-FLOW-09", "%s: resource nodes' remaining amounts %d → %d" % [where, a["resources_left"], b["resources_left"]])
+
+## Waits until a new game scene that restored a save is set up.
+func _await_loaded(old_scene) -> bool:
+	main = null
+	gm = null
+	for i in 900:
+		await get_tree().process_frame
+		var cs = get_tree().current_scene
+		if cs == null or (is_instance_valid(old_scene) and cs == old_scene) or not cs.has_node("GameManager"):
+			continue
+		var g = cs.get_node("GameManager")
+		if g.get("setup_done"):
+			main = cs
+			gm = g
+			break
+	if main == null:
+		return false
+	ui = main.get_game_ui()
+	camera = main.get_camera()
+	_stuck_track.clear()
+	return true
+
+func _tap_save_row(save_name: String) -> bool:
+	await frames(3)
+	for b in visible_buttons():
+		if b is Button and b.get_meta("save_name", "") == save_name:
+			var r: Rect2 = b.get_global_rect()
+			check(r.size.y >= TOUCH_MIN and r.size.x >= TOUCH_MIN, "REQ-CORE-02", "save row '%s' is touch-sized (%dx%d)" % [save_name, r.size.x, r.size.y])
+			await tap_screen(r.get_center())
+			return true
+	return false
+
+func scenario_save_load():
+	## REQ-FLOW-08: the pause menu saves under a typed name. REQ-FLOW-09: the start screen and the pause
+	## menu load a save by name, and the loaded game matches the saved one.
+	SaveGame.remove(QA_SAVE)
+	give_resources(500)
+	var tc := town_center()
+	var vs := get_tree().get_nodes_in_group("villagers")
+	var v0 = vs[0]
+	var v1 = vs[1]
+	# Train a villager, start a house, gather wood (touch, like a player).
+	await tap_world(tc.global_position)
+	check(await tap_button("Train Villager"), "REQ-TC-01", "Train Villager")
+	await tap_world(v0.global_position)
+	if await tap_button("House"):
+		for off in [Vector2(220, 60), Vector2(-220, 60), Vector2(0, 200), Vector2(260, -80), Vector2(-260, -80)]:
+			await tap_world(tc.global_position + off)
+			if not gm.build_manager.is_in_build_mode:
+				break
+		if gm.build_manager.is_in_build_mode:
+			gm.build_manager.exit_build_mode()
+	var tree := nearest_resource("wood", tc.global_position)
+	if tree:
+		await tap_world(v1.global_position)
+		await tap_world(tree.global_position)
+	# A levelled Knight with a non-default stance, a grave, and a goblin far from the base.
+	var k = Champion.new()
+	k.champion_class = Champion.ChampionClass.KNIGHT
+	main.get_units_layer().add_child(k)
+	k.global_position = walkable_spot(tc.global_position, 120, 260)
+	gm.update_population(1)
+	k.grant_xp(CombatManager.xp_needed_for_level(1) + 5.0)
+	k.set_role("DPS")
+	k.set_stance("Hold")
+	var grave = Champion.make_grave(Champion.ChampionClass.ARCHER, "Archer 9")
+	main.get_units_layer().add_child(grave)
+	grave.global_position = tc.global_position + Vector2(-120, 80)
+	var base = get_tree().get_nodes_in_group("enemy_base")[0]
+	var g = Enemy.new()
+	g.enemy_type = Enemy.EnemyType.GOBLIN_WARRIOR
+	main.get_units_layer().add_child(g)
+	g.global_position = base.global_position + Vector2(0, 90)
+	await wait(20.0)  # ~20 s of play at QA speed
+
+	# Save from the pause menu.
+	Engine.time_scale = 1.0
+	check(await tap_button("Pause"), "REQ-FLOW-06", "tap Pause")
+	await frames(3)
+	var msg := await _save_via_dialog("")
+	check(msg == "Enter a name" and not SaveGame.exists(""), "REQ-FLOW-08", "an empty name can't be saved (message: '%s')" % msg)
+	await snap("save_dialog")
+	var dlg = _dialog()
+	if dlg:
+		_check_touch_targets("save dialog")
+		check(dlg.name_edit.get_global_rect().size.y >= TOUCH_MIN and dlg.name_edit.virtual_keyboard_enabled, "REQ-CORE-02", "name field is touch-sized and opens the on-screen keyboard")
+		dlg.close()
+		await frames(2)
+	msg = await _save_via_dialog(QA_SAVE)
+	check(msg == "" and SaveGame.exists(QA_SAVE), "REQ-FLOW-08", "saved as '%s' under user:// (message: '%s')" % [QA_SAVE, msg])
+	var snap0 := _snapshot()
+	msg = await _save_via_dialog(QA_SAVE)
+	check(msg == "Name already used", "REQ-FLOW-08", "saving under an existing name is refused, not overwritten (#66) (message: '%s')" % msg)
+	dlg = _dialog()
+	if dlg:
+		await tap_dialog_button("Cancel")
+	check(_dialog() == null, "REQ-FLOW-08", "Cancel closes the dialog")
+
+	# Change the game, then load from the pause menu.
+	check(await tap_button("Resume"), "REQ-FLOW-06", "tap Resume")
+	give_resources(777)
+	Engine.time_scale = speed
+	await wait(4.0)
+	Engine.time_scale = 1.0
+	check(await tap_button("Pause"), "REQ-FLOW-06", "tap Pause")
+	check(await tap_button("Load Game"), "REQ-FLOW-09", "Load Game in the pause menu")
+	await snap("load_list_pause")
+	if _dialog():
+		_check_touch_targets("load list (pause menu)")
+	var old_scene = get_tree().current_scene
+	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "pause-menu load list shows '%s'" % QA_SAVE):
+		return
+	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loading from the pause menu starts the saved game"):
+		return
+	_compare_snapshot("pause-menu load", snap0, _snapshot())
+	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-09", "loaded game is running, not paused")
+	await snap("loaded_from_pause")
+
+	# Quit to the start screen (like a fresh app start) and load from there.
+	check(await tap_button("Pause"), "REQ-FLOW-06", "tap Pause")
+	check(await tap_button("Quit to Menu"), "REQ-FLOW-07", "tap Quit to Menu")
+	if not check(await _await_start_screen(), "REQ-FLOW-10", "back on the start screen"):
+		return
+	check(await tap_button("Load Game"), "REQ-FLOW-09", "Load Game on the start screen")
+	await snap("load_list_start")
+	if _dialog():
+		_check_touch_targets("load list (start screen)")
+	old_scene = get_tree().current_scene
+	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "start-screen load list shows '%s'" % QA_SAVE):
+		return
+	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loading from the start screen starts the saved game"):
+		return
+	_compare_snapshot("start-screen load", snap0, _snapshot())
+	await snap("loaded_from_start")
+	SaveGame.remove(QA_SAVE)
+	Engine.time_scale = speed
+
+func scenario_save_load_raid():
+	## REQ-FLOW-09 / #66 AC3: enemies raiding the base keep raiding after a load, even when the save is
+	## made while they are fighting (CHASE/ATTACK) rather than walking (MARCHING).
+	var sname := "qa_save_raid"
+	SaveGame.remove(sname)
+	var tc := town_center()
+	var v0 = get_tree().get_nodes_in_group("villagers")[0]
+	var raiders: Array = []
+	for i in 3:
+		var e = Enemy.new()
+		e.enemy_type = Enemy.EnemyType.GOBLIN
+		main.get_units_layer().add_child(e)
+		e.global_position = walkable_spot(tc.global_position, 200, 320)
+		e.set_march_target(tc)
+		raiders.append(e)
+	# One raider is mid-fight with a villager, like a raid that met a defender on the way.
+	raiders[1].current_target = v0
+	raiders[1].state = Enemy.State.CHASE
+	await frames(2)
+	var states := raiders.map(func(e): return Enemy.State.keys()[e.state])
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s' with 3 raiders (states %s)" % [sname, states])
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
+		return
+	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loaded '%s'" % sname):
+		return
+	var tc2 := town_center()
+	var lost: Array = []
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e) and e.global_position.distance_to(tc2.global_position) < 400.0 and e.march_target != tc2:
+			lost.append("%s (%s)" % [e.unit_name, Enemy.State.keys()[e.state]])
+	check(lost.is_empty(), "REQ-FLOW-09", "raiders near the base still march on the Town Center after load (lost their target: %s)" % [lost])
+	SaveGame.remove(sname)
