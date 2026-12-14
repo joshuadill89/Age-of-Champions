@@ -2248,9 +2248,9 @@ func scenario_monkey():
 		if not (gm.game_lost or gm.game_won):
 			gm.notify_game_over(false)
 			await frames(3)
-		var fails_before := current["checks"].filter(func(c): return not c["ok"]).size()
+		var fails_before: int = current["checks"].filter(func(c): return not c["ok"]).size()
 		check(await tap_button("Exit"), "REQ-CORE-02", "monkey: game-over screen shows Exit")
-		var fails_after := current["checks"].filter(func(c): return not c["ok"]).size()
+		var fails_after: int = current["checks"].filter(func(c): return not c["ok"]).size()
 		check(fails_after == fails_before and is_instance_valid(gm), "REQ-CORE-02", "monkey: tapping the game-over Exit after defeat is not an unexpected exit and the run continues")
 
 # ─────────────────────────────────────────────────────────────────────────
