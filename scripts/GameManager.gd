@@ -747,6 +747,7 @@ func build_save_data() -> Dictionary:
 			"class": int(c.champion_class), "name": str(c.name), "unit_name": c.unit_name,
 			"pos": _v2(c.global_position), "health": c.health, "role": c.current_role,
 			"role_levels": c.role_levels.duplicate(), "role_xp": c.role_xp.duplicate(), "stance": c.stance,
+			"attack_timer": c.attack_timer,  # attack cooldown, so a load doesn't grant a free hit (#84)
 		}
 		if c.state == Champion.State.MOVING and c._ordered_move and not c.waypoints.is_empty():
 			e["dest"] = _v2(c.waypoints.back())
@@ -765,7 +766,8 @@ func build_save_data() -> Dictionary:
 		if not _alive(en) or en.state == Enemy.State.DEAD:
 			continue
 		enemies.append({"type": int(en.enemy_type), "pos": _v2(en.global_position), "health": en.health,
-			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target)})  # raiders mid-fight keep raiding
+			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target),  # raiders mid-fight keep raiding
+			"attack_timer": en.attack_timer})  # attack cooldown, so a load doesn't grant a free hit (#84)
 	d["enemies"] = enemies
 
 	for base in get_tree().get_nodes_in_group("enemy_base"):
@@ -929,6 +931,7 @@ func _restore_game(d: Dictionary):
 		c.max_health = c._get_max_health_for_role(c.current_role)
 		c.health = minf(float(e.get("health", c.max_health)), c.max_health)
 		c._refresh_abilities()
+		c.attack_timer = float(e.get("attack_timer", 0.0))
 		if e.has("dest"):
 			c.move_to(_to_v2(e["dest"]))
 
@@ -945,6 +948,7 @@ func _restore_game(d: Dictionary):
 		main_scene.get_units_layer().add_child(en)
 		en.health = minf(float(e.get("health", en.max_health)), en.max_health)
 		en.patrol_origin = _to_v2(e.get("patrol_origin", e["pos"]))
+		en.attack_timer = float(e.get("attack_timer", 0.0))
 		if e.get("march", false) and not tcs.is_empty():
 			en.set_march_target(tcs[0])
 
