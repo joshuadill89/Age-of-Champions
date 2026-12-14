@@ -157,7 +157,9 @@ func _spawn_goblin_base(start_pos: Vector2):
 				break
 		if found: break
 
-	_place_goblin_base(target_tile)
+	var base = _place_goblin_base(target_tile)
+	_place_goblin_huts(target_tile)
+	base.spawn_garrison()
 
 func _place_goblin_base(target_tile: Vector2i) -> Node:
 	var base_pos = map_generator.tile_to_world(target_tile)
@@ -175,6 +177,31 @@ func _place_goblin_base(target_tile: Vector2i) -> Node:
 			if tx >= 0 and tx < MAP_WIDTH and ty >= 0 and ty < MAP_HEIGHT:
 				map_generator.walkable[tx][ty] = false
 	return goblin_base
+
+# Tile offsets (from the hall's tile) tried in order for the 3 huts around it (D-024).
+const HUT_OFFSETS := [Vector2i(3, -1), Vector2i(-1, 3), Vector2i(-3, -2), Vector2i(2, 3), Vector2i(-3, 1),
+	Vector2i(1, -3), Vector2i(3, 2), Vector2i(-2, -3), Vector2i(4, 0), Vector2i(0, 4), Vector2i(-4, 0), Vector2i(0, -4)]
+const HUT_COUNT := 3
+
+func _place_goblin_huts(base_tile: Vector2i):
+	var placed := 0
+	for off in HUT_OFFSETS:
+		if placed >= HUT_COUNT:
+			break
+		var t: Vector2i = base_tile + off
+		if t.x < 1 or t.y < 1 or t.x >= MAP_WIDTH - 1 or t.y >= MAP_HEIGHT - 1 or not map_generator.is_walkable(t):
+			continue
+		_place_goblin_hut(map_generator.tile_to_world(t))
+		placed += 1
+
+func _place_goblin_hut(pos: Vector2) -> Node:
+	var hut = load("res://scripts/GoblinHut.gd").new()
+	main_scene.get_buildings_layer().add_child(hut)
+	hut.global_position = pos
+	var t: Vector2i = map_generator.world_to_tile(pos)
+	if t.x >= 0 and t.x < MAP_WIDTH and t.y >= 0 and t.y < MAP_HEIGHT:
+		map_generator.walkable[t.x][t.y] = false
+	return hut
 
 func _setup_minimap():
 	var MinimapScript = load("res://scripts/Minimap.gd")
@@ -747,6 +774,7 @@ func build_save_data() -> Dictionary:
 			"class": int(c.champion_class), "name": str(c.name), "unit_name": c.unit_name,
 			"pos": _v2(c.global_position), "health": c.health, "role": c.current_role,
 			"role_levels": c.role_levels.duplicate(), "role_xp": c.role_xp.duplicate(), "stance": c.stance,
+			"attack_timer": c.attack_timer,  # attack cooldown, so a load doesn't grant a free hit (#84)
 		}
 		if c.state == Champion.State.MOVING and c._ordered_move and not c.waypoints.is_empty():
 			e["dest"] = _v2(c.waypoints.back())
@@ -765,14 +793,20 @@ func build_save_data() -> Dictionary:
 		if not _alive(en) or en.state == Enemy.State.DEAD:
 			continue
 		enemies.append({"type": int(en.enemy_type), "pos": _v2(en.global_position), "health": en.health,
-			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target)})  # raiders mid-fight keep raiding
+			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target), "guard": en.is_guard,  # raiders mid-fight keep raiding
+			"attack_timer": en.attack_timer})  # attack cooldown, so a load doesn't grant a free hit (#84)
 	d["enemies"] = enemies
 
 	for base in get_tree().get_nodes_in_group("enemy_base"):
 		if _alive(base) and not base.is_destroyed:
 			d["goblin_base"] = {"pos": _v2(base.global_position), "health": base.health,
-				"wave_timer": base.wave_timer, "wave_number": base.wave_number, "boss_spawned": base.boss_spawned}
+				"wave_timer": base.wave_timer, "wave_number": base.wave_number}
 			break
+	var huts: Array = []
+	for hut in get_tree().get_nodes_in_group("goblin_huts"):
+		if _alive(hut) and not hut.is_destroyed:
+			huts.append({"pos": _v2(hut.global_position), "health": hut.health})
+	d["goblin_huts"] = huts
 	return d
 
 func _restore_game(d: Dictionary):
@@ -827,6 +861,8 @@ func _restore_game(d: Dictionary):
 		b.max_health = float(e.get("max_health", b.max_health))
 		b.max_garrison = int(e.get("max_garrison", 0))
 		b.level = int(e.get("level", 1))
+		if b.building_type == Building.BuildingType.TOWN_CENTER:
+			b.max_health = Building.town_center_max_health(b.level)  # REQ-TC-06 (D-023)
 		b.trained_count = int(e.get("trained", 0))
 		b.upgrade_time_total = float(e.get("up_total", 0.0))
 		b.upgrade_time_left = float(e.get("up_left", 0.0))
@@ -862,7 +898,19 @@ func _restore_game(d: Dictionary):
 		base.health = float(gb.get("health", base.max_health))
 		base.wave_timer = float(gb.get("wave_timer", base.wave_timer))
 		base.wave_number = int(gb.get("wave_number", 0))
-		base.boss_spawned = bool(gb.get("boss_spawned", false))
+		if d.has("goblin_huts"):
+			for h in d["goblin_huts"]:
+				var hut = _place_goblin_hut(_to_v2(h["pos"]))
+				hut.health = float(h.get("health", hut.max_health))
+				hut._update_bar()
+		else:
+			# A save from before D-024: give its base the huts, guards and boss it now has.
+			_place_goblin_huts(map_generator.world_to_tile(pos))
+			var has_boss := false
+			for e in d.get("enemies", []):
+				if int(e.get("type", 0)) == Enemy.EnemyType.GOBLIN_BOSS:
+					has_boss = true
+			base.spawn_garrison(not has_boss)
 
 	var VillagerScript = load("res://scripts/Villager.gd")
 	for e in d.get("villagers", []):
@@ -929,6 +977,7 @@ func _restore_game(d: Dictionary):
 		c.max_health = c._get_max_health_for_role(c.current_role)
 		c.health = minf(float(e.get("health", c.max_health)), c.max_health)
 		c._refresh_abilities()
+		c.attack_timer = float(e.get("attack_timer", 0.0))
 		if e.has("dest"):
 			c.move_to(_to_v2(e["dest"]))
 
@@ -945,7 +994,10 @@ func _restore_game(d: Dictionary):
 		main_scene.get_units_layer().add_child(en)
 		en.health = minf(float(e.get("health", en.max_health)), en.max_health)
 		en.patrol_origin = _to_v2(e.get("patrol_origin", e["pos"]))
-		if e.get("march", false) and not tcs.is_empty():
+		en.attack_timer = float(e.get("attack_timer", 0.0))
+		if e.get("guard", false):
+			en.make_guard(en.patrol_origin)
+		elif e.get("march", false) and not tcs.is_empty():
 			en.set_march_target(tcs[0])
 
 	setup_done = true

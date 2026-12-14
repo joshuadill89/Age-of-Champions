@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "defensive_stance", "other_stances_unchanged", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "defensive_arrows", "goblin_base", "defensive_stance", "other_stances_unchanged", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -891,6 +891,7 @@ func scenario_panel_reselect():
 func scenario_combat():
 	give_resources(500)
 	var tc := town_center()
+	tc.arrow_cooldown = 1e9  # champion-only fight: keep the Town Center's arrows (D-023) out of it
 	var CScript = load("res://scripts/Champion.gd")
 	var EScript = load("res://scripts/Enemy.gd")
 	var k = CScript.new()
@@ -934,6 +935,7 @@ func scenario_champion_orders():
 	## (even a melee DPS in the default Defensive stance), and a move order must
 	## pull it out of a fight (REQ-CMB-02).
 	var tc := town_center()
+	tc.arrow_cooldown = 1e9  # champion-only fight: keep the Town Center's arrows (D-023) out of it
 	var CScript = load("res://scripts/Champion.gd")
 	var EScript = load("res://scripts/Enemy.gd")
 	var k = CScript.new()
@@ -1260,10 +1262,9 @@ func scenario_win_condition():
 	g.enemy_type = 0  # regular goblin, left alive at the goblin base, far from the player's units
 	main.get_units_layer().add_child(g)
 	g.global_position = bases[0].global_position + Vector2(-60, 40)
-	var boss = EScript.new()
-	boss.enemy_type = 3  # GOBLIN_BOSS
-	main.get_units_layer().add_child(boss)
-	boss.global_position = bases[0].global_position + Vector2(60, 40)
+	var bosses := _bosses()
+	if not check(bosses.size() == 1, "REQ-FLOW-02", "the goblin boss exists from the start (D-024)"):
+		return
 	await frames(5)
 	check(not gm.game_won, "REQ-FLOW-02", "no victory while enemy buildings stand")
 	for b in bases:
@@ -1271,7 +1272,7 @@ func scenario_win_condition():
 	await wait(0.5)
 	check(get_tree().get_nodes_in_group("enemy_buildings").is_empty(), "REQ-FLOW-02", "enemy buildings destroyed")
 	check(not gm.game_won, "REQ-FLOW-02", "no victory while a boss is alive")
-	boss.die()
+	bosses[0].die()
 	await wait(0.5)
 	await snap("win_condition_end")
 	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
@@ -1605,7 +1606,10 @@ func _check_fresh_game(where: String):
 	check(get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "%s: exactly one Town Center" % where)
 	check(r["food"] == 20 and r["wood"] == 20 and r["gold"] == 20 and r["stone"] == 20, "REQ-START-03", "%s: 20 of each resource (got %s)" % [where, r])
 	check(_count_in(main, "villagers") == 2 and get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "%s: 2 villagers, no leftover units" % where)
-	check(get_tree().get_nodes_in_group("enemy_units").size() == 0, "REQ-FLOW-10", "%s: no leftover goblins" % where)
+	# The only goblins are the new game's base garrison: 8 guards + the boss (D-024).
+	var en := get_tree().get_nodes_in_group("enemy_units")
+	check(en.size() == 9 and _count_in(main, "enemy_units") == 9 and en.all(func(e): return e.is_guard), "REQ-FLOW-10",
+		"%s: no leftover goblins, only the base garrison (%d enemies)" % [where, en.size()])
 	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-10", "%s: game not paused" % where)
 	check(not gm.game_lost and not gm.game_won and not ui.pause_menu.visible, "REQ-FLOW-10", "%s: no game-over or pause menu showing" % where)
 
@@ -1799,6 +1803,131 @@ func scenario_hunting():
 	check(gm.get_resources()["food"] - food0 == 30, "REQ-RES-02", "the animal yields 30 food in total (got %d)" % (gm.get_resources()["food"] - food0))
 
 
+## Watches a target dummy for `duration` game seconds; returns each hit as {t, dmg}.
+func _record_hits(dummy: Node, duration: float) -> Array:
+	var hits: Array = []
+	var last: float = dummy.health
+	var t0: float = gm.game_time
+	while gm.game_time - t0 < duration:
+		await frames(1)
+		if not is_instance_valid(dummy):
+			break
+		if dummy.health < last - 0.01:
+			hits.append({"t": gm.game_time, "dmg": last - dummy.health})
+			last = dummy.health
+	return hits
+
+## Mean time between hits (single gaps jitter by a frame at low fps).
+func _mean_gap(hits: Array) -> float:
+	return (hits[-1]["t"] - hits[0]["t"]) / float(hits.size() - 1)
+
+func _hits_all(hits: Array, dmg: float) -> bool:
+	return not hits.is_empty() and hits.all(func(h): return absf(h["dmg"] - dmg) < 0.01)
+
+func _hit_dmgs(hits: Array) -> Array:
+	return hits.map(func(h): return snappedf(h["dmg"], 0.1))
+
+## Slows time just before `b` looses its next arrow, then takes a screenshot of the arrow in flight.
+func _snap_arrow(b: Node, label: String):
+	var t0: float = gm.game_time
+	while b.arrow_cooldown > 0.3 and gm.game_time - t0 < 4.0:
+		await frames(1)
+	Engine.time_scale = 0.1
+	var n0: int = b.arrows_fired
+	var t1: float = gm.game_time
+	while b.arrows_fired == n0 and gm.game_time - t1 < 1.0:
+		await frames(1)
+	await frames(3)
+	await snap(label)
+	Engine.time_scale = speed
+
+func scenario_defensive_arrows():
+	var tc := town_center()
+	camera.global_position = tc.global_position
+	# REQ-TC-06 (D-023): Town Center HP by level.
+	check(is_equal_approx(tc.max_health, 500.0) and is_equal_approx(tc.health, 500.0), "REQ-TC-06", "Town Center L1 has 500 HP (got %d/%d)" % [tc.health, tc.max_health])
+
+	# REQ-TC-05 (D-023): 6 damage every 2 s within 250 px.
+	var d1 = _qa_dummy_goblin(tc.global_position + Vector2(-170, 90))
+	await _snap_arrow(tc, "defensive_arrows_tc_shot")
+	var hits := await _record_hits(d1, 7.0)
+	check(hits.size() >= 3 and _hits_all(hits, 6.0), "REQ-TC-05", "Town Center L1 arrows hit a goblin in range for 6 each (hits %s)" % [_hit_dmgs(hits)])
+	if hits.size() >= 3:
+		var gap := _mean_gap(hits)
+		check(absf(gap - 2.0) < 0.3, "REQ-TC-05", "Town Center shoots every ~2 s (mean gap %.2f s)" % gap)
+
+	# +1 damage per garrisoned villager, before the level multiplier.
+	var vills := get_tree().get_nodes_in_group("villagers")
+	while vills.size() < 3:  # a new game starts with 2
+		var v = load("res://scripts/Villager.gd").new()
+		main.get_units_layer().add_child(v)
+		v.global_position = tc.global_position + Vector2(0, 60)
+		await frames(1)
+		vills = get_tree().get_nodes_in_group("villagers")
+	for i in mini(3, vills.size()):
+		tc.garrison_unit(vills[i])
+	await wait(0.4)  # an arrow already in flight keeps its old damage
+	hits = await _record_hits(d1, 4.5)
+	check(tc.garrisoned_units.size() == 3 and _hits_all(hits, 9.0), "REQ-TC-05", "3 garrisoned villagers: 9 per arrow (hits %s)" % [_hit_dmgs(hits)])
+	tc.ungarrison_all()
+
+	# L2: x1.5 damage, 750 HP (difference added to current HP).
+	tc.health = 400.0
+	tc._finish_upgrade()
+	await wait(0.4)
+	check(tc.level == 2 and is_equal_approx(tc.max_health, 750.0) and is_equal_approx(tc.health, 650.0), "REQ-TC-06", "Town Center L2: 750 max HP, +250 to current HP (got %d/%d)" % [tc.health, tc.max_health])
+	hits = await _record_hits(d1, 4.5)
+	check(_hits_all(hits, 9.0), "REQ-TC-05", "Town Center L2 arrows: 6 x 1.5 = 9 (hits %s)" % [_hit_dmgs(hits)])
+	tc._finish_upgrade()
+	await wait(0.4)
+	check(tc.level == 3 and is_equal_approx(tc.max_health, 1000.0) and is_equal_approx(tc.health, 900.0), "REQ-TC-06", "Town Center L3: 1000 max HP (got %d/%d)" % [tc.health, tc.max_health])
+	hits = await _record_hits(d1, 4.5)
+	check(_hits_all(hits, 12.0), "REQ-TC-05", "Town Center L3 arrows: 6 x 2 = 12 (hits %s)" % [_hit_dmgs(hits)])
+
+	# Just outside range: not hit.
+	d1.queue_free()
+	var d2 = _qa_dummy_goblin(tc.global_position + Vector2(265, 0))
+	hits = await _record_hits(d2, 3.0)
+	check(hits.is_empty(), "REQ-TC-05", "goblin just outside 250 px is not hit (hits %s)" % [_hit_dmgs(hits)])
+	d2.queue_free()
+
+	# Animals are never targeted.
+	var animals := get_tree().get_nodes_in_group("animals")
+	if animals.size() > 0:
+		var a = animals[0]
+		var a_hp: float = a.health if a.get("health") != null else 0.0
+		var a_pos: Vector2 = a.global_position
+		a.global_position = tc.global_position + Vector2(120, 60)
+		await wait(3.0)
+		if is_instance_valid(a):
+			check(a.get("health") == null or is_equal_approx(a.health, a_hp), "REQ-TC-05", "Town Center does not shoot animals")
+			a.global_position = a_pos
+
+	# REQ-TOWER-01 (D-023): Guard Tower, only once built; 8 / 12 / 16 every 1.5 s within 220 px.
+	var tower = _place_building(6, tc.global_position, 650, 900)
+	tower.start_construction()
+	var away: Vector2 = (tower.global_position - tc.global_position).normalized()
+	var d3 = _qa_dummy_goblin(tower.global_position + away * 140.0)
+	camera.global_position = tower.global_position
+	gm._deselect_all()  # the garrison step above opened the Town Center panel
+	hits = await _record_hits(d3, 3.0)
+	check(hits.is_empty(), "REQ-TOWER-01", "Guard Tower under construction does not shoot (hits %s)" % [_hit_dmgs(hits)])
+	tower._complete_construction()
+	await _snap_arrow(tower, "defensive_arrows_tower_shot")
+	hits = await _record_hits(d3, 6.5)
+	check(hits.size() >= 3 and _hits_all(hits, 8.0), "REQ-TOWER-01", "Guard Tower L1 hits for 8 (hits %s)" % [_hit_dmgs(hits)])
+	if hits.size() >= 3:
+		var gap2 := _mean_gap(hits)
+		check(absf(gap2 - 1.5) < 0.3, "REQ-TOWER-01", "Guard Tower shoots every ~1.5 s (mean gap %.2f s)" % gap2)
+	tower.level = 3
+	await wait(0.4)
+	hits = await _record_hits(d3, 3.5)
+	check(_hits_all(hits, 16.0), "REQ-TOWER-01", "Guard Tower L3 hits for 16 (hits %s)" % [_hit_dmgs(hits)])
+	var d4 = _qa_dummy_goblin(tower.global_position + away * 235.0)
+	d3.queue_free()
+	hits = await _record_hits(d4, 3.0)
+	check(hits.is_empty(), "REQ-TOWER-01", "goblin just outside 220 px of the tower is not hit (hits %s)" % [_hit_dmgs(hits)])
+
 func scenario_fog_goblin_base():
 	## REQ-FLOW-04 (D-021): a discovered goblin base stays drawn, greyed out, in explored fog (last-seen memory);
 	## enemy units next to it are hidden and can't be tapped.
@@ -1810,6 +1939,8 @@ func scenario_fog_goblin_base():
 	var base = bases[0]
 	var bp: Vector2 = base.global_position
 	check(not fog.is_explored_at(bp), "REQ-FLOW-03", "the goblin base starts undiscovered (black fog)")
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: the base's guards hold still so they don't kill the scout
 	var v = null
 	for u in get_tree().get_nodes_in_group("villagers"):
 		if is_instance_valid(u):
@@ -1870,6 +2001,110 @@ func scenario_fog_goblin_base():
 	check(gm._get_unit_at(g.global_position) != g, "REQ-FLOW-04", "a hidden goblin can't be picked by a tap")
 	if is_instance_valid(g):
 		g.queue_free()
+
+func _bosses() -> Array:
+	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.enemy_type == 3)
+
+func _guards() -> Array:
+	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.is_guard and e.enemy_type != 3)
+
+func scenario_goblin_base():
+	## REQ-ENEMY-02 (D-024): the goblin base is a hall (600 HP) + 3 huts (250 HP), ~8 guards, and the boss
+	## loitering around it from the start; none of them leave. REQ-FLOW-02 (D-007): win once every goblin
+	## building and the boss are destroyed. Huts and the boss are tappable attack targets (D-015).
+	var halls := get_tree().get_nodes_in_group("enemy_base")
+	var huts := get_tree().get_nodes_in_group("goblin_huts")
+	if not check(halls.size() == 1, "REQ-ENEMY-02", "one goblin hall"):
+		return
+	var hall = halls[0]
+	var hp: Vector2 = hall.global_position
+	check(hall.max_health == 600.0 and hall.health == 600.0, "REQ-ENEMY-02", "goblin hall has 600 HP (%d/%d)" % [hall.health, hall.max_health])
+	check(huts.size() == 3, "REQ-ENEMY-02", "3 goblin huts around the hall (got %d)" % huts.size())
+	check(huts.all(func(h): return h.max_health == 250.0 and h.health == 250.0 and h.global_position.distance_to(hp) < 300.0),
+		"REQ-ENEMY-02", "each hut has 250 HP and stands near the hall")
+	check(get_tree().get_nodes_in_group("enemy_buildings").size() == 4, "REQ-FLOW-02", "hall + huts are the enemy buildings")
+	var guards := _guards()
+	var near := guards.filter(func(g): return g.global_position.distance_to(hp) < 300.0).size()
+	check(guards.size() >= 7 and guards.size() <= 9 and near == guards.size(), "REQ-ENEMY-02", "%d guards, %d within 300 px of the hall" % [guards.size(), near])
+	var bosses := _bosses()
+	if not check(bosses.size() == 1, "REQ-ENEMY-02", "exactly one goblin boss from the start (got %d)" % bosses.size()):
+		return
+	var boss = bosses[0]
+	check(boss.max_health == 600.0 and boss.base_attack_damage == 30.0, "REQ-ENEMY-02", "boss has 600 HP and 30 damage")
+	check(boss.is_guard and boss.global_position.distance_to(boss.patrol_origin) <= boss.patrol_radius + 8.0 \
+		and boss.patrol_origin.distance_to(hp) < 200.0, "REQ-ENEMY-02", "boss starts within its loiter radius at the base")
+	# Raid time: nobody leaves the base on their own (60 s of game time, before the first raid).
+	var t0: float = gm.game_time
+	var max_boss_d := 0.0
+	var max_guard_d := 0.0
+	Engine.time_scale = 20.0
+	while gm.game_time - t0 < 60.0:
+		await get_tree().process_frame
+		max_boss_d = maxf(max_boss_d, boss.global_position.distance_to(boss.patrol_origin))
+		for g in guards:
+			if is_instance_valid(g):
+				max_guard_d = maxf(max_guard_d, g.global_position.distance_to(hp))
+	Engine.time_scale = speed
+	check(max_boss_d <= boss.patrol_radius + 16.0, "REQ-ENEMY-02", "boss loiters within its radius for 60 s (max %d px)" % int(max_boss_d))
+	check(max_guard_d < 300.0 and guards.all(func(g): return is_instance_valid(g) and g.march_target == null),
+		"REQ-ENEMY-02", "guards stay at the base and don't march (max %d px from the hall)" % int(max_guard_d))
+	check(boss.march_target == null, "REQ-ENEMY-02", "the boss doesn't join raids")
+	# Touch: with a champion selected, tapping the boss and then a hut makes them its attack target.
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: the garrison holds still while the champion is next to it
+	var k = load("res://scripts/Champion.gd").new()
+	k.champion_class = 1  # Knight
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.global_position = _walkable_any(boss.global_position, 70, 160)
+	await frames(5)
+	await wait_until(func(): return gm.fog_of_war.is_visible_at(boss.global_position), 5.0)
+	camera.position = hp
+	await frames(3)
+	await snap("goblin_base")
+	await tap_world(k.global_position)
+	check(k in gm.get_selected_units(), "D-015", "tap selects the champion next to the goblin base")
+	await tap_world(boss.global_position)
+	check(k.current_target == boss, "REQ-CMB-02", "tapping the boss makes it the champion's attack target")
+	# Tap a hut where no guard stands (a tap on a unit picks the unit).
+	var hut = huts[0]
+	var tap_at: Vector2 = hut.global_position
+	var best := -1.0
+	for h in huts:
+		for off in [Vector2(0, -8), Vector2(0, -24), Vector2(-18, -16), Vector2(18, -16), Vector2(0, 8)]:
+			var q: Vector2 = h.global_position + off
+			var clear := INF
+			for e in get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("player_units"):
+				clear = minf(clear, e.global_position.distance_to(q))
+			if clear > best:
+				best = clear; hut = h; tap_at = q
+	await tap_world(tap_at)
+	check(k.current_target == hut, "REQ-CMB-02", "tapping a hut makes it the champion's attack target")
+	k.queue_free()
+	await frames(2)
+	# Win condition (D-007): boss, then huts, then the hall; leftover guards don't matter.
+	boss.die()
+	await wait(0.5)
+	check(not gm.game_won, "REQ-FLOW-02", "no victory with the boss dead but buildings standing")
+	huts[0].take_damage(1.0e9, null)
+	huts[1].take_damage(1.0e9, null)
+	hall.take_damage(1.0e9, null)
+	await wait(6.0)  # the hall re-checks the win 5 s after it falls
+	check(not gm.game_won, "REQ-FLOW-02", "no victory while a hut stands")
+	huts[2].take_damage(1.0e9, null)
+	await wait(0.5)
+	check(_guards().size() > 0, "REQ-FLOW-02", "regular goblins are still alive")
+	check(gm.game_won, "REQ-FLOW-02", "victory once the hall, every hut and the boss are destroyed")
+
+func _walkable_any(near: Vector2, min_d: float, max_d: float) -> Vector2:
+	## Like walkable_spot, but the spot may still be in fog.
+	var mg = gm.map_generator
+	for ring in range(int(min_d), int(max_d), 10):
+		for a in range(0, 360, 20):
+			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(p)):
+				return p
+	return near + Vector2(min_d, 0)
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
@@ -2038,9 +2273,11 @@ func _compare_snapshot(where: String, a: Dictionary, b: Dictionary):
 	check(a["pop"] == b["pop"] and a["cap"] == b["cap"], "REQ-FLOW-09", "%s: population %d/%d → %d/%d" % [where, a["pop"], a["cap"], b["pop"], b["cap"]])
 	check(absf(a["time"] - b["time"]) < 1.0, "REQ-FLOW-09", "%s: game clock %.1f → %.1f s" % [where, a["time"], b["time"]])
 	check(a["tc_level"] == b["tc_level"], "REQ-FLOW-09", "%s: Town Center level %d → %d" % [where, a["tc_level"], b["tc_level"]])
-	check(_match_all(a["buildings"], b["buildings"], func(x, y): return x["type"] == y["type"] and x["pos"].distance_to(y["pos"]) < 1.0 \
+	if not check(_match_all(a["buildings"], b["buildings"], func(x, y): return x["type"] == y["type"] and x["pos"].distance_to(y["pos"]) < 1.0 \
 			and x["level"] == y["level"] and x["state"] == y["state"] and absf(x["hp"] - y["hp"]) <= 2.0),
-		"REQ-FLOW-09", "%s: %d buildings restored (type, position, level, state, HP; got %d)" % [where, a["buildings"].size(), b["buildings"].size()])
+		"REQ-FLOW-09", "%s: %d buildings restored (type, position, level, state, HP; got %d)" % [where, a["buildings"].size(), b["buildings"].size()]):
+		print("[QA]     saved buildings:  %s" % [a["buildings"]])
+		print("[QA]     loaded buildings: %s" % [b["buildings"]])
 	check(_match_all(a["villagers"], b["villagers"], func(x, y): return x["pos"].distance_to(y["pos"]) < TILE_PX \
 			and x["carry"] == y["carry"] and absf(x["hp"] - y["hp"]) < 0.5),
 		"REQ-FLOW-09", "%s: %d villagers restored within a tile with their load and HP (got %d)" % [where, a["villagers"].size(), b["villagers"].size()])
@@ -2056,7 +2293,24 @@ func _compare_snapshot(where: String, a: Dictionary, b: Dictionary):
 	check(absi(a["resources_left"] - b["resources_left"]) <= 5, "REQ-FLOW-09", "%s: resource nodes' remaining amounts %d → %d" % [where, a["resources_left"], b["resources_left"]])
 
 ## Waits until a new game scene that restored a save is set up.
-func _await_loaded(old_scene) -> bool:
+## With `freeze`, call `_arm_load_freeze()` before the tap that loads: the tree is then paused the moment the
+## new GameManager enters it, so no game frame runs between the restore and the caller's snapshot (#84: a goblin
+## whose saved cooldown was about to end would otherwise land its next hit first). Setup still finishes, as its
+## `await process_frame` resumes while paused. The caller restores `_paused_before_freeze` after its snapshot.
+var _paused_before_freeze := false
+
+func _arm_load_freeze():
+	if not get_tree().node_added.is_connected(_freeze_on_game_manager):
+		get_tree().node_added.connect(_freeze_on_game_manager)
+
+func _freeze_on_game_manager(n: Node):
+	if n.name != "GameManager":
+		return
+	get_tree().node_added.disconnect(_freeze_on_game_manager)
+	_paused_before_freeze = get_tree().paused  # SaveGame.load_game has already unpaused it
+	get_tree().paused = true
+
+func _await_loaded(old_scene, freeze := false) -> bool:
 	main = null
 	gm = null
 	for i in 900:
@@ -2069,7 +2323,12 @@ func _await_loaded(old_scene) -> bool:
 			main = cs
 			gm = g
 			break
+	if freeze and get_tree().node_added.is_connected(_freeze_on_game_manager):
+		get_tree().node_added.disconnect(_freeze_on_game_manager)  # never fired: nothing was frozen
+		_paused_before_freeze = get_tree().paused
 	if main == null:
+		if freeze:
+			get_tree().paused = _paused_before_freeze
 		return false
 	ui = main.get_game_ui()
 	camera = main.get_camera()
@@ -2164,11 +2423,15 @@ func scenario_save_load():
 	if _dialog():
 		_check_touch_targets("load list (pause menu)")
 	var old_scene = get_tree().current_scene
+	_arm_load_freeze()
 	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "pause-menu load list shows '%s'" % QA_SAVE):
 		return
-	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loading from the pause menu starts the saved game"):
+	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "loading from the pause menu starts the saved game"):
 		return
-	_compare_snapshot("pause-menu load", snap0, _snapshot())
+	var snap1 := _snapshot()
+	_compare_snapshot("pause-menu load", snap0, snap1)
+	check(absf(snap1["time"] - snap0["time"]) < 0.05, "REQ-FLOW-09", "pause-menu load: no game frame ran before the snapshot (clock %.3f → %.3f s)" % [snap0["time"], snap1["time"]])
+	get_tree().paused = _paused_before_freeze
 	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-09", "loaded game is running, not paused")
 	await snap("loaded_from_pause")
 
@@ -2182,11 +2445,16 @@ func scenario_save_load():
 	if _dialog():
 		_check_touch_targets("load list (start screen)")
 	old_scene = get_tree().current_scene
+	_arm_load_freeze()
 	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "start-screen load list shows '%s'" % QA_SAVE):
 		return
-	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loading from the start screen starts the saved game"):
+	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "loading from the start screen starts the saved game"):
 		return
-	_compare_snapshot("start-screen load", snap0, _snapshot())
+	var snap2 := _snapshot()
+	_compare_snapshot("start-screen load", snap0, snap2)
+	check(absf(snap2["time"] - snap0["time"]) < 0.05, "REQ-FLOW-09", "start-screen load: no game frame ran before the snapshot (clock %.3f → %.3f s)" % [snap0["time"], snap2["time"]])
+	get_tree().paused = _paused_before_freeze
+	check(not get_tree().paused, "REQ-FLOW-09", "game loaded from the start screen is running, not paused")
 	await snap("loaded_from_start")
 	SaveGame.remove(QA_SAVE)
 	Engine.time_scale = speed
@@ -2209,13 +2477,27 @@ func scenario_save_load_raid():
 	# One raider is mid-fight with a villager, like a raid that met a defender on the way.
 	raiders[1].current_target = v0
 	raiders[1].state = Enemy.State.CHASE
+	# #84: a Goblin Warrior hitting the Town Center, saved right after its swing (cooldown running).
+	var hitter = Enemy.new()
+	hitter.enemy_type = Enemy.EnemyType.GOBLIN_WARRIOR
+	main.get_units_layer().add_child(hitter)
+	hitter.global_position = walkable_spot(tc.global_position, 40, 100)
+	hitter.set_march_target(tc)
+	hitter.current_target = tc
+	hitter.state = Enemy.State.ATTACK
 	await frames(2)
+	Engine.time_scale = 1.0
+	hitter.attack_timer = 0.8
+	var hitter_pos: Vector2 = hitter.global_position
+	var tc_hp: float = tc.health
 	var states := raiders.map(func(e): return Enemy.State.keys()[e.state])
 	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s' with 3 raiders (states %s)" % [sname, states])
 	var old_scene = get_tree().current_scene
 	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
+		Engine.time_scale = speed
 		return
 	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loaded '%s'" % sname):
+		Engine.time_scale = speed
 		return
 	var tc2 := town_center()
 	var lost: Array = []
@@ -2223,4 +2505,12 @@ func scenario_save_load_raid():
 		if is_instance_valid(e) and e.global_position.distance_to(tc2.global_position) < 400.0 and e.march_target != tc2:
 			lost.append("%s (%s)" % [e.unit_name, Enemy.State.keys()[e.state]])
 	check(lost.is_empty(), "REQ-FLOW-09", "raiders near the base still march on the Town Center after load (lost their target: %s)" % [lost])
+	var hitter2 = null
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e) and e.enemy_type == Enemy.EnemyType.GOBLIN_WARRIOR and e.global_position.distance_to(hitter_pos) < 1.0:
+			hitter2 = e
+	check(hitter2 != null and hitter2.attack_timer > 0.5, "REQ-FLOW-09",
+		"a goblin saved mid-attack keeps its attack cooldown after load, no free hit (#84) (cooldown %s)" % [hitter2.attack_timer if hitter2 else null])
+	check(absf(tc2.health - tc_hp) <= 2.0, "REQ-FLOW-09", "Town Center HP right after load matches the save (%.0f → %.0f) (#84)" % [tc_hp, tc2.health])
+	Engine.time_scale = speed
 	SaveGame.remove(sname)
