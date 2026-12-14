@@ -35,7 +35,8 @@ For each open PR:
 - **Merge** (squash, `PUT pulls/{n}/merge` with `merge_method=squash`) when **all** of these hold:
   - all check runs concluded `success`
   - the PR is labeled `qa-approved`
-  - the PR is labeled `auto-merge-ok` **or** the owner has approved it (a review with state `APPROVED` by
+  - the PR is labeled `auto-merge-ok` (a `bug` fix, or a `test`-only PR whose files are all under `scripts/qa/` or
+    `tools/qa/`, D-028: check the file list; if anything else changed, treat it as needing approval) **or** the owner has approved it (a review with state `APPROVED` by
     `joshuadill89`, or an owner comment containing "approve", "merge" or "lgtm")
   - it is not a draft and it is mergeable
 - `needs-owner-approval` PRs that are `qa-approved`: if no reminder was posted yet, comment once:

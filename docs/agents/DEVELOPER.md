@@ -31,6 +31,7 @@ You implement **one** issue (or revise one PR) in Age of Champions, a Godot 4.4 
 - Title: `fix: …` or `feat: …`. Body: `Closes #<N>`, the requirement IDs, what changed, how you verified it (the QA summary
   table), and screenshots described in words if relevant.
 - Labels: `bug` + `auto-merge-ok` for pure bug fixes (behavior that contradicts the spec or a decision, crashes, stuck states).
+  `test` + `auto-merge-ok` for test-only PRs that change nothing outside `scripts/qa/` and `tools/qa/` (D-028).
   Anything else, or anything that changes look or feel: `feature` + `needs-owner-approval`.
 - Open the PR via REST: `gh api repos/joshuadill89/age-of-champions/pulls -f title=… -f head=<branch> -f base=main -f body=…`.
 - Remove `agent-in-progress` from the issue. Subscribe to the PR's activity; if CI fails, fix it (up to 3 attempts), then
