@@ -1841,6 +1841,26 @@ func _snap_arrow(b: Node, label: String):
 	await snap(label)
 	Engine.time_scale = speed
 
+## A walkable spot min_d..max_d from `near` that is at least `clear` px from every goblin and goblin building
+## (explored ground preferred, so screenshots show it).
+func _spot_clear_of_enemies(near: Vector2, min_d: float, max_d: float, clear: float) -> Vector2:
+	var mg = gm.map_generator
+	var enemies: Array = get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("enemy_buildings")
+	for need_explored in [true, false]:
+		for ring in range(int(min_d), int(max_d), 20):
+			for a in range(0, 360, 20):
+				var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
+				if not mg.is_walkable(mg.world_to_tile(p)) or (need_explored and not fog_explored(p)):
+					continue
+				var ok := true
+				for e in enemies:
+					if is_instance_valid(e) and p.distance_to(e.global_position) < clear:
+						ok = false
+						break
+				if ok:
+					return p
+	return walkable_spot(near, min_d, max_d)
+
 func scenario_defensive_arrows():
 	var tc := town_center()
 	camera.global_position = tc.global_position
@@ -1904,7 +1924,11 @@ func scenario_defensive_arrows():
 			a.global_position = a_pos
 
 	# REQ-TOWER-01 (D-023): Guard Tower, only once built; 8 / 12 / 16 every 1.5 s within 220 px.
-	var tower = _place_building(6, tc.global_position, 650, 900)
+	# Setup: a spot clear of the goblin base (#94). Its guards (D-024) would otherwise destroy the 1-HP site and
+	# draw the tower's arrows away from the dummy.
+	var tower = gm.build_manager._create_building_instance(6)
+	main.get_buildings_layer().add_child(tower)
+	tower.global_position = _spot_clear_of_enemies(tc.global_position, 400, 1200, 450.0)
 	tower.start_construction()
 	var away: Vector2 = (tower.global_position - tc.global_position).normalized()
 	var d3 = _qa_dummy_goblin(tower.global_position + away * 140.0)
@@ -1912,6 +1936,9 @@ func scenario_defensive_arrows():
 	gm._deselect_all()  # the garrison step above opened the Town Center panel
 	hits = await _record_hits(d3, 3.0)
 	check(hits.is_empty(), "REQ-TOWER-01", "Guard Tower under construction does not shoot (hits %s)" % [_hit_dmgs(hits)])
+	# A freed node must not be touched: without a debugger attached that is a native crash, not a script error (#94).
+	if not check(is_instance_valid(tower) and is_instance_valid(d3), "REQ-TOWER-01", "the Guard Tower site and the dummy goblin are still standing"):
+		return
 	tower._complete_construction()
 	await _snap_arrow(tower, "defensive_arrows_tower_shot")
 	hits = await _record_hits(d3, 6.5)
