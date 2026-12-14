@@ -526,5 +526,134 @@
   },
   "feet_y": 135,
   "center_x": 92
+ },
+ "goblin": {
+  "anims": {
+   "idle": {
+    "file": "idle.png",
+    "frames": 8,
+    "frame_size": 192,
+    "fps": 8,
+    "loop": true
+   },
+   "run": {
+    "file": "run.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 10,
+    "loop": true
+   },
+   "attack1": {
+    "file": "attack1.png",
+    "frames": 4,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   },
+   "attack2": {
+    "file": "attack2.png",
+    "frames": 4,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   }
+  },
+  "feet_y": 136,
+  "center_x": 96
+ },
+ "goblin_axe_warrior": {
+  "anims": {
+   "idle": {
+    "file": "idle.png",
+    "frames": 8,
+    "frame_size": 192,
+    "fps": 8,
+    "loop": true
+   },
+   "run": {
+    "file": "run.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 10,
+    "loop": true
+   },
+   "attack1": {
+    "file": "attack1.png",
+    "frames": 4,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   },
+   "attack2": {
+    "file": "attack2.png",
+    "frames": 4,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   }
+  },
+  "feet_y": 136,
+  "center_x": 96
+ },
+ "goblin_shaman": {
+  "anims": {
+   "idle": {
+    "file": "idle.png",
+    "frames": 8,
+    "frame_size": 192,
+    "fps": 8,
+    "loop": true
+   },
+   "run": {
+    "file": "run.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 10,
+    "loop": true
+   },
+   "attack1": {
+    "file": "attack1.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   }
+  },
+  "feet_y": 136,
+  "center_x": 96
+ },
+ "goblin_boss": {
+  "anims": {
+   "idle": {
+    "file": "idle.png",
+    "frames": 8,
+    "frame_size": 192,
+    "fps": 8,
+    "loop": true
+   },
+   "run": {
+    "file": "run.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 10,
+    "loop": true
+   },
+   "attack1": {
+    "file": "attack1.png",
+    "frames": 4,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   },
+   "attack2": {
+    "file": "attack2.png",
+    "frames": 4,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   }
+  },
+  "feet_y": 136,
+  "center_x": 96
  }
 }
