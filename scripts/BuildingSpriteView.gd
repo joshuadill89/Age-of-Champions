@@ -56,10 +56,22 @@ func setup(building_type: int, enemy: bool = false) -> void:
 	if tex == null:
 		push_error("BuildingSpriteView: missing texture " + dir + file)
 		return
+	_attach(tex, SCALES.get(building_type, 0.5))
+
+
+## Use a specific texture (e.g. the goblin camp art from tools/art/make_goblin_hall.py, D-025).
+func setup_file(path: String, s: float) -> void:
+	var tex: Texture2D = load(path)
+	if tex == null:
+		push_error("BuildingSpriteView: missing texture " + path)
+		return
+	_attach(tex, s)
+
+
+func _attach(tex: Texture2D, s: float) -> void:
 	sprite = Sprite2D.new()
 	sprite.texture = tex
 	sprite.centered = false
-	var s: float = SCALES.get(building_type, 0.5)
 	sprite.scale = Vector2(s, s)
 	# anchor so the building's base sits on this node's origin
 	sprite.position = Vector2(-tex.get_width() * s * 0.5, -tex.get_height() * s + 6.0)

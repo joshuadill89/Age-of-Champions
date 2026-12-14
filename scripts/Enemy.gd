@@ -43,6 +43,14 @@ var patrol_target: Vector2  = Vector2.ZERO
 var patrol_timer: float     = 0.0
 const PATROL_RADIUS: float  = 120.0
 const PATROL_WAIT: float    = 2.5
+var patrol_radius: float    = PATROL_RADIUS
+
+# Base guards and the boss (D-024): stay near their post, never join raids, and give up a chase
+# that would pull them more than LEASH_RADIUS from it.
+var is_guard: bool          = false
+const GUARD_RADIUS: float   = 60.0    # guards stand around their post
+const BOSS_LOITER_RADIUS: float = 100.0  # the boss wanders a bit more
+const LEASH_RADIUS: float   = 320.0
 
 # March: when set, enemy heads toward this target until something interrupts
 var march_target: Node      = null
@@ -166,8 +174,9 @@ func _march_tick(delta: float):
 		_move_to_pos(march_target.global_position)
 
 func _patrol_tick(delta: float):
-	# Check for players to aggro
-	var player = _find_nearest_player(aggro_radius)
+	# Check for players to aggro (a guard walking back from beyond its leash doesn't turn around)
+	var returning := is_guard and global_position.distance_to(patrol_origin) > LEASH_RADIUS * 0.8
+	var player = null if returning else _find_nearest_player(aggro_radius)
 	if player:
 		current_target = player
 		state = State.CHASE
@@ -183,8 +192,13 @@ func _patrol_tick(delta: float):
 		state = State.PATROL
 	elif waypoints.is_empty() and not is_rooted:
 		_move_to_pos(patrol_target)
+		# Paths end on the goal tile's centre; a guard stops on its exact spot so it stays within its radius (D-024).
+		if is_guard and not waypoints.is_empty():
+			waypoints[waypoints.size() - 1] = patrol_target
 
 func _chase_tick():
+	if _past_leash():
+		return
 	# Lose aggro if target gone or too far
 	if not _target_valid():
 		current_target = null
@@ -217,6 +231,8 @@ func _attack_tick(delta: float):
 		current_target = null
 		state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL
 		return
+	if _past_leash():
+		return
 	var dist = PathfindingScript.distance_to_node(global_position, current_target)
 	if dist > attack_range + 20.0:
 		state = State.CHASE
@@ -232,6 +248,27 @@ func _attack_tick(delta: float):
 			if hp_a != null and hp_a <= 0 and hp_b != null and hp_b > 0:
 				combat_manager.resolve_kill_xp(self, current_target)
 
+## A guard that strayed too far from its post drops its target and walks back (D-024).
+func _past_leash() -> bool:
+	if not is_guard or global_position.distance_to(patrol_origin) <= LEASH_RADIUS:
+		return false
+	current_target = null
+	forced_target = null
+	state = State.PATROL
+	patrol_target = patrol_origin
+	patrol_timer = PATROL_WAIT
+	_move_to_pos(patrol_origin)
+	return true
+
+## Make this enemy a base guard posted at `post` (D-024).
+func make_guard(post: Vector2):
+	is_guard = true
+	march_target = null
+	patrol_origin = post
+	patrol_radius = BOSS_LOITER_RADIUS if enemy_type == EnemyType.GOBLIN_BOSS else GUARD_RADIUS
+	state = State.PATROL
+	_pick_patrol_target()
+
 func _flee_from_nearest_enemy():
 	var player = _find_nearest_player(500.0)
 	if player and not is_rooted:
@@ -241,7 +278,7 @@ func _flee_from_nearest_enemy():
 
 func _pick_patrol_target():
 	var angle = randf() * TAU
-	var dist  = randf_range(30.0, PATROL_RADIUS)
+	var dist  = randf_range(minf(30.0, patrol_radius * 0.5), patrol_radius)
 	patrol_target = patrol_origin + Vector2(cos(angle), sin(angle)) * dist
 	if _map_gen == null:
 		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
@@ -425,39 +462,40 @@ func _setup_visual():
 	shadow.position = Vector2(0, 6)
 	add_child(shadow)
 
-	# Hand-drawn animated sprite (Tiny Swords red faction as goblin stand-in)
+	# Original goblin pixel art (tools/art/make_goblins.py, D-025); colours are in the art
 	sprite_view = UnitSpriteView.new()
 	add_child(sprite_view)
 	sprite_view.setup(_sprite_class_key(), _sprite_scale())
 	sprite_view.position = Vector2(0, 6)
-	# tint toward goblin green so they read as a different race
-	sprite_view.modulate = Color(0.72, 1.05, 0.62, 1.0)
 
+	# the super-sized boss (D-025) needs its bar above the crown
+	var bar_w := 36.0 if enemy_type == EnemyType.GOBLIN_BOSS else 24.0
+	var bar_y := -74.0 if enemy_type == EnemyType.GOBLIN_BOSS else -44.0
 	health_bar_bg = ColorRect.new()
 	health_bar_bg.color = Color(0.15,0.15,0.15)
-	health_bar_bg.size = Vector2(24,3)
-	health_bar_bg.position = Vector2(-12,-44)
+	health_bar_bg.size = Vector2(bar_w,3)
+	health_bar_bg.position = Vector2(-bar_w / 2.0, bar_y)
 	add_child(health_bar_bg)
 
 	health_bar = ColorRect.new()
 	health_bar.color = Color(0.85,0.2,0.15)
-	health_bar.size = Vector2(24,3)
-	health_bar.position = Vector2(-12,-44)
+	health_bar.size = Vector2(bar_w,3)
+	health_bar.position = Vector2(-bar_w / 2.0, bar_y)
 	add_child(health_bar)
 	z_index = 55
 
 func _sprite_class_key() -> String:
-	if enemy_type == EnemyType.GOBLIN_SHAMAN:
-		return "goblin_archer"
-	return "goblin_warrior"
+	match enemy_type:
+		EnemyType.GOBLIN_WARRIOR: return "goblin_axe_warrior"
+		EnemyType.GOBLIN_SHAMAN:  return "goblin_shaman"
+		EnemyType.GOBLIN_BOSS:    return "goblin_boss"
+		_:                        return "goblin"
 
 func _sprite_scale() -> float:
 	match enemy_type:
-		EnemyType.GOBLIN:         return 0.42
-		EnemyType.GOBLIN_WARRIOR: return 0.50
-		EnemyType.GOBLIN_SHAMAN:  return 0.46
-		EnemyType.GOBLIN_BOSS:    return 0.75
-		_:                        return 0.48
+		# size differences are drawn into the sheets; the boss is ~2x a goblin (D-025)
+		EnemyType.GOBLIN_BOSS:    return 0.58
+		_:                        return 0.50
 
 func _sync_sprite_anim():
 	if sprite_view == null:
@@ -485,5 +523,5 @@ func _update_visuals():
 		health_bar.size.x = health_bar_bg.size.x * frac
 		health_bar.color = Color(0.9, 0.15, 0.15) if frac > 0.3 else Color(0.6, 0.1, 0.1)
 
-# Procedural goblin art removed - now uses UnitSpriteView (Tiny Swords)
+# Goblin sprites: assets/sprites/units/goblin*/ generated by tools/art/make_goblins.py
 

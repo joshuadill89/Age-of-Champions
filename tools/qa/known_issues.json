@@ -1,12 +1,5 @@
 {
   "_comment": "QA checks that are known to fail and are tracked by an open issue. Remove the entry in the PR that fixes the issue. scenario '*invariant*' matches invariant violations by message.",
-  "known": [
-    {
-      "scenario": "stances",
-      "req": "REQ-STANCE-DEF",
-      "msg_contains": "D-020: a Defensive",
-      "issue": "#75"
-    }
-  ],
+  "known": [],
   "script_errors": []
 }
