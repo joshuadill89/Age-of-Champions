@@ -14,6 +14,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-002: Merge policy (2026-12-12)
 - Pure bug fixes (behavior that contradicts the spec or a decision, crashes, stuck states) **auto-merge** once CI and the QA agent pass.
+- Test-only PRs (automated tests and test tooling only) also **auto-merge** once CI and the QA agent pass (**D-028**).
 - Anything that changes design, balance, look or feel, or that the spec does not settle, **waits for the owner's approval**.
 
 ### D-003: Platform (2026-12-12)
@@ -105,6 +106,10 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-027: Default champion stance (owner, 2026-12-14, in chat, comment on [#80](https://github.com/joshuadill89/Age-of-Champions/pull/80))
 - **Decision:** **Defensive stays the default stance** for champions. With D-020, a new champion does not start fights on its own until the player taps an enemy or sets it to Aggressive (REQ-STANCE-DEF). No code change.
+
+### D-028: Test-only PRs merge without the owner (owner, 2026-12-14, in chat)
+- **Decision:** extends D-002. PRs that only change **automated tests and test tooling** merge automatically, like bug fixes, once CI and the QA agent pass. That means `scripts/qa/`, `tools/qa/` (including `known_issues.json`), and docs that only describe tests.
+- They are labeled `test` + `auto-merge-ok`. If such a PR touches anything else (game scripts, scenes, assets, export settings, CI workflows, decisions or spec), it is not test-only and follows D-002.
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.

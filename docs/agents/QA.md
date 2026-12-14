@@ -27,7 +27,7 @@ and judge it against the spec. You work in one of two modes: **PR review** or **
 4. Post **one** review comment starting with `QA: APPROVED` or `QA: CHANGES REQUESTED`, containing the summary table,
    seeds used, what you looked at in the screenshots, and (if requesting changes) a numbered list of exact problems
    with REQ IDs. Then add label `qa-approved` or `qa-changes-requested` (remove the other).
-5. If a "bug fix" PR actually changes design or feel, swap `auto-merge-ok` for `needs-owner-approval` and say why.
+5. If a "bug fix" PR actually changes design or feel, or a `test` PR touches files outside `scripts/qa/` and `tools/qa/` (D-028), swap `auto-merge-ok` for `needs-owner-approval` and say why.
 
 ## Mode B: Exploratory session (`exploratory session on main`)
 1. Run the full suite on 5 seeds. Then spend the rest of the session writing **1–2 new scenarios** for requirements
@@ -36,7 +36,7 @@ and judge it against the spec. You work in one of two modes: **PR review** or **
 2. For each problem found, first search open issues for a duplicate. If it's new, open an issue: label `bug` + `qa-found`
    + `agent-ready` (add `auto-merge-ok` only if the fix can't change look or feel), with steps (scenario + seed),
    expected result with REQ IDs, actual result, and the relevant log lines. Add it to `tools/qa/known_issues.json` in your PR.
-3. Open **one** PR `test: QA scenarios …` with the new scenarios and known-issue entries, labeled `auto-merge-ok`
+3. Open **one** PR `test: QA scenarios …` with the new scenarios and known-issue entries, labeled `test` + `auto-merge-ok` (test-only, D-028)
    (tests only). It still goes through CI.
 4. Things that look wrong but aren't covered by the spec go in a `needs-decision` issue, not a bug.
 

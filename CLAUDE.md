@@ -18,7 +18,7 @@ Godot 4.4 isometric RTS shipped as an Android APK. The owner plays on a Pixel 10
 
 ## Pipeline (agents)
 - Playbooks: `docs/agents/ORCHESTRATOR.md`, `DEVELOPER.md`, `QA.md`.
-- Merge policy (D-002): `bug` + `auto-merge-ok` PRs merge automatically after CI + `qa-approved`. Everything else needs the owner's approval.
+- Merge policy (D-002, D-028): `bug` + `auto-merge-ok` PRs and test-only `test` + `auto-merge-ok` PRs (only `scripts/qa/`, `tools/qa/`) merge automatically after CI + `qa-approved`. Everything else needs the owner's approval.
 
 ## Verify before opening a PR
 ```
