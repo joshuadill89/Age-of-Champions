@@ -40,8 +40,10 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 | Goblin | 45 | 8 | 55 | melee |
 | Goblin Warrior | 90 | 14 | 48 | leather armor |
 | Goblin Shaman | 55 | 12 (magic) | 45 | range 150 |
-| Goblin Warchief (boss) | 600 | 30 | 42 | range 80; spawns after wave 8 |
-| Goblin base | 800 HP | | | waves: currently first at 60 s, then every 45 s; **D-013 sets 5 min / 90 s** (fix pending); waves now **march on the Town Center** (re-path every 2 s) |
+| Goblin Warchief (boss) | 600 | 30 | 42 | range 80; at the goblin base from the start, loiters within 100 px, never raids (D-024) |
+| Goblin hall (base) | 600 HP | | | waves: first at 5 min, then every 90 s (D-013); waves **march on the Town Center** (re-path every 2 s); raid cap 16 (guards and boss not counted) |
+| Goblin hut | 250 HP | | | 3 around the hall (D-024) |
+| Base guards | | | | 8 Goblins, stand within 60 px of their post, give up a chase 320 px from it, never raid (D-024) |
 
 ## Economy
 | Item | Value |
