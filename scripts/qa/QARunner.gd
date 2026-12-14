@@ -60,14 +60,22 @@ func _ready():
 func exit_requested(source: String, closes_app: bool) -> bool:
 	if not active:
 		return false
-	var expected: bool = not closes_app and current.get("scenario", "") in ["start_screen", "save_load"]
-	if not expected:
+	if not _exit_expected(source, closes_app):
 		var msg := "app %s requested by %s (last monkey actions: %s)" % [
 			"exit" if closes_app else "quit to menu", source, ", ".join(_monkey_recent)]
 		print("[QA]   ! " + msg)
 		if not current.is_empty():
 			check(false, "REQ-CORE-02", "unexpected " + msg)
 	return closes_app
+
+## Quit to Menu is expected in the start_screen and save_load scenarios. The game-over Exit is expected
+## in the monkey scenario once the game has ended: a gesture that is under way when the Defeat screen
+## appears can land on Exit (#68). That is the deliberate end-of-game exit, not an unexpected quit.
+func _exit_expected(source: String, closes_app: bool) -> bool:
+	var scen: String = current.get("scenario", "")
+	if not closes_app and scen in ["start_screen", "save_load"]:
+		return true
+	return scen == "monkey" and source == "game-over Exit" and is_instance_valid(gm) and (gm.game_lost or gm.game_won)
 
 func _parse_args() -> Dictionary:
 	var d := {}
@@ -2195,6 +2203,9 @@ func scenario_monkey():
 	var done := 0
 	var recent: Array[String] = _monkey_recent
 	recent.clear()
+	# #68: only the game-over Exit after the game has ended is exempt; any other exit still fails the run
+	check(not _exit_expected("game-over Exit", true) and not _exit_expected("pause-menu Quit to Menu", false) and not _exit_expected("start-screen Exit", true),
+		"REQ-CORE-02", "monkey: an exit while the game is running is still reported as unexpected")
 	for i in steps:
 		if not is_instance_valid(gm) or gm.game_lost or gm.game_won:
 			break  # game over: stop so a random tap can't hit the Defeat screen's Exit button
@@ -2232,6 +2243,15 @@ func scenario_monkey():
 	# Losing to a goblin wave during random play is legitimate (v5 waves march on the base); only crashes count.
 	check(is_instance_valid(gm), "REQ-CORE-02", "game still running after %d/%d random touch actions (lost=%s; last actions: %s)" % [done, steps, gm.game_lost if is_instance_valid(gm) else "?", ", ".join(recent)])
 	check(true, "REQ-CORE-02", "no crash during touch fuzzing (script errors are checked from the log)")
+	# #68: a monkey touch that lands on the Defeat screen's Exit ends the scenario cleanly instead of failing it
+	if is_instance_valid(gm):
+		if not (gm.game_lost or gm.game_won):
+			gm.notify_game_over(false)
+			await frames(3)
+		var fails_before := current["checks"].filter(func(c): return not c["ok"]).size()
+		check(await tap_button("Exit"), "REQ-CORE-02", "monkey: game-over screen shows Exit")
+		var fails_after := current["checks"].filter(func(c): return not c["ok"]).size()
+		check(fails_after == fails_before and is_instance_valid(gm), "REQ-CORE-02", "monkey: tapping the game-over Exit after defeat is not an unexpected exit and the run continues")
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Save / load (REQ-FLOW-08, REQ-FLOW-09, #66)
