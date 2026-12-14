@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "defensive_arrows", "goblin_base", "defensive_stance", "other_stances_unchanged", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "defensive_arrows", "goblin_base", "defensive_stance", "other_stances_unchanged", "stances", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2132,6 +2132,59 @@ func _walkable_any(near: Vector2, min_d: float, max_d: float) -> Vector2:
 			if mg.is_walkable(mg.world_to_tile(p)):
 				return p
 	return near + Vector2(min_d, 0)
+
+func scenario_stances():
+	## What defensive_stance / other_stances_unchanged don't cover: stances are set through the real
+	## stance buttons on the champion panel (touch), a Hold champion stays put while attacked from out of
+	## reach (REQ-STANCE-HOLD), and an Aggressive champion engages beyond its attack range (REQ-STANCE-AGG).
+	var tc := town_center()
+	var k = load("res://scripts/Champion.gd").new()
+	k.champion_class = 1  # Knight (melee)
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.set_role("Tank")
+	k.global_position = walkable_spot(tc.global_position, 220, 450)
+	await frames(5)
+	var rng_: float = k.attack_range
+	var set_stance_by_touch := func(s: String) -> bool:
+		if not gm.get_selected_units().has(k):
+			await tap_world(k.global_position)
+		var tapped: bool = await tap_button(s)
+		await frames(3)
+		return tapped and k.stance == s
+
+	# Hold: hit by an enemy just out of reach, the champion must not move.
+	var ok: bool = await set_stance_by_touch.call("Hold")
+	if not check(ok, "REQ-STANCE-HOLD", "Hold button sets the stance (stance=%s)" % k.stance):
+		k.queue_free()
+		return
+	var start: Vector2 = k.global_position
+	var g = _qa_dummy_goblin(walkable_spot(start, rng_ * 2.0, rng_ * 2.6))
+	for i in 6:
+		k.take_damage(1.0, g)
+		await wait(1.0)
+	await snap("stance_hold")
+	check(k.global_position.distance_to(start) < 16.0, "REQ-STANCE-HOLD", "a Hold champion stays in place while attacked from out of reach (moved %d px)" % int(k.global_position.distance_to(start)))
+	g.queue_free()
+	k.health = k.max_health
+	k.current_target = null
+	await frames(3)
+
+	ok = await set_stance_by_touch.call("Defensive")
+	check(ok, "REQ-STANCE-DEF", "Defensive button sets the stance (stance=%s)" % k.stance)
+
+	# Aggressive: an enemy within aggro distance (beyond attack range) is attacked without being provoked.
+	ok = await set_stance_by_touch.call("Aggressive")
+	if not check(ok, "REQ-STANCE-AGG", "Aggressive button sets the stance (stance=%s)" % k.stance):
+		k.queue_free()
+		return
+	g = _qa_dummy_goblin(walkable_spot(k.global_position, rng_ * 1.8, rng_ * 2.4))
+	var ghp0: float = g.health
+	ok = await wait_until(func(): return g.health < ghp0, 15.0)
+	await snap("stance_aggressive")
+	check(ok, "REQ-STANCE-AGG", "an Aggressive champion attacks a nearby enemy unprovoked (%d px away at start; goblin hp %.0f -> %.0f)" % [int(rng_ * 1.8), ghp0, g.health])
+	g.queue_free()
+	k.queue_free()
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
