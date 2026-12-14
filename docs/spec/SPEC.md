@@ -24,7 +24,7 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 | REQ-FLOW-02 | Player **wins** when all enemy buildings **and** bosses are destroyed; leftover regular goblins don't matter *(D-007)*. | ❌ |
 | REQ-FLOW-03 | Map starts blacked out beyond the starting area; must be explored to become visible. | ✅ |
 | REQ-FLOW-04 | Fog of war: explored areas with no player unit in vision are grayed: terrain visible, enemy activity hidden. A discovered goblin base stays drawn, greyed out (last-seen memory); enemy units there are hidden *(D-021)*. | ✅ |
-| REQ-FLOW-05 | Minimap in the upper-left corner shows player units and buildings, plus enemy units/buildings not hidden by fog. | 🟡 |
+| REQ-FLOW-05 | Minimap in the upper-left corner shows player units and buildings, plus enemy units/buildings not hidden by fog. A discovered goblin base stays shown, greyed out, in explored fog *(D-026)*. | 🟡 |
 | REQ-FLOW-06 | Player can pause the game. | ✅ |
 | REQ-FLOW-07 | Player can quit the game. | 🟡 |
 | REQ-FLOW-08 | Player can save a game and name the save file. | ❌ |
@@ -148,7 +148,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-STANCE-AGG | Aggressive: attack enemies within range (ranged) or aggro distance (melee). Not available to the Healer Role. | 🟡 |
-| REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. | 🟡 |
+| REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. Defensive is the default stance for champions *(D-027)*. | ✅ |
 | REQ-STANCE-HOLD | Hold: stay fixed in position. | ✅ |
 
 ## 10. Enemies
