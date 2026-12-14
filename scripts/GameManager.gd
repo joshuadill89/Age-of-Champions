@@ -829,6 +829,8 @@ func _restore_game(d: Dictionary):
 		b.max_health = float(e.get("max_health", b.max_health))
 		b.max_garrison = int(e.get("max_garrison", 0))
 		b.level = int(e.get("level", 1))
+		if b.building_type == Building.BuildingType.TOWN_CENTER:
+			b.max_health = Building.town_center_max_health(b.level)  # REQ-TC-06 (D-023)
 		b.trained_count = int(e.get("trained", 0))
 		b.upgrade_time_total = float(e.get("up_total", 0.0))
 		b.upgrade_time_left = float(e.get("up_left", 0.0))

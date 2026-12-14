@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "defensive_arrows", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -891,6 +891,7 @@ func scenario_panel_reselect():
 func scenario_combat():
 	give_resources(500)
 	var tc := town_center()
+	tc.arrow_cooldown = 1e9  # champion-only fight: keep the Town Center's arrows (D-023) out of it
 	var CScript = load("res://scripts/Champion.gd")
 	var EScript = load("res://scripts/Enemy.gd")
 	var k = CScript.new()
@@ -930,6 +931,7 @@ func scenario_champion_orders():
 	## (even a melee DPS in the default Defensive stance), and a move order must
 	## pull it out of a fight (REQ-CMB-02).
 	var tc := town_center()
+	tc.arrow_cooldown = 1e9  # champion-only fight: keep the Town Center's arrows (D-023) out of it
 	var CScript = load("res://scripts/Champion.gd")
 	var EScript = load("res://scripts/Enemy.gd")
 	var k = CScript.new()
@@ -1708,6 +1710,131 @@ func scenario_hunting():
 	check(gone, "REQ-RES-02", "an emptied carcass disappears")
 	check(gm.get_resources()["food"] - food0 == 30, "REQ-RES-02", "the animal yields 30 food in total (got %d)" % (gm.get_resources()["food"] - food0))
 
+
+## Watches a target dummy for `duration` game seconds; returns each hit as {t, dmg}.
+func _record_hits(dummy: Node, duration: float) -> Array:
+	var hits: Array = []
+	var last: float = dummy.health
+	var t0: float = gm.game_time
+	while gm.game_time - t0 < duration:
+		await frames(1)
+		if not is_instance_valid(dummy):
+			break
+		if dummy.health < last - 0.01:
+			hits.append({"t": gm.game_time, "dmg": last - dummy.health})
+			last = dummy.health
+	return hits
+
+## Mean time between hits (single gaps jitter by a frame at low fps).
+func _mean_gap(hits: Array) -> float:
+	return (hits[-1]["t"] - hits[0]["t"]) / float(hits.size() - 1)
+
+func _hits_all(hits: Array, dmg: float) -> bool:
+	return not hits.is_empty() and hits.all(func(h): return absf(h["dmg"] - dmg) < 0.01)
+
+func _hit_dmgs(hits: Array) -> Array:
+	return hits.map(func(h): return snappedf(h["dmg"], 0.1))
+
+## Slows time just before `b` looses its next arrow, then takes a screenshot of the arrow in flight.
+func _snap_arrow(b: Node, label: String):
+	var t0: float = gm.game_time
+	while b.arrow_cooldown > 0.3 and gm.game_time - t0 < 4.0:
+		await frames(1)
+	Engine.time_scale = 0.1
+	var n0: int = b.arrows_fired
+	var t1: float = gm.game_time
+	while b.arrows_fired == n0 and gm.game_time - t1 < 1.0:
+		await frames(1)
+	await frames(3)
+	await snap(label)
+	Engine.time_scale = speed
+
+func scenario_defensive_arrows():
+	var tc := town_center()
+	camera.global_position = tc.global_position
+	# REQ-TC-06 (D-023): Town Center HP by level.
+	check(is_equal_approx(tc.max_health, 500.0) and is_equal_approx(tc.health, 500.0), "REQ-TC-06", "Town Center L1 has 500 HP (got %d/%d)" % [tc.health, tc.max_health])
+
+	# REQ-TC-05 (D-023): 6 damage every 2 s within 250 px.
+	var d1 = _qa_dummy_goblin(tc.global_position + Vector2(-170, 90))
+	await _snap_arrow(tc, "defensive_arrows_tc_shot")
+	var hits := await _record_hits(d1, 7.0)
+	check(hits.size() >= 3 and _hits_all(hits, 6.0), "REQ-TC-05", "Town Center L1 arrows hit a goblin in range for 6 each (hits %s)" % [_hit_dmgs(hits)])
+	if hits.size() >= 3:
+		var gap := _mean_gap(hits)
+		check(absf(gap - 2.0) < 0.3, "REQ-TC-05", "Town Center shoots every ~2 s (mean gap %.2f s)" % gap)
+
+	# +1 damage per garrisoned villager, before the level multiplier.
+	var vills := get_tree().get_nodes_in_group("villagers")
+	while vills.size() < 3:  # a new game starts with 2
+		var v = load("res://scripts/Villager.gd").new()
+		main.get_units_layer().add_child(v)
+		v.global_position = tc.global_position + Vector2(0, 60)
+		await frames(1)
+		vills = get_tree().get_nodes_in_group("villagers")
+	for i in mini(3, vills.size()):
+		tc.garrison_unit(vills[i])
+	await wait(0.4)  # an arrow already in flight keeps its old damage
+	hits = await _record_hits(d1, 4.5)
+	check(tc.garrisoned_units.size() == 3 and _hits_all(hits, 9.0), "REQ-TC-05", "3 garrisoned villagers: 9 per arrow (hits %s)" % [_hit_dmgs(hits)])
+	tc.ungarrison_all()
+
+	# L2: x1.5 damage, 750 HP (difference added to current HP).
+	tc.health = 400.0
+	tc._finish_upgrade()
+	await wait(0.4)
+	check(tc.level == 2 and is_equal_approx(tc.max_health, 750.0) and is_equal_approx(tc.health, 650.0), "REQ-TC-06", "Town Center L2: 750 max HP, +250 to current HP (got %d/%d)" % [tc.health, tc.max_health])
+	hits = await _record_hits(d1, 4.5)
+	check(_hits_all(hits, 9.0), "REQ-TC-05", "Town Center L2 arrows: 6 x 1.5 = 9 (hits %s)" % [_hit_dmgs(hits)])
+	tc._finish_upgrade()
+	await wait(0.4)
+	check(tc.level == 3 and is_equal_approx(tc.max_health, 1000.0) and is_equal_approx(tc.health, 900.0), "REQ-TC-06", "Town Center L3: 1000 max HP (got %d/%d)" % [tc.health, tc.max_health])
+	hits = await _record_hits(d1, 4.5)
+	check(_hits_all(hits, 12.0), "REQ-TC-05", "Town Center L3 arrows: 6 x 2 = 12 (hits %s)" % [_hit_dmgs(hits)])
+
+	# Just outside range: not hit.
+	d1.queue_free()
+	var d2 = _qa_dummy_goblin(tc.global_position + Vector2(265, 0))
+	hits = await _record_hits(d2, 3.0)
+	check(hits.is_empty(), "REQ-TC-05", "goblin just outside 250 px is not hit (hits %s)" % [_hit_dmgs(hits)])
+	d2.queue_free()
+
+	# Animals are never targeted.
+	var animals := get_tree().get_nodes_in_group("animals")
+	if animals.size() > 0:
+		var a = animals[0]
+		var a_hp: float = a.health if a.get("health") != null else 0.0
+		var a_pos: Vector2 = a.global_position
+		a.global_position = tc.global_position + Vector2(120, 60)
+		await wait(3.0)
+		if is_instance_valid(a):
+			check(a.get("health") == null or is_equal_approx(a.health, a_hp), "REQ-TC-05", "Town Center does not shoot animals")
+			a.global_position = a_pos
+
+	# REQ-TOWER-01 (D-023): Guard Tower, only once built; 8 / 12 / 16 every 1.5 s within 220 px.
+	var tower = _place_building(6, tc.global_position, 650, 900)
+	tower.start_construction()
+	var away: Vector2 = (tower.global_position - tc.global_position).normalized()
+	var d3 = _qa_dummy_goblin(tower.global_position + away * 140.0)
+	camera.global_position = tower.global_position
+	gm._deselect_all()  # the garrison step above opened the Town Center panel
+	hits = await _record_hits(d3, 3.0)
+	check(hits.is_empty(), "REQ-TOWER-01", "Guard Tower under construction does not shoot (hits %s)" % [_hit_dmgs(hits)])
+	tower._complete_construction()
+	await _snap_arrow(tower, "defensive_arrows_tower_shot")
+	hits = await _record_hits(d3, 6.5)
+	check(hits.size() >= 3 and _hits_all(hits, 8.0), "REQ-TOWER-01", "Guard Tower L1 hits for 8 (hits %s)" % [_hit_dmgs(hits)])
+	if hits.size() >= 3:
+		var gap2 := _mean_gap(hits)
+		check(absf(gap2 - 1.5) < 0.3, "REQ-TOWER-01", "Guard Tower shoots every ~1.5 s (mean gap %.2f s)" % gap2)
+	tower.level = 3
+	await wait(0.4)
+	hits = await _record_hits(d3, 3.5)
+	check(_hits_all(hits, 16.0), "REQ-TOWER-01", "Guard Tower L3 hits for 16 (hits %s)" % [_hit_dmgs(hits)])
+	var d4 = _qa_dummy_goblin(tower.global_position + away * 235.0)
+	d3.queue_free()
+	hits = await _record_hits(d4, 3.0)
+	check(hits.is_empty(), "REQ-TOWER-01", "goblin just outside 220 px of the tower is not hit (hits %s)" % [_hit_dmgs(hits)])
 
 func scenario_fog_goblin_base():
 	## REQ-FLOW-04 (D-021): a discovered goblin base stays drawn, greyed out, in explored fog (last-seen memory);
