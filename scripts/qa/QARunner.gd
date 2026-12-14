@@ -1968,31 +1968,41 @@ func _compare_snapshot(where: String, a: Dictionary, b: Dictionary):
 	check(absi(a["resources_left"] - b["resources_left"]) <= 5, "REQ-FLOW-09", "%s: resource nodes' remaining amounts %d → %d" % [where, a["resources_left"], b["resources_left"]])
 
 ## Waits until a new game scene that restored a save is set up.
-## With `freeze`, the tree is held paused from the moment the new scene appears, so no game frame runs
-## between the restore and the caller's snapshot (#84: a goblin whose saved cooldown was about to end
-## would otherwise land its next hit first). The caller restores `_paused_before_freeze` after its snapshot.
+## With `freeze`, call `_arm_load_freeze()` before the tap that loads: the tree is then paused the moment the
+## new GameManager enters it, so no game frame runs between the restore and the caller's snapshot (#84: a goblin
+## whose saved cooldown was about to end would otherwise land its next hit first). Setup still finishes, as its
+## `await process_frame` resumes while paused. The caller restores `_paused_before_freeze` after its snapshot.
 var _paused_before_freeze := false
+
+func _arm_load_freeze():
+	if not get_tree().node_added.is_connected(_freeze_on_game_manager):
+		get_tree().node_added.connect(_freeze_on_game_manager)
+
+func _freeze_on_game_manager(n: Node):
+	if n.name != "GameManager":
+		return
+	get_tree().node_added.disconnect(_freeze_on_game_manager)
+	_paused_before_freeze = get_tree().paused  # SaveGame.load_game has already unpaused it
+	get_tree().paused = true
 
 func _await_loaded(old_scene, freeze := false) -> bool:
 	main = null
 	gm = null
-	var frozen := false
 	for i in 900:
 		await get_tree().process_frame
 		var cs = get_tree().current_scene
 		if cs == null or (is_instance_valid(old_scene) and cs == old_scene) or not cs.has_node("GameManager"):
 			continue
-		if freeze and not frozen:
-			frozen = true
-			_paused_before_freeze = get_tree().paused
-			get_tree().paused = true
 		var g = cs.get_node("GameManager")
 		if g.get("setup_done"):
 			main = cs
 			gm = g
 			break
+	if freeze and get_tree().node_added.is_connected(_freeze_on_game_manager):
+		get_tree().node_added.disconnect(_freeze_on_game_manager)  # never fired: nothing was frozen
+		_paused_before_freeze = get_tree().paused
 	if main == null:
-		if frozen:
+		if freeze:
 			get_tree().paused = _paused_before_freeze
 		return false
 	ui = main.get_game_ui()
@@ -2088,11 +2098,14 @@ func scenario_save_load():
 	if _dialog():
 		_check_touch_targets("load list (pause menu)")
 	var old_scene = get_tree().current_scene
+	_arm_load_freeze()
 	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "pause-menu load list shows '%s'" % QA_SAVE):
 		return
 	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "loading from the pause menu starts the saved game"):
 		return
-	_compare_snapshot("pause-menu load", snap0, _snapshot())
+	var snap1 := _snapshot()
+	_compare_snapshot("pause-menu load", snap0, snap1)
+	check(absf(snap1["time"] - snap0["time"]) < 0.05, "REQ-FLOW-09", "pause-menu load: no game frame ran before the snapshot (clock %.3f → %.3f s)" % [snap0["time"], snap1["time"]])
 	get_tree().paused = _paused_before_freeze
 	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-09", "loaded game is running, not paused")
 	await snap("loaded_from_pause")
@@ -2107,11 +2120,14 @@ func scenario_save_load():
 	if _dialog():
 		_check_touch_targets("load list (start screen)")
 	old_scene = get_tree().current_scene
+	_arm_load_freeze()
 	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "start-screen load list shows '%s'" % QA_SAVE):
 		return
 	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "loading from the start screen starts the saved game"):
 		return
-	_compare_snapshot("start-screen load", snap0, _snapshot())
+	var snap2 := _snapshot()
+	_compare_snapshot("start-screen load", snap0, snap2)
+	check(absf(snap2["time"] - snap0["time"]) < 0.05, "REQ-FLOW-09", "start-screen load: no game frame ran before the snapshot (clock %.3f → %.3f s)" % [snap0["time"], snap2["time"]])
 	get_tree().paused = _paused_before_freeze
 	check(not get_tree().paused, "REQ-FLOW-09", "game loaded from the start screen is running, not paused")
 	await snap("loaded_from_start")
@@ -2153,8 +2169,10 @@ func scenario_save_load_raid():
 	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s' with 3 raiders (states %s)" % [sname, states])
 	var old_scene = get_tree().current_scene
 	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
+		Engine.time_scale = speed
 		return
 	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loaded '%s'" % sname):
+		Engine.time_scale = speed
 		return
 	var tc2 := town_center()
 	var lost: Array = []
