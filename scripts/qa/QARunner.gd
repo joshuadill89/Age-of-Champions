@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "defensive_arrows", "goblin_base", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "defensive_arrows", "goblin_base", "defensive_stance", "other_stances_unchanged", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -902,8 +902,11 @@ func scenario_combat():
 	var g = EScript.new()
 	g.enemy_type = 0
 	main.get_units_layer().add_child(g)
-	g.global_position = walkable_spot(k.global_position, 240, 400)  # outside aggro range: knight must be ordered
+	# Inside the knight's vision: enemies hidden by fog can't be tapped
+	# (REQ-FLOW-04), and the tap would become a move order (#73).
+	g.global_position = walkable_spot(k.global_position, 120, 170)
 	await frames(5)
+	await wait_until(func(): return is_instance_valid(g) and g.visible, 5.0)
 	var ghp0: float = g.health
 	await tap_world(k.global_position)
 	check(gm.get_selected_units().has(k), "REQ-CMB-02", "tapping a champion selects it")
@@ -914,6 +917,7 @@ func scenario_combat():
 	# the tap landing. The pursuit after the order is what this scenario tests.
 	g.set_process(false)
 	await tap_world(g.global_position)
+	check(k.get("_ordered_target") == g, "REQ-CMB-02", "tapping a visible enemy with a champion selected orders an attack")
 	if is_instance_valid(g):
 		g.set_process(true)
 	await snap("combat_start")
@@ -944,13 +948,18 @@ func scenario_champion_orders():
 	var g = EScript.new()
 	g.enemy_type = 0
 	main.get_units_layer().add_child(g)
-	g.global_position = walkable_spot(k.global_position, 240, 400)
+	# Beyond melee reach (the knight must walk) but inside its vision: enemies
+	# hidden by fog can't be tapped (REQ-FLOW-04), and the tap would become a
+	# move order (which only passed while Defensive auto-attacked, before D-020).
+	g.global_position = walkable_spot(k.global_position, 120, 170)
 	g.set_process(false)  # a dummy: stands still, does not fight back
 	g.max_health = 100000.0; g.health = 100000.0  # survives, so the fight goes on
 	await frames(5)
+	await wait_until(func(): return g.visible, 5.0)
 	var ghp0: float = g.health
 	await tap_world(k.global_position)
 	await tap_world(g.global_position)
+	check(k.get("_ordered_target") == g, "REQ-CMB-02", "tapping a visible enemy with a champion selected orders an attack")
 	var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 25.0)
 	if not check(ok, "REQ-CMB-02", "Defensive melee champion walks to the tapped enemy and damages it"):
 		return
@@ -965,6 +974,87 @@ func scenario_champion_orders():
 	check(ok, "REQ-CMB-02", "a move order pulls an attacking champion away (moved %d px)" % int(k.global_position.distance_to(start)))
 	if is_instance_valid(g):
 		g.queue_free()
+
+func scenario_defensive_stance():
+	## D-020 (#75): a Defensive champion never starts a fight (REQ-STANCE-DEF).
+	## It leaves a passive enemy alone at any distance, fights back once that
+	## enemy attacks it, and still attacks an enemy the player taps. Checked in
+	## the Tank and the DPS role.
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	for role in ["Tank", "DPS"]:
+		var k = CScript.new()
+		k.champion_class = 1  # Knight
+		k.unit_name = "QA Knight"
+		main.get_units_layer().add_child(k)
+		k.set_role(role)
+		k.set_stance("Defensive")
+		k.global_position = walkable_spot(tc.global_position, 200, 450)
+		k.max_health = 100000.0; k.health = 100000.0  # outlives the test fights
+		var dir: Vector2 = (k.global_position - tc.global_position).normalized()
+		var g = _qa_dummy_goblin(k.global_position + dir * k.attack_range * 1.2)
+		await frames(5)
+		var ghp0: float = g.health
+		await wait(10.0)
+		check(is_instance_valid(g) and g.health >= ghp0, "REQ-STANCE-DEF",
+			"Defensive %s leaves a passive enemy at 1.2x attack range alone for 10 s (goblin HP %.0f -> %.0f, knight target %s)" % [role, ghp0, g.health if is_instance_valid(g) else -1.0, str(k.current_target)])
+		if is_instance_valid(g):
+			g.global_position = k.global_position + dir * k.attack_range * 0.8
+		await wait(4.0)
+		check(is_instance_valid(g) and g.health >= ghp0, "REQ-STANCE-DEF",
+			"Defensive %s leaves a passive enemy inside attack range alone (goblin HP %.0f -> %.0f)" % [role, ghp0, g.health if is_instance_valid(g) else -1.0])
+		# The goblin attacks: the knight fights back.
+		var khp0: float = k.health
+		if is_instance_valid(g):
+			g.set_process(true)
+		var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 20.0)
+		check(ok and k.health < khp0, "REQ-STANCE-DEF",
+			"Defensive %s fights back once the enemy attacks it (knight HP %.0f -> %.0f, goblin HP %.0f -> %.0f)" % [role, khp0, k.health, ghp0, g.health if is_instance_valid(g) else -1.0])
+		if is_instance_valid(g):
+			g.queue_free()
+		await frames(5)
+		# A tapped enemy is attacked whatever the stance.
+		var g2 = _qa_dummy_goblin(k.global_position + dir * k.attack_range * 1.2)
+		await frames(5)
+		var g2hp0: float = g2.health
+		if not (k in gm.get_selected_units()):
+			await tap_world(k.global_position)
+		await tap_world(g2.global_position)
+		ok = await wait_until(func(): return not is_instance_valid(g2) or g2.health < g2hp0, 20.0)
+		check(ok, "REQ-STANCE-DEF", "Defensive %s attacks an enemy the player taps" % role)
+		for n in [g2, k]:
+			if is_instance_valid(n):
+				n.queue_free()
+		await frames(5)
+
+func scenario_other_stances_unchanged():
+	## #75 acceptance: only Defensive changed (D-020). An Aggressive champion still
+	## attacks a passive enemy nearby by itself (REQ-STANCE-AGG), in the Tank and
+	## the DPS role, and a Hold champion still hits an enemy inside its attack range.
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	for setup in [["Tank", "Aggressive", 1.2], ["DPS", "Aggressive", 1.2], ["Tank", "Hold", 0.8]]:
+		var role: String = setup[0]
+		var st: String = setup[1]
+		var k = CScript.new()
+		k.champion_class = 1  # Knight
+		k.unit_name = "QA Knight"
+		main.get_units_layer().add_child(k)
+		k.set_role(role)
+		k.set_stance(st)
+		k.global_position = walkable_spot(tc.global_position, 200, 450)
+		k.max_health = 100000.0; k.health = 100000.0
+		var dir: Vector2 = (k.global_position - tc.global_position).normalized()
+		var g = _qa_dummy_goblin(k.global_position + dir * k.attack_range * float(setup[2]))
+		await frames(5)
+		var ghp0: float = g.health
+		var ok := await wait_until(func(): return not is_instance_valid(g) or g.health < ghp0, 10.0)
+		check(ok, "REQ-STANCE-AGG" if st == "Aggressive" else "REQ-STANCE-HOLD",
+			"%s %s attacks a passive enemy at %.1fx attack range by itself (goblin HP %.0f -> %.0f)" % [st, role, float(setup[2]), ghp0, g.health if is_instance_valid(g) else -1.0])
+		for n in [g, k]:
+			if is_instance_valid(n):
+				n.queue_free()
+		await frames(5)
 
 func scenario_goblin_raid_attacks():
 	## Owner playtest: raiding goblins walked around the Town Center without
