@@ -77,6 +77,13 @@ func spell_damage_mult(attacker: Node) -> float:
 	var sm = get_parent().get("spell_manager") if get_parent() else null
 	return sm.magic_damage_mult() if sm else 1.0
 
+## Building spells: Cosmic Prayer (REQ-SANC-02) raises the healing the player's champions receive.
+func heal_received_mult(target: Node) -> float:
+	if target == null or not is_instance_valid(target) or not target.is_in_group("champions"):
+		return 1.0
+	var sm = get_parent().get("spell_manager") if get_parent() else null
+	return sm.healing_mult() if sm else 1.0
+
 ## resolve_kill_xp: called when a unit lands the killing blow.
 func resolve_kill_xp(killer: Node, killed: Node):
 	if killer == null or not is_instance_valid(killer):
@@ -96,6 +103,7 @@ func resolve_heal(healer: Node, target: Node, base_heal: float) -> float:
 		return 0.0
 	var max_hp = target.get("max_health") if target.get("max_health") != null else 100.0
 	var cur_hp  = target.get("health")    if target.get("health") != null else max_hp
+	base_heal *= heal_received_mult(target)
 	var actual = min(base_heal, max_hp - cur_hp)
 	if actual <= 0:
 		return 0.0

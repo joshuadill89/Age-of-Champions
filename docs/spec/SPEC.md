@@ -106,8 +106,8 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 | REQ-GROVE-02 | Grove | L2 spell **Tangling Roots**: lock all enemies in a small area in place for 5 s; 3 min cooldown. *(D-030)* | 🟡 |
 | REQ-GROVE-03 | Grove | L3 spell **Suffocating Roots**: medium AoE damage over time to all enemies in a large area; 5 min cooldown. *(D-030)* | 🟡 |
 | REQ-SANC-01 | Sanctum | Creates Priests. | ✅ |
-| REQ-SANC-02 | Sanctum | L2 spell **Cosmic Prayer**: all champions get +50% healing received for 10 s; 3 min cooldown. | ❌ |
-| REQ-SANC-03 | Sanctum | L3 spell **Divine Intervention**: for 10 s, the first champion that would die is restored to 25% HP (one champion per cast); 5 min cooldown. | ❌ |
+| REQ-SANC-02 | Sanctum | L2 spell **Cosmic Prayer**: all champions get +50% healing received for 10 s; 3 min cooldown. *(D-030)* | ✅ |
+| REQ-SANC-03 | Sanctum | L3 spell **Divine Intervention**: for 10 s, the first champion that would die is restored to 25% HP (one champion per cast); 5 min cooldown. *(D-030)* | ✅ |
 
 ## 9. Champions
 ### 9.1 Classes
