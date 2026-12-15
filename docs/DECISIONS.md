@@ -111,6 +111,23 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** extends D-002. PRs that only change **automated tests and test tooling** merge automatically, like bug fixes, once CI and the QA agent pass. That means `scripts/qa/`, `tools/qa/` (including `known_issues.json`), and docs that only describe tests.
 - They are labeled `test` + `auto-merge-ok`. If such a PR touches anything else (game scripts, scenes, assets, export settings, CI workflows, decisions or spec), it is not test-only and follows D-002.
 
+### D-029: Villager repair (owner, 2026-12-15, in chat, [#102](https://github.com/joshuadill89/Age-of-Champions/issues/102))
+- **Decision:** 1A 2B 3A 4A (REQ-VIL-03).
+  - **Order:** with villagers selected, tap a damaged building of yours (same gesture as a construction site, #46).
+  - **Cost:** repair costs resources in proportion to HP restored. Repairing from 0 to full HP costs **half the build cost**.
+  - **Speed:** same speed as construction. More villagers repair faster (REQ-BLD-03).
+  - **Under attack:** repair is allowed while enemies are attacking the building.
+
+### D-030: Casting building spells (owner, 2026-12-15, in chat, [#104](https://github.com/joshuadill89/Age-of-Champions/issues/104))
+- **Decision:** 1C 2A 3A 4A 5A 6A, plus two new L2 spells.
+  - **Where:** a **Spells** button on the HUD opens a list of unlocked spells. The building's own panel also shows its spells. A cooling-down spell is dimmed and shows the seconds left.
+  - **Area spells:** tap the spell, then tap the map. A circle previews the area, and a Cancel button backs out.
+  - **Invisibility:** targets the currently selected champion. It is greyed out when no champion is selected.
+  - **Far Sight limit:** within a fixed radius of the Town Center (about a third of the map), shown as a circle while aiming.
+  - **Cost:** free; the cooldown is the only limit.
+  - **Building destroyed:** its spells are gone until it is rebuilt and upgraded again. Running cooldowns carry on.
+  - **New spells:** Wizard's Tower L2 **Mana Surge** (REQ-WIZ-03) and Barracks L2 **Rally** (REQ-BARR-03).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
