@@ -50,7 +50,7 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 
 	# Crit check
 	var is_crit = randf() < (BASE_CRIT_CHANCE + crit_bonus)
-	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0)
+	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0) * spell_damage_mult(attacker)
 
 	# Apply armor reduction if target has armor_type
 	damage = _apply_armor(damage, attacker, target)
@@ -68,6 +68,14 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 		attacker.grant_xp(XP_HIT)
 
 	return damage
+
+## Building spells: Arcane Might (REQ-WIZ-02) raises the magic damage of the player's champions.
+func spell_damage_mult(attacker: Node) -> float:
+	if attacker == null or not is_instance_valid(attacker) or not attacker.is_in_group("champions") \
+			or not attacker.deals_magic_damage():
+		return 1.0
+	var sm = get_parent().get("spell_manager") if get_parent() else null
+	return sm.magic_damage_mult() if sm else 1.0
 
 ## resolve_kill_xp: called when a unit lands the killing blow.
 func resolve_kill_xp(killer: Node, killed: Node):

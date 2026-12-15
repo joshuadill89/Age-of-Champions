@@ -12,13 +12,15 @@ enum Target { INSTANT, AREA }
 const SPELLS := {
 	"mana_surge": {"name": "Mana Surge", "building": Building.BuildingType.WIZARDS_TOWER, "level": 2,
 		"cooldown": 180.0, "target": Target.INSTANT, "req": "REQ-WIZ-03"},
+	"arcane_might": {"name": "Arcane Might", "building": Building.BuildingType.WIZARDS_TOWER, "level": 3,
+		"cooldown": 300.0, "target": Target.INSTANT, "duration": 30.0, "bonus": 0.5, "req": "REQ-WIZ-02"},
 	# Rally radius is not set by the spec or D-030; 160 px (about a small squad) until the owner decides.
 	"rally": {"name": "Rally", "building": Building.BuildingType.BARRACKS, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 160.0, "duration": 10.0, "bonus": 0.3,
 		"req": "REQ-BARR-03"},
 }
 ## Display order in the Spells list and building panels.
-const ORDER := ["mana_surge", "rally"]
+const ORDER := ["mana_surge", "arcane_might", "rally"]
 
 const AIM_COLOR := Color(1.0, 0.85, 0.3)
 
@@ -28,6 +30,7 @@ var aiming: String = ""          # AREA spell waiting for a tap on the map, or "
 var aim_point: Vector2 = Vector2.INF  # where the finger last touched while aiming (INF: screen centre)
 var aim_circle: Node2D = null
 var casts: Dictionary = {}       # spell id -> times cast this game (QA)
+var effects: Dictionary = {}     # spell id -> seconds left of a spell's game-wide effect (Arcane Might)
 
 signal aiming_changed(spell_id: String)
 signal spell_cast(spell_id: String, where: Vector2)
@@ -42,6 +45,10 @@ func _process(delta: float):
 		cooldowns[id] -= delta
 		if cooldowns[id] <= 0.0:
 			cooldowns.erase(id)
+	for id in effects.keys():
+		effects[id] -= delta
+		if effects[id] <= 0.0:
+			effects.erase(id)
 	if aiming != "":
 		if not is_unlocked(aiming):
 			cancel_aim()  # the building fell while aiming
@@ -72,6 +79,13 @@ func unlocked_spells() -> Array:
 
 func cooldown_left(id: String) -> float:
 	return maxf(float(cooldowns.get(id, 0.0)), 0.0)
+
+func effect_left(id: String) -> float:
+	return maxf(float(effects.get(id, 0.0)), 0.0)
+
+## REQ-WIZ-02: damage multiplier for magic damage while Arcane Might is active.
+func magic_damage_mult() -> float:
+	return 1.0 + float(SPELLS["arcane_might"]["bonus"]) if effect_left("arcane_might") > 0.0 else 1.0
 
 func needs_aim(id: String) -> bool:
 	return SPELLS.has(id) and SPELLS[id]["target"] == Target.AREA
@@ -150,6 +164,7 @@ func cast(id: String, where: Vector2) -> bool:
 		return false
 	match id:
 		"mana_surge": _cast_mana_surge()
+		"arcane_might": _cast_arcane_might()
 		"rally": _cast_rally(where)
 		_: return false
 	cooldowns[id] = float(SPELLS[id]["cooldown"])
@@ -170,6 +185,13 @@ func _cast_mana_surge():
 			ab.is_ready = true
 		_pulse(c.global_position, 40.0, Color(0.45, 0.6, 1.0))
 
+## REQ-WIZ-02: +50% magic damage for all magic champions (Mage, Priest, Warlock, Paladin, Treant) for 30 s (CombatManager applies magic_damage_mult()).
+func _cast_arcane_might():
+	effects["arcane_might"] = float(SPELLS["arcane_might"]["duration"])
+	for c in get_tree().get_nodes_in_group("champions"):
+		if _alive_champion(c) and c.deals_magic_damage():
+			_pulse(c.global_position, 40.0, Color(0.75, 0.4, 1.0))
+
 ## REQ-BARR-03: champions in the tapped area get +30% attack speed and movement speed for 10 s.
 func _cast_rally(where: Vector2):
 	var def: Dictionary = SPELLS["rally"]
@@ -183,15 +205,18 @@ func _cast_rally(where: Vector2):
 # ─── Save / load (REQ-FLOW-08/09) ───
 
 func save_data() -> Dictionary:
-	return {"cooldowns": cooldowns.duplicate()}
+	return {"cooldowns": cooldowns.duplicate(), "effects": effects.duplicate()}
 
 func restore(d: Dictionary):
 	cooldowns.clear()
-	var cds = d.get("cooldowns", {})
-	if cds is Dictionary:
-		for id in cds:
-			if SPELLS.has(str(id)) and float(cds[id]) > 0.0:
-				cooldowns[str(id)] = float(cds[id])
+	effects.clear()
+	for key in ["cooldowns", "effects"]:
+		var src = d.get(key, {})
+		var dst: Dictionary = cooldowns if key == "cooldowns" else effects
+		if src is Dictionary:
+			for id in src:
+				if SPELLS.has(str(id)) and float(src[id]) > 0.0:
+					dst[str(id)] = float(src[id])
 
 # ─── Visuals (simple shapes) ───
 
