@@ -1466,6 +1466,27 @@ func scenario_repair():
 	check(r0[0] - r1[0] == 14 and r0[1] - r1[1] == 14, "REQ-VIL-03",
 		"whole resources are paid as they come due (paid %d wood + %d stone, remainder kept on the building)" % [r0[0] - r1[0], r0[1] - r1[1]])
 
+	# 2b. Town Center (no build cost, REQ-TC-01): 0 -> full costs 50 wood + 50 stone, pro rata (#102 answer 3B).
+	var tc_hp: float = tc.health
+	tc.health = tc.max_health * 0.4
+	tc.repair_owed = {}
+	r0 = _wood_stone()
+	gm._deselect_all()
+	v2.move_to(tc.global_position + Vector2(0, 160))  # off the TC's base, so the tap lands on the building
+	await wait(2.0)
+	await tap_world(v.global_position)
+	await tap_world(tc.global_position + Vector2(-15, -8))
+	ok = await wait_until(func(): return v.get("build_target") == tc, 5.0)
+	check(ok, "REQ-VIL-03", "with a villager selected, tapping the damaged Town Center orders a repair (target=%s)" % str(v.get("build_target")))
+	ok = await wait_until(func(): return tc.health >= tc.max_health, 90.0)
+	r1 = _wood_stone()
+	cw = (r0[0] - r1[0]) + float(tc.repair_owed.get("wood", 0.0))
+	cs = (r0[1] - r1[1]) + float(tc.repair_owed.get("stone", 0.0))
+	check(ok and absf(cw - 30.0) < 0.01 and absf(cs - 30.0) < 0.01 and r0[0] - r1[0] == 30 and r0[1] - r1[1] == 30, "REQ-VIL-03",
+		"#102 3B: repairing the Town Center 40%% -> 100%% costs 60%% of 50 wood + 50 stone (charged %.3f wood + %.3f stone, paid %d + %d, expected 30 + 30)" % [cw, cs, r0[0] - r1[0], r0[1] - r1[1]])
+	gm._deselect_all()
+	tc.health = maxf(tc_hp, tc.health)
+
 	# 3. More villagers repair faster: 1 villager on A, 2 on B (REQ-BLD-03), same rate as construction.
 	var VScript = load("res://scripts/Villager.gd")
 	var v3 = VScript.new()

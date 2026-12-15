@@ -52,6 +52,8 @@ var arrows_fired: int = 0
 # REQ-VIL-03 (D-029): villagers repair damaged buildings. Repairing 0 -> full HP costs half the
 # build cost, charged pro rata as HP is restored; fractions below one whole resource are kept here.
 const REPAIR_COST_FRACTION := 0.5
+# The Town Center has no build cost (REQ-TC-01); its 0 -> full repair costs this (owner, #102 answer 3B).
+const TC_FULL_REPAIR_COST := {"wood": 50, "stone": 50}
 var repair_owed: Dictionary = {}
 
 signal construction_complete()
@@ -252,14 +254,24 @@ func add_construction_progress(hp_amount: float):
 func needs_repair() -> bool:
 	return build_state == BuildState.COMPLETE and health > 0.0 and health < max_health
 
-# Resources per HP restored (D-029: half the build cost for 0 -> full HP).
+# Resources for a full repair, 0 -> full HP (D-029: half the build cost; Town Center: #102 3B).
+func get_full_repair_cost() -> Dictionary:
+	if building_type == BuildingType.TOWN_CENTER:
+		return TC_FULL_REPAIR_COST.duplicate()
+	var out := {}
+	var base := get_build_cost()
+	for k in base:
+		out[k] = base[k] * REPAIR_COST_FRACTION
+	return out
+
+# Resources per HP restored, charged pro rata.
 func get_repair_cost_per_hp() -> Dictionary:
 	var out := {}
 	if max_health <= 0.0:
 		return out
-	var base := get_build_cost()
-	for k in base:
-		out[k] = base[k] * REPAIR_COST_FRACTION / max_health
+	var full := get_full_repair_cost()
+	for k in full:
+		out[k] = full[k] / max_health
 	return out
 
 # Restores up to hp_amount HP and charges for it (D-029). Each whole resource is paid as soon as
