@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "defensive_stance", "other_stances_unchanged", "stances", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2132,6 +2132,35 @@ func scenario_minimap_goblin_base():
 
 func _bosses() -> Array:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.enemy_type == 3)
+
+func scenario_goblin_base_distance():
+	## REQ-ENEMY-02, #101 option B (owner): on every map the goblin hall spawns on the east or west
+	## diagonal, about 830 px from the Town Center, so the hall, huts, guards and boss start outside the
+	## Town Center's arrow range (REQ-TC-05, D-023). Checked on several map seeds, incl. seed 1 where the
+	## hall used to spawn 340 px away.
+	var arrow_range: float = Building.TC_ARROW_RANGE
+	for map_seed in [rng.seed, 1, 3, 7, 42, 2024, 12345]:
+		seed(map_seed)
+		var old_scene = get_tree().current_scene
+		get_tree().change_scene_to_file(GAME_SCENE)
+		if not check(await _await_game(old_scene), "REQ-ENEMY-02", "seed %d: game starts" % map_seed):
+			return
+		await frames(2)
+		var tc := town_center()
+		var halls := get_tree().get_nodes_in_group("enemy_base")
+		if not check(tc != null and halls.size() == 1, "REQ-ENEMY-02", "seed %d: Town Center and one goblin hall" % map_seed):
+			continue
+		var off: Vector2 = halls[0].global_position - tc.global_position
+		check(off.length() >= 760.0 and off.length() <= 1050.0 and absf(off.y) < absf(off.x) * 0.5, "REQ-ENEMY-02",
+			"seed %d: goblin hall east/west of the Town Center, about 830 px away (offset %s, %d px)" % [map_seed, off, int(off.length())])
+		var nearest := INF
+		var garrison: Array = get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("enemy_buildings")
+		for e in garrison:
+			if is_instance_valid(e):
+				nearest = minf(nearest, e.global_position.distance_to(tc.global_position))
+		check(nearest > arrow_range + 100.0, "REQ-ENEMY-02",
+			"seed %d: hall, huts, guards and boss start outside the TC's %d px arrow range (nearest %d px)" % [map_seed, int(arrow_range), int(nearest)])
+	seed(rng.seed)
 
 func _guards() -> Array:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.is_guard and e.enemy_type != 3)
