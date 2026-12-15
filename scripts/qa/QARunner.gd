@@ -3282,8 +3282,10 @@ func scenario_spell_far_sight():
 	check(absf(sm.cooldown_left("far_sight") - 180.0) < 2.0, "REQ-ARCH-02", "Far Sight cooldown is 3 min (%.1f s)" % sm.cooldown_left("far_sight"))
 	await snap("spell_far_sight_revealed")
 	Engine.time_scale = speed
-	await wait(8.0)
-	check(gm.fog_of_war.is_visible_at(inside), "REQ-ARCH-02", "still revealed at 8 s")
+	# Timed from the reveal's own remaining game time, so frames spent on the checks above don't count.
+	var left: float = sm.reveals[0]["left"] if not sm.reveals.is_empty() else 0.0
+	await wait(maxf(left - 2.0, 0.0))
+	check(gm.fog_of_war.is_visible_at(inside), "REQ-ARCH-02", "still revealed 2 s before the end (%.1f s left)" % (sm.reveals[0]["left"] if not sm.reveals.is_empty() else 0.0))
 	await wait_until(func(): return not gm.fog_of_war.is_visible_at(inside), 4.0)
 	check(not gm.fog_of_war.is_visible_at(inside) and gm.fog_of_war.is_explored_at(inside) and not dummy.visible, "REQ-ARCH-02",
 		"after 10 s the fog returns (explored, goblin hidden again)")
