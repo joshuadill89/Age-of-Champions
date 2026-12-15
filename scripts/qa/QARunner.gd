@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "hunting", "defensive_arrows", "goblin_base", "defensive_stance", "other_stances_unchanged", "stances", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "defensive_stance", "other_stances_unchanged", "stances", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2028,6 +2028,99 @@ func scenario_fog_goblin_base():
 	check(gm._get_unit_at(g.global_position) != g, "REQ-FLOW-04", "a hidden goblin can't be picked by a tap")
 	if is_instance_valid(g):
 		g.queue_free()
+
+func _minimap() -> Node:
+	return ui.find_child("Minimap", true, false) if ui else null
+
+func _mm_marker(mm, node):
+	## The minimap's marker for `node` ({node, greyed}), or null when it isn't drawn.
+	for m in mm.goblin_building_markers():
+		if m.node == node:
+			return m
+	return null
+
+func scenario_minimap_goblin_base():
+	## REQ-FLOW-05 (D-026): the minimap shows a goblin building in enemy colour while in vision and keeps it,
+	## greyed out, once discovered (explored fog), also after save/load. Undiscovered and destroyed buildings
+	## are not shown. Enemy units stay vision-only.
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var mm = _minimap()
+	var halls := get_tree().get_nodes_in_group("enemy_base")
+	if not check(fog != null and mm != null and halls.size() == 1, "REQ-FLOW-05", "fog of war, minimap and the goblin hall exist"):
+		return
+	var hall = halls[0]
+	var bp: Vector2 = hall.global_position
+	check(not fog.is_explored_at(bp) and mm.goblin_building_markers().is_empty(), "REQ-FLOW-05",
+		"undiscovered goblin buildings are not on the minimap (%d markers)" % mm.goblin_building_markers().size())
+	await snap("minimap_base_undiscovered")
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: the base's guards hold still so they don't kill the scout
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var home: Vector2 = v.global_position
+	var scout := Vector2.INF
+	for ring in range(40, 160, 10):
+		for a in range(0, 360, 15):
+			var q: Vector2 = bp + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(q)):
+				scout = q
+				break
+		if scout != Vector2.INF:
+			break
+	if not check(scout != Vector2.INF, "REQ-FLOW-05", "found a walkable spot next to the goblin hall"):
+		return
+	# Setup: place a scout next to the base (a long walk otherwise), so it discovers the base.
+	v.global_position = scout
+	var ok := await wait_until(func(): return fog.is_visible_at(bp), 10.0)
+	if not check(ok, "REQ-FLOW-05", "the scout's vision reveals the goblin hall"):
+		return
+	await frames(3)
+	camera.position = bp
+	await snap("minimap_base_in_vision")
+	var m = _mm_marker(mm, hall)
+	check(m != null and not m.greyed, "REQ-FLOW-05", "D-026: the goblin hall is on the minimap in enemy colour while in vision")
+	# Leave: the hall drops out of vision but stays explored.
+	v.global_position = home
+	ok = await wait_until(func(): return not fog.is_visible_at(bp), 10.0)
+	if not check(ok, "REQ-FLOW-05", "the hall leaves vision once the scout is gone"):
+		return
+	await frames(3)
+	await snap("minimap_base_explored")
+	m = _mm_marker(mm, hall)
+	check(m != null and m.greyed, "REQ-FLOW-05", "D-026: the discovered goblin hall stays on the minimap, greyed out, in explored fog")
+	var shown_units := get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.global_position.distance_to(bp) < 300.0 and fog.is_visible_at(e.global_position))
+	check(shown_units.is_empty(), "REQ-FLOW-05", "D-026: goblins at the unwatched base are out of vision, so not on the minimap (%d in vision)" % shown_units.size())
+
+	# Save/load: the discovered base is still shown, greyed.
+	var sname := "qa_save_minimap"
+	SaveGame.remove(sname)
+	Engine.time_scale = 1.0
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s'" % sname)
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
+		Engine.time_scale = speed
+		return
+	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loaded '%s'" % sname):
+		Engine.time_scale = speed
+		return
+	SaveGame.remove(sname)
+	Engine.time_scale = speed
+	await frames(3)
+	fog = gm.fog_of_war
+	mm = _minimap()
+	halls = get_tree().get_nodes_in_group("enemy_base")
+	if not check(mm != null and halls.size() == 1, "REQ-FLOW-09", "minimap and goblin hall exist after load"):
+		return
+	hall = halls[0]
+	m = _mm_marker(mm, hall)
+	check(m != null and m.greyed, "REQ-FLOW-05", "D-026: after load the discovered goblin hall is still on the minimap, greyed")
+	camera.position = hall.global_position
+	await snap("minimap_base_after_load")
+
+	# Destroyed: the building leaves the minimap.
+	hall.take_damage(hall.health + 1.0, null)
+	await frames(3)
+	check(_mm_marker(mm, hall) == null, "REQ-FLOW-05", "a destroyed goblin hall disappears from the minimap")
 
 func _bosses() -> Array:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.enemy_type == 3)

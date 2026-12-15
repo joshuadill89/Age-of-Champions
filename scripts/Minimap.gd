@@ -70,6 +70,13 @@ func _draw():
 			if _in_bounds(mp):
 				draw_rect(Rect2(mp - Vector2(2,2), Vector2(5,5)), Color(1.0, 0.85, 0.1))
 
+	# Goblin buildings (REQ-FLOW-05, D-026): enemy colour in vision, greyed out once discovered
+	# and only in explored fog; not drawn while undiscovered. Destroyed ones leave the group.
+	for m in goblin_building_markers():
+		var mp = _world_to_minimap(m.node.global_position)
+		if _in_bounds(mp):
+			draw_rect(Rect2(mp - Vector2(2,2), Vector2(5,5)), GOBLIN_BUILDING_GREY if m.greyed else GOBLIN_BUILDING_COLOR)
+
 	# Visible enemies
 	for unit in get_tree().get_nodes_in_group("enemy_units"):
 		if is_instance_valid(unit) and fog_of_war and fog_of_war.is_visible_at(unit.global_position):
@@ -79,6 +86,22 @@ func _draw():
 
 	# Border
 	draw_rect(Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10)), Color(0.6, 0.6, 0.6), false, 1.5)
+
+const GOBLIN_BUILDING_COLOR := Color(1.0, 0.2, 0.2)
+const GOBLIN_BUILDING_GREY := Color(0.55, 0.45, 0.45)
+
+## Goblin buildings the minimap draws: [{node, greyed}]. Discovered = its tile is explored (D-021, D-026).
+func goblin_building_markers() -> Array:
+	var out: Array = []
+	if fog_of_war == null:
+		return out
+	for b in get_tree().get_nodes_in_group("enemy_buildings"):
+		if not is_instance_valid(b) or b.get("is_destroyed") == true:
+			continue
+		if not fog_of_war.is_explored_at(b.global_position):
+			continue
+		out.append({"node": b, "greyed": not fog_of_war.is_visible_at(b.global_position)})
+	return out
 
 func _in_bounds(p: Vector2) -> bool:
 	return p.x >= 0 and p.x <= MM_W and p.y >= 0 and p.y <= MM_H + 10
