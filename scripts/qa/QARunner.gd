@@ -2435,6 +2435,28 @@ func scenario_goblin_base():
 	check(boss.max_health == 600.0 and boss.base_attack_damage == 30.0, "REQ-ENEMY-02", "boss has 600 HP and 30 damage")
 	check(boss.is_guard and boss.global_position.distance_to(boss.patrol_origin) <= boss.patrol_radius + 8.0 \
 		and boss.patrol_origin.distance_to(hp) < 200.0, "REQ-ENEMY-02", "boss starts within its loiter radius at the base")
+	# D-024: a patrol walk never leaves the loiter area. A target inside the radius can still need a path around
+	# the hall or a hut that bulges outside it; the boss must not pick such a walk. From several spots in its area,
+	# pick many targets and follow the path each one needs.
+	var start_pos: Vector2 = boss.global_position
+	var worst := 0.0
+	var mg = gm.map_generator
+	for a in range(0, 360, 45):
+		var from: Vector2 = boss.patrol_origin + Vector2(boss.patrol_radius * 0.8, 0).rotated(deg_to_rad(a))
+		if not mg.is_walkable(mg.world_to_tile(from)):
+			continue
+		boss.global_position = from
+		for i in 12:
+			boss._pick_patrol_target()
+			var path: Array = PathfindingSystem.find_path(mg, from, boss.patrol_target)
+			if not path.is_empty():
+				path[path.size() - 1] = boss.patrol_target
+			for wp in path:
+				worst = maxf(worst, (wp as Vector2).distance_to(boss.patrol_origin))
+	boss.global_position = start_pos
+	boss.waypoints.clear()
+	boss._pick_patrol_target()
+	check(worst <= boss.patrol_radius + 16.0, "REQ-ENEMY-02", "every patrol walk the boss picks stays in its loiter area (farthest waypoint %d px, radius %d)" % [int(worst), int(boss.patrol_radius)])
 	# Raid time: nobody leaves the base on their own (60 s of game time, before the first raid).
 	var t0: float = gm.game_time
 	var max_boss_d := 0.0

@@ -276,16 +276,37 @@ func _flee_from_nearest_enemy():
 		var flee_pos = global_position + away
 		_move_to_pos(flee_pos)
 
+const PATROL_PICK_TRIES := 8
+
 func _pick_patrol_target():
-	var angle = randf() * TAU
-	var dist  = randf_range(minf(30.0, patrol_radius * 0.5), patrol_radius)
-	patrol_target = patrol_origin + Vector2(cos(angle), sin(angle)) * dist
 	if _map_gen == null:
 		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
-	if _map_gen:
-		var tile = _map_gen.world_to_tile(patrol_target)
-		if not _map_gen.is_walkable(tile):
+	# A base guard only picks a spot whose walk stays in its area (D-024): a spot inside the radius can still need
+	# a path around the hall or a hut that leaves it. If no try works, it stays where it is this time.
+	for i in (PATROL_PICK_TRIES if is_guard else 1):
+		var angle = randf() * TAU
+		var dist  = randf_range(minf(30.0, patrol_radius * 0.5), patrol_radius)
+		patrol_target = patrol_origin + Vector2(cos(angle), sin(angle)) * dist
+		if _map_gen == null:
+			return
+		if not _map_gen.is_walkable(_map_gen.world_to_tile(patrol_target)):
 			patrol_target = patrol_origin
+			if is_guard:
+				continue
+			return
+		if not is_guard or _patrol_walk_in_area(patrol_target):
+			return
+	if is_guard:
+		patrol_target = global_position
+
+## True when the path from here to `target` stays within the patrol radius (+ a tile's slack) of the post.
+func _patrol_walk_in_area(target: Vector2) -> bool:
+	var path: Array = PathfindingScript.find_path(_map_gen, global_position, target)
+	var limit := patrol_radius + 16.0
+	for i in path.size() - 1:  # the last waypoint is replaced by `target` itself (_patrol_tick)
+		if (path[i] as Vector2).distance_to(patrol_origin) > limit:
+			return false
+	return true
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Damage / Status effects
