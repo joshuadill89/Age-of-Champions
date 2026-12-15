@@ -1,5 +1,24 @@
 {
   "_comment": "QA checks that are known to fail and are tracked by an open issue. Remove the entry in the PR that fixes the issue. scenario '*invariant*' matches invariant violations by message.",
-  "known": [],
+  "known": [
+    {
+      "issue": "#119",
+      "scenario": "start_resources",
+      "req": "REQ-RES-06",
+      "msg_contains": "a stone deposit is inside the area revealed at game start"
+    },
+    {
+      "issue": "#121",
+      "scenario": "dropoff_buildings",
+      "req": "REQ-VIL-02",
+      "msg_contains": "a villager carries at most 5 per trip"
+    },
+    {
+      "issue": "#121",
+      "scenario": "dropoff_buildings",
+      "req": "REQ-VIL-02",
+      "msg_contains": "the stockpile rises by what the villager carried"
+    }
+  ],
   "script_errors": []
 }
