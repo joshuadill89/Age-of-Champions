@@ -128,6 +128,16 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - **Building destroyed:** its spells are gone until it is rebuilt and upgraded again. Running cooldowns carry on.
   - **New spells:** Wizard's Tower L2 **Mana Surge** (REQ-WIZ-03) and Barracks L2 **Rally** (REQ-BARR-03).
 
+### D-031: Repair details (owner, 2026-12-15, in chat, [#102](https://github.com/joshuadill89/Age-of-Champions/issues/102))
+- **Decision:** 1A 2A 3B 4A, extending D-029.
+  - **Out of resources:** when resources run out mid-repair, the villagers stop and go idle. The building keeps the HP restored so far.
+  - **Paying:** each whole resource is paid as soon as it is owed. The fraction below 1 stays on the building and counts toward its next repair (saved with the game).
+  - **Town Center:** repairing it from 0 to full HP costs **50 wood + 50 stone**, pro rata.
+  - **Farms:** a tap on a farm stays a gather order (#25). Farms are not repaired by tap.
+
+### D-032: Goblin base distance (owner, 2026-12-15, in chat, [#101](https://github.com/joshuadill89/Age-of-Champions/issues/101))
+- **Decision:** Option B. The goblin base spawns only on the **east/west diagonals**, about **830 px** from the Town Center in every game. The Goblin Hall, its guards and the boss start outside the Town Center's arrow range (D-023, D-024).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
