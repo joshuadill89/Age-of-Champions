@@ -14,14 +14,14 @@ const SPELLS := {
 		"cooldown": 180.0, "target": Target.INSTANT, "req": "REQ-WIZ-03"},
 	"arcane_might": {"name": "Arcane Might", "building": Building.BuildingType.WIZARDS_TOWER, "level": 3,
 		"cooldown": 300.0, "target": Target.INSTANT, "duration": 30.0, "bonus": 0.5, "req": "REQ-WIZ-02"},
-	# Far Sight / Farther Sight area sizes are not set by the spec; 200 px / 350 px until the owner decides.
+	# Far Sight 200 px, Farther Sight 350 px, both 10 s; only the tapped centre must be within reach (owner, #104: 5A 6A 7A).
 	# Far Sight's limit (D-030): within about a third of the map of the Town Center.
 	"far_sight": {"name": "Far Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 200.0, "duration": 10.0, "limit_tc": true,
 		"req": "REQ-ARCH-02"},
 	"farther_sight": {"name": "Farther Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 350.0, "duration": 10.0, "req": "REQ-ARCH-03"},
-	# Rally radius is not set by the spec or D-030; 160 px (about a small squad) until the owner decides.
+	# Rally radius 160 px (owner, #104).
 	"rally": {"name": "Rally", "building": Building.BuildingType.BARRACKS, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 160.0, "duration": 10.0, "bonus": 0.3,
 		"req": "REQ-BARR-03"},
