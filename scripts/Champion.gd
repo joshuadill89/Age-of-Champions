@@ -444,8 +444,7 @@ func _use_ability(ab: Object, primary_target: Node):
 			is_invincible = true
 			buffs.append({"type": "invincible", "value": 0.0, "duration": ab.duration})
 		Ability.EffectType.UNTARGETABLE:
-			is_untargetable = true
-			buffs.append({"type": "untargetable", "value": 0.0, "duration": ab.duration})
+			add_timed_buff("untargetable", 0.0, ab.duration)
 		Ability.EffectType.STEAL_HEALTH:
 			if is_instance_valid(primary_target):
 				var stolen = combat_manager.resolve_attack(self, primary_target, val, 0.0)
@@ -584,7 +583,7 @@ func _remove_buff(b: Dictionary):
 		"crit":         crit_bonus  = max(0.0, crit_bonus - b.value)
 		"reflect":      is_reflecting = 0.0
 		"invincible":   is_invincible = false
-		"untargetable": is_untargetable = false
+		"untargetable": _refresh_untargetable()  # another untargetable buff may still run
 		"move_speed":   _recompute_move_speed()
 
 func _remove_debuff(d: Dictionary):
@@ -611,6 +610,12 @@ func add_timed_buff(type: String, value: float, duration: float):
 	match type:
 		"attack_speed": attack_speed_mult += value
 		"move_speed":   _recompute_move_speed()
+		"untargetable": _refresh_untargetable()
+
+## Untargetable while any untargetable buff runs (Smoke Weave, Invisibility, Smoke Bomb); drawn see-through.
+func _refresh_untargetable():
+	is_untargetable = buffs.any(func(b): return b.type == "untargetable")
+	modulate.a = 0.5 if is_untargetable else 1.0
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Damage / Healing
