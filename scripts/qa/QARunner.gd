@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_save_load", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2465,6 +2465,22 @@ func scenario_goblin_base():
 	check(max_guard_d < 300.0 and alive.all(func(g): return g.march_target == null),
 		"REQ-ENEMY-02", "guards stay at the base and don't march (max %d px from the hall; %d of %d killed at their post)" % [int(max_guard_d), guards.size() - alive.size(), guards.size()])
 	check(boss.march_target == null, "REQ-ENEMY-02", "the boss doesn't join raids")
+	# Every loiter leg the boss and the guards pick stays inside their radius, even where the path has to
+	# detour around the hall, huts or trees (it reached ~170 px from the boss's post before).
+	var pf = load("res://scripts/Pathfinding.gd")
+	var worst := ""
+	for u in [boss] + guards:
+		if not is_instance_valid(u) or u.global_position.distance_to(u.patrol_origin) > u.patrol_radius:
+			continue
+		for i in 40:
+			u._pick_patrol_target()
+			var path: Array = pf.find_path(gm.map_generator, u.global_position, u.patrol_target)
+			var far: float = u.patrol_target.distance_to(u.patrol_origin)
+			for j in path.size() - 1:
+				far = maxf(far, path[j].distance_to(u.patrol_origin))
+			if far > u.patrol_radius + 0.5:
+				worst = "%s: %d px (radius %d)" % [u.unit_name, int(far), int(u.patrol_radius)]
+	check(worst == "", "REQ-ENEMY-02", "boss and guards only pick loiter walks that stay inside their radius (%s)" % worst)
 	# Touch: with a champion selected, tapping the boss and then a hut makes them its attack target.
 	for e in get_tree().get_nodes_in_group("enemy_units"):
 		e.set_process(false)  # setup: the garrison holds still while the champion is next to it
@@ -2999,6 +3015,108 @@ func scenario_save_load_raid():
 	check(absf(tc2.health - tc_hp) <= 2.0, "REQ-FLOW-09", "Town Center HP right after load matches the save (%.0f → %.0f) (#84)" % [tc_hp, tc2.health])
 	Engine.time_scale = speed
 	SaveGame.remove(sname)
+
+func _gold_deposit_at(t: Vector2i) -> Node:
+	## The gold mine's rock sprites (MapGenerator._place_resource_deposit) on tile `t`.
+	for c in get_tree().get_nodes_in_group("gold_deposits"):
+		if is_instance_valid(c) and int(c.get_meta("tile_x", -1)) == t.x and int(c.get_meta("tile_y", -1)) == t.y:
+			return c
+	return null
+
+func _gold_mine_shading_ok(dep: Node) -> Dictionary:
+	## How a gold mine should look for its own tile's fog state, and whether it does.
+	var fog = gm.fog_of_war
+	var st: int = fog.fog_state[int(dep.get_meta("tile_x"))][int(dep.get_meta("tile_y"))]
+	var abs_z: int = dep.get_parent().z_index + dep.z_index - 5  # its lowest rock sprite (offsets -5..+4)
+	var fog_z: int = fog.get_parent().z_index + fog.z_index + fog.FOG_TILE_Z
+	var ok: bool
+	if st == fog.FOG_EXPLORED:  # greyed like the terrain, and not lightened or doubled by the overlay
+		ok = dep.modulate.is_equal_approx(Color(0.5, 0.5, 0.5, 1.0)) and abs_z > fog_z
+	else:  # in vision or unexplored: as before (full colour, normal depth under the overlay)
+		ok = dep.modulate.is_equal_approx(Color.WHITE) and abs_z < fog_z
+	return {"ok": ok, "state": st, "modulate": dep.modulate, "z": abs_z}
+
+func scenario_fog_gold_mine():
+	## #82, REQ-FLOW-04: explored areas with no player unit in vision are grayed (terrain visible). A gold mine on
+	## such a tile is drawn greyed like the terrain around it; in vision it looks as before; unexplored it stays hidden.
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var tc := town_center()
+	var deps := get_tree().get_nodes_in_group("gold_deposits")
+	if not check(fog != null and deps.size() >= 1, "REQ-FLOW-04", "fog of war and gold mines exist"):
+		return
+	var mine: Node = null
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and n.get_resource_key() == "gold" and not fog.is_explored_at(n.global_position):
+			if mine == null or n.global_position.distance_to(tc.global_position) < mine.global_position.distance_to(tc.global_position):
+				mine = n
+	if not check(mine != null, "REQ-FLOW-03", "an undiscovered gold mine exists"):
+		return
+	var mp: Vector2 = mine.global_position
+	var mt: Vector2i = fog._world_to_tile(mp)
+	var dep := _gold_deposit_at(mt)
+	if not check(dep != null, "REQ-FLOW-04", "the gold mine has rock sprites"):
+		return
+	camera.position = mp
+	camera.reset_smoothing()
+	await frames(3)
+	await snap("gold_mine_unexplored")
+	var poly = fog.fog_sprites[mt.x][mt.y]
+	var r := _gold_mine_shading_ok(dep)
+	check(r.ok and poly.visible and poly.color.a > 0.99, "REQ-FLOW-03", "a gold mine on an unexplored tile stays under black fog (%s)" % str(r))
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: goblins hold still so they don't kill the scout
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var home: Vector2 = v.global_position
+	# Setup: place a scout next to the mine (a long walk otherwise).
+	var scout := Vector2.INF
+	for ring in range(40, 160, 10):
+		for a in range(0, 360, 15):
+			var q: Vector2 = mp + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(q)):
+				scout = q
+				break
+		if scout != Vector2.INF:
+			break
+	if not check(scout != Vector2.INF, "REQ-FLOW-04", "found a walkable spot next to the gold mine"):
+		return
+	v.global_position = scout
+	if not check(await wait_until(func(): return fog.is_visible_at(mp), 10.0), "REQ-FLOW-04", "the scout's vision reveals the gold mine"):
+		return
+	await frames(3)
+	camera.position = mp
+	camera.reset_smoothing()
+	await frames(3)
+	await snap("gold_mine_in_vision")
+	r = _gold_mine_shading_ok(dep)
+	check(r.ok and r.state == fog.FOG_VISIBLE and dep.is_visible_in_tree(), "REQ-FLOW-04", "a gold mine in vision is drawn as before: full colour, normal depth (%s)" % str(r))
+	v.global_position = home
+	if not check(await wait_until(func(): return not fog.is_visible_at(mp), 10.0), "REQ-FLOW-04", "the gold mine leaves vision once the scout is gone"):
+		return
+	await frames(3)
+	camera.position = mp
+	camera.reset_smoothing()
+	await frames(3)
+	await snap("gold_mine_explored_unwatched")
+	r = _gold_mine_shading_ok(dep)
+	check(r.ok and r.state == fog.FOG_EXPLORED and dep.is_visible_in_tree(), "REQ-FLOW-04", "a gold mine in explored-but-unwatched fog is drawn greyed like the terrain (%s)" % str(r))
+	# Every mine follows its own tile, including one at the edge of the starting vision, whose rocks reach over
+	# tiles that are still in vision (the overlay alone left those drawn at full brightness).
+	var bad: Array = []
+	var edge: Node = null
+	for d in deps:
+		var rr := _gold_mine_shading_ok(d)
+		if not rr.ok:
+			bad.append(rr)
+		var dt := Vector2i(int(d.get_meta("tile_x")), int(d.get_meta("tile_y")))
+		if rr.state == fog.FOG_EXPLORED and (fog.fog_state[dt.x - 1][dt.y - 1] == fog.FOG_VISIBLE or fog.fog_state[dt.x][dt.y - 1] == fog.FOG_VISIBLE or fog.fog_state[dt.x - 1][dt.y] == fog.FOG_VISIBLE):
+			edge = d
+	check(bad.is_empty(), "REQ-FLOW-04", "every gold mine is shaded by its own tile's fog (%d of %d wrong: %s)" % [bad.size(), deps.size(), str(bad)])
+	if edge:
+		camera.position = edge.global_position
+		camera.reset_smoothing()
+		await frames(3)
+		await snap("gold_mine_edge_of_vision")
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Building spells (SPEC §8, D-030): REQ-WIZ-03 Mana Surge, REQ-BARR-03 Rally
