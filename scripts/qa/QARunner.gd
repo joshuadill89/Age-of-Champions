@@ -422,6 +422,12 @@ func fog_explored(p: Vector2) -> bool:
 	var f = gm.fog_of_war
 	return f == null or not f.has_method("is_explored_at") or f.is_explored_at(p)
 
+## Waits until `seconds` of game time (gm.game_time) have passed since `since`. Frame-rate independent: at
+## a low frame rate with --qa-speed, checks between a cast and a wait() can use up several game seconds.
+func wait_game_since(since: float, seconds: float):
+	while is_instance_valid(gm) and gm.game_time - since < seconds:
+		await frames(1)
+
 func wait_until(cond: Callable, timeout_s: float) -> bool:
 	var t := 0.0
 	while t < timeout_s:
@@ -1712,8 +1718,13 @@ func _qa_building(btype: int, min_d: float) -> Node:
 	var b = gm.build_manager._create_building_instance(btype) if gm.get("build_manager") else load("res://scripts/Building.gd").new()
 	b.building_type = btype
 	main.get_buildings_layer().add_child(b)
-	b.global_position = walkable_spot(town_center().global_position, min_d, min_d + 300)
+	# Since D-032 the goblin base is ~830 px from the Town Center, inside this search ring: keep the site out of
+	# guard reach, or a guard destroys the 1-HP site and _complete_construction() runs on a freed node (a native
+	# crash without a debugger, as in #97).
+	b.global_position = _spot_clear_of_enemies(town_center().global_position, min_d, min_d + 300, 450.0)
 	await frames(3)
+	if not check(is_instance_valid(b) and not b.is_queued_for_deletion(), "REQ-BLD-01", "QA building %d still stands before it is completed" % btype):
+		return null
 	b._complete_construction()
 	await frames(2)
 	return b
@@ -3136,14 +3147,21 @@ func scenario_spell_mana_surge():
 	check(abs_all.all(func(ab): return not ab.is_ready) and sm.casts.get("mana_surge", 0) == 1, "REQ-WIZ-03", "tapping it again while cooling down casts nothing")
 	# The seconds count down.
 	var t0: float = sm.cooldown_left("mana_surge")
+	var g0: float = gm.game_time
 	Engine.time_scale = speed
 	await wait(3.0)
 	Engine.time_scale = 1.0
 	var t1: float = sm.cooldown_left("mana_surge")
-	check(t1 < t0 - 2.5 and t1 > t0 - 3.5, "REQ-WIZ-03", "the cooldown counts down with game time (%.1f -> %.1f s)" % [t0, t1])
+	var dt: float = gm.game_time - g0
+	# Same clock, read at most one frame apart (a frame is ~0.7 game s at 6 fps x4).
+	check(dt >= 2.9 and absf((t0 - t1) - dt) < 0.75, "REQ-WIZ-03", "the cooldown counts down with game time (%.1f -> %.1f s over %.1f s)" % [t0, t1, dt])
 	await frames(2)
 	lb = _list_button("Mana Surge")
-	check(lb != null and lb.text == "Mana Surge (%ds)" % ceili(t1), "REQ-WIZ-03", "the shown seconds follow the cooldown (%s)" % (lb.text if lb else "missing"))
+	# The label is refreshed every frame, so it may be a frame behind the cooldown read here.
+	var shown := int(lb.text.get_slice("(", 1).to_int()) if lb != null else -1
+	var now_left: float = sm.cooldown_left("mana_surge")
+	check(lb != null and _is_cooldown_text(lb, "Mana Surge") and shown >= ceili(now_left) and shown <= ceili(now_left) + 1, "REQ-WIZ-03",
+		"the shown seconds follow the cooldown (%s, cooldown %.2f s)" % [lb.text if lb else "missing", now_left])
 	# Ready again once the cooldown ends.
 	sm.cooldowns["mana_surge"] = 0.3
 	await wait(0.6)
@@ -3273,9 +3291,11 @@ func scenario_spell_rally():
 	OS.delay_msec(60)
 	touch(sp, false)
 	Input.flush_buffered_events()
+	var t_cast: float = gm.game_time  # the cast happened in this input flush
+	var held_ms := Time.get_ticks_msec() - t0
 	await frames(3)
 	check(circle_at.distance_to(target + Vector2(10, 10)) < 2.0, "REQ-BARR-03", "the circle follows the finger (%s)" % circle_at)
-	check(Time.get_ticks_msec() - t0 < 250, "REQ-BARR-03", "tap was short")
+	check(held_ms < 250, "REQ-BARR-03", "tap was short (%d ms; Main.gd ignores >= 280 ms)" % held_ms)
 	check(not sm.is_aiming() and sm.casts.get("rally", 0) == 1, "REQ-BARR-03", "tapping the map casts Rally")
 	check(gm.get_selected_units() == [bar], "REQ-BARR-03", "the casting tap doesn't change the selection (Barracks stays selected)")
 	check(absf(near.attack_speed_mult - (base_as + 0.3)) < 0.01 and absf(near.move_speed - base_ms * 1.3) < 0.5, "REQ-BARR-03",
@@ -3287,11 +3307,14 @@ func scenario_spell_rally():
 	var rb := find_button("Rally")
 	check(rb != null and rb.disabled and _is_cooldown_text(rb, "Rally"), "REQ-BARR-03", "Rally button shows its cooldown (%s)" % (rb.text if rb else "missing"))
 	# The rallied champion really attacks faster: its next swing comes after 1/(speed x 1.3).
-	await wait(8.0)
-	check(absf(near.attack_speed_mult - 1.3) < 0.01, "REQ-BARR-03", "still rallied at 8 s")
-	await wait_until(func(): return absf(near.attack_speed_mult - 1.0) < 0.01, 4.0)
+	# Timed on the game clock from the cast, not from here: the checks above take several frames, which is
+	# several game seconds at a low frame rate with --qa-speed.
+	await wait_game_since(t_cast, 8.0)
+	check(absf(near.attack_speed_mult - 1.3) < 0.01, "REQ-BARR-03", "still rallied %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 10.0)
+	await wait_until(func(): return absf(near.attack_speed_mult - 1.0) < 0.01, 2.0)
 	check(absf(near.attack_speed_mult - base_as) < 0.01 and absf(near.move_speed - base_ms) < 0.5, "REQ-BARR-03",
-		"Rally wears off after 10 s (x%.2f, speed %.1f)" % [near.attack_speed_mult, near.move_speed])
+		"Rally wears off after 10 s (x%.2f, speed %.1f, %.1f s after the cast)" % [near.attack_speed_mult, near.move_speed, gm.game_time - t_cast])
 	check(sm.cooldown_left("rally") > 160.0, "REQ-BARR-03", "Rally is still cooling down after the effect ends")
 
 func scenario_spell_save_load():
