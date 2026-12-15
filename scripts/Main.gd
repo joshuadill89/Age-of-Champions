@@ -68,6 +68,7 @@ func _handle_input(event):
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				if event.pressed:
+					_aim_spell_at(event.position)
 					touch_start_pos = event.position
 					touch_start_time = Time.get_ticks_msec() / 1000.0
 					is_dragging = false
@@ -135,6 +136,7 @@ func _handle_input(event):
 		var active = touch_points.keys().size()
 
 		if event.index == 0 and event.pressed:
+			_aim_spell_at(event.position)
 			touch_start_pos = event.position
 			touch_start_time = Time.get_ticks_msec() / 1000.0
 			is_dragging = false
@@ -188,6 +190,7 @@ func _handle_input(event):
 			return
 
 		if event.index == 0 and not is_two_finger:
+			_aim_spell_at(event.position)
 			var dist = event.position.distance_to(touch_start_pos)
 			if dist > DRAG_THRESHOLD:
 				if not is_dragging:
@@ -201,6 +204,12 @@ func _handle_input(event):
 				else:
 					camera.position -= event.relative / camera.zoom
 			last_touch_pos = event.position
+
+## D-030: while an area spell is being aimed, its circle follows the finger; the tap itself casts it.
+func _aim_spell_at(screen_pos: Vector2):
+	var sm = game_manager.get("spell_manager")
+	if sm and sm.is_aiming():
+		sm.set_aim_point(screen_to_world(screen_pos))
 
 func _handle_tap(screen_pos: Vector2):
 	var world_pos = screen_to_world(screen_pos)

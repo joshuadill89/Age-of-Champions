@@ -424,7 +424,7 @@ func _use_ability(ab: Object, primary_target: Node):
 			if is_instance_valid(primary_target) and primary_target.has_method("apply_bleed"):
 				primary_target.apply_bleed(val, ab.duration, 1)
 		Ability.EffectType.BUFF_ATTACK_SPEED:
-			attack_speed_mult = 1.0 + val
+			attack_speed_mult += val  # additive, so it stacks with Rally (REQ-BARR-03) instead of replacing it
 			buffs.append({"type": "attack_speed", "value": val, "duration": ab.duration})
 		Ability.EffectType.BUFF_DAMAGE:
 			damage_mult = 1.0 + val
@@ -558,8 +558,9 @@ func _tick_effects(delta: float):
 	while i >= 0:
 		buffs[i].duration -= delta
 		if buffs[i].duration <= 0:
-			_remove_buff(buffs[i])
+			var b: Dictionary = buffs[i]
 			buffs.remove_at(i)
+			_remove_buff(b)
 		i -= 1
 	i = debuffs.size() - 1
 	while i >= 0:
@@ -584,6 +585,7 @@ func _remove_buff(b: Dictionary):
 		"reflect":      is_reflecting = 0.0
 		"invincible":   is_invincible = false
 		"untargetable": is_untargetable = false
+		"move_speed":   _recompute_move_speed()
 
 func _remove_debuff(d: Dictionary):
 	match d.type:
@@ -593,12 +595,22 @@ func _remove_debuff(d: Dictionary):
 		"fear":  is_rooted  = false
 
 func _recompute_move_speed():
-	# Combine all active slows multiplicatively (1 - amount) per slow
+	# Combine all active slows multiplicatively (1 - amount) per slow, and speed buffs (1 + amount)
 	var mult = 1.0
 	for d in debuffs:
 		if d.has("type") and d.type == "slow":
 			mult *= max(0.1, 1.0 - float(d.value))
+	for b in buffs:
+		if b.has("type") and b.type == "move_speed":
+			mult *= 1.0 + float(b.value)
 	move_speed = base_move_speed * mult
+
+## Building spells (Rally, REQ-BARR-03): a timed buff that adds to the champion's own buffs.
+func add_timed_buff(type: String, value: float, duration: float):
+	buffs.append({"type": type, "value": value, "duration": duration})
+	match type:
+		"attack_speed": attack_speed_mult += value
+		"move_speed":   _recompute_move_speed()
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Damage / Healing

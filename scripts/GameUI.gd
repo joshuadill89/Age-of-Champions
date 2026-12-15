@@ -34,6 +34,13 @@ var garrison_button: Button = null
 var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
+# Building spells (D-030): HUD Spells button + list, and the banner with Cancel while an area spell is aimed.
+var spells_button: Button = null
+var spells_panel: PanelContainer = null
+var spells_list: VBoxContainer = null
+var aim_banner: PanelContainer = null
+var aim_label: Label = null
+var _spells_sig := "?"  # unlocked spells the list was built for; "?" = rebuild
 
 # D-015 / REQ-CORE-02: every button at least 48 px at 1280x720; button text at least 12.
 const TOUCH_MIN := 48
@@ -70,6 +77,7 @@ func _ready():
 		game_manager.unit_selected.connect(_on_unit_selected)
 		game_manager.unit_deselected.connect(_on_unit_deselected)
 		game_manager.game_over.connect(_on_game_over)
+		_create_spell_ui()
 
 # #57 / REQ-CORE-02: keep the resource bar and Pause button clear of the display cutout and rounded
 # corners. DisplayServer gives the safe area in window pixels; the UI works in 1280x720-based units.
@@ -94,6 +102,9 @@ func layout_resource_bar(left_inset: float, right_inset: float):
 	$ResourceBar/HBoxContainer.add_theme_constant_override("separation", BAR_GAP)
 	pause_button.offset_left = -88 - right_inset
 	pause_button.offset_right = -8 - right_inset
+	if spells_button:
+		spells_button.offset_left = -184 - right_inset
+		spells_button.offset_right = -96 - right_inset
 
 func _on_resources_changed(resources: Dictionary):
 	food_label.text = "Food: %d" % resources.get("food", 0)
@@ -331,6 +342,7 @@ func _build_building_buttons(building):
 		# Military buildings: add champion training UI
 		if btype in MILITARY_CONFIG:
 			_add_military_training_buttons(building, btype, actions)
+			_add_building_spell_buttons(building, btype, actions)
 
 	if not actions.is_empty():
 		to_add.append(HSeparator.new())
@@ -604,6 +616,9 @@ func show_game_over(won: bool):
 	# Game over is the end state: only the game-over screen accepts input (REQ-CORE-02, #16)
 	pause_button.visible = false
 	pause_menu.visible = false
+	_close_spells(true)
+	if spells_button:
+		spells_button.visible = false
 	game_over_screen.visible = true
 	$GameOverScreen/VBox/GameOverTitle.text = "VICTORY!" if won else "DEFEAT"
 	$GameOverScreen/VBox/GameOverMessage.text = "You defeated all enemies!" if won else "Your town center was destroyed!"
@@ -612,6 +627,7 @@ func _on_game_over(won: bool): show_game_over(won)
 func _on_pause_pressed():
 	if game_manager and (game_manager.game_won or game_manager.game_lost):
 		return
+	_close_spells(true)
 	pause_menu.visible = true
 	if game_manager: game_manager.pause_game()
 func _on_resume_pressed():
@@ -868,6 +884,7 @@ func _show_resource_msg(msg: String):
 	)
 
 func _process(_delta):
+	_update_spell_ui()
 	# Safe panel rebuild using frame countdown
 	if _rebuild_target != null:
 		if _rebuild_frame > 0:
@@ -939,3 +956,194 @@ func _update_building_live(building):
 const DISABLED_TEXT := Color(0.80, 0.80, 0.76)
 func _readable_when_disabled(btn: Button) -> void:
 	btn.add_theme_color_override("font_disabled_color", DISABLED_TEXT)
+
+# ─── Building spells (SPEC §8, D-030) ───
+# A Spells button on the HUD opens the list of unlocked spells; each military building's panel shows its own
+# spells too. A spell that is cooling down is dimmed and shows the seconds left. Area spells: tap the spell,
+# then tap the map; a circle previews the area and a Cancel button backs out.
+
+const SPELL_DIM := Color(0.62, 0.62, 0.62)
+
+func _spell_manager():
+	return game_manager.get("spell_manager") if game_manager else null
+
+func _create_spell_ui():
+	spells_button = Button.new()
+	spells_button.name = "SpellsButton"
+	spells_button.text = "Spells"
+	spells_button.anchor_left = 1.0
+	spells_button.anchor_right = 1.0
+	spells_button.offset_top = 0
+	spells_button.offset_bottom = TOUCH_MIN
+	spells_button.add_theme_font_size_override("font_size", BTN_FONT + 2)
+	spells_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	spells_button.pressed.connect(_on_spells_pressed)
+	add_child(spells_button)
+	move_child(spells_button, game_over_screen.get_index())  # drawn under the pause menu and game-over screen
+
+	spells_panel = PanelContainer.new()
+	spells_panel.name = "SpellsPanel"
+	spells_panel.anchor_left = 1.0
+	spells_panel.anchor_right = 1.0
+	spells_panel.offset_left = -268
+	spells_panel.offset_right = -8
+	spells_panel.offset_top = 56
+	spells_panel.offset_bottom = 56
+	spells_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	spells_panel.visible = false
+	add_child(spells_panel)
+	move_child(spells_panel, game_over_screen.get_index())  # drawn under the pause menu and game-over screen
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	spells_panel.add_child(vb)
+	var title := Label.new()
+	title.text = "Spells"
+	title.add_theme_font_size_override("font_size", 14)
+	vb.add_child(title)
+	spells_list = VBoxContainer.new()
+	spells_list.add_theme_constant_override("separation", 4)
+	vb.add_child(spells_list)
+	var close := Button.new()
+	close.text = "Close"
+	close.custom_minimum_size = Vector2(0, TOUCH_MIN)
+	close.add_theme_font_size_override("font_size", BTN_FONT)
+	close.pressed.connect(func(): _close_spells(false))
+	vb.add_child(close)
+
+	aim_banner = PanelContainer.new()
+	aim_banner.name = "SpellAimBanner"
+	aim_banner.anchor_left = 0.5
+	aim_banner.anchor_right = 0.5
+	aim_banner.offset_top = 112
+	aim_banner.offset_bottom = 112
+	aim_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	aim_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	aim_banner.visible = false
+	add_child(aim_banner)
+	move_child(aim_banner, game_over_screen.get_index())  # drawn under the pause menu and game-over screen
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	aim_banner.add_child(hb)
+	aim_label = Label.new()
+	aim_label.add_theme_font_size_override("font_size", 16)
+	aim_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hb.add_child(aim_label)
+	var cancel := Button.new()
+	cancel.name = "SpellCancel"
+	cancel.text = "Cancel"
+	cancel.custom_minimum_size = Vector2(96, TOUCH_MIN)
+	cancel.add_theme_font_size_override("font_size", BTN_FONT + 2)
+	cancel.pressed.connect(func():
+		var sm = _spell_manager()
+		if sm: sm.cancel_aim())
+	hb.add_child(cancel)
+
+	var sm = _spell_manager()
+	if sm:
+		sm.aiming_changed.connect(_on_spell_aiming_changed)
+	apply_safe_area()
+
+func _on_spells_pressed():
+	if get_tree().paused or (game_manager and (game_manager.game_won or game_manager.game_lost)):
+		return
+	if spells_panel.visible:
+		_close_spells(false)
+		return
+	_spells_sig = "?"  # rebuild now
+	spells_panel.visible = true
+	_update_spell_ui()
+
+func _close_spells(cancel_aim: bool):
+	if spells_panel:
+		spells_panel.visible = false
+	var sm = _spell_manager()
+	if cancel_aim and sm:
+		sm.cancel_aim()
+
+func _on_spell_aiming_changed(id: String):
+	if not aim_banner:
+		return
+	aim_banner.visible = id != ""
+	if id != "":
+		aim_label.text = "%s: tap the map" % SpellManager.spell_name(id)
+		var w: float = aim_banner.get_combined_minimum_size().x
+		aim_banner.offset_left = -w / 2.0
+		aim_banner.offset_right = w / 2.0
+
+func _make_spell_button(id: String) -> Button:
+	var b := Button.new()
+	b.name = "Spell_" + id
+	b.set_meta("spell_id", id)
+	b.custom_minimum_size = Vector2(180, TOUCH_MIN)
+	b.add_theme_font_size_override("font_size", BTN_FONT)
+	_readable_when_disabled(b)
+	b.add_to_group("spell_buttons")
+	b.pressed.connect(func(): _on_spell_button(id))
+	_refresh_spell_button(b)
+	return b
+
+func _on_spell_button(id: String):
+	var sm = _spell_manager()
+	if not sm or get_tree().paused:
+		return
+	var reason: String = sm.block_reason(id)
+	if reason != "":
+		_show_resource_msg("%s: %s" % [SpellManager.spell_name(id), reason])
+		return
+	spells_panel.visible = false
+	sm.activate(id)
+
+## Text, enabled state and dimming of one spell button, from the spell's current state.
+func _refresh_spell_button(b: Button):
+	var sm = _spell_manager()
+	if not sm:
+		return
+	var id: String = b.get_meta("spell_id")
+	var locked: bool = not sm.is_unlocked(id)
+	var cooling: bool = sm.cooldown_left(id) > 0.0
+	if locked:
+		b.text = "%s (needs Lv%d)" % [SpellManager.spell_name(id), int(SpellManager.SPELLS[id]["level"])]
+	else:
+		b.text = sm.button_text(id)
+	b.disabled = locked or cooling
+	b.modulate = SPELL_DIM if cooling else Color.WHITE
+
+func _update_spell_ui():
+	var sm = _spell_manager()
+	if not sm or not spells_panel:
+		return
+	if spells_panel.visible:
+		var sig := ",".join(sm.unlocked_spells())
+		if sig != _spells_sig:
+			_spells_sig = sig
+			_rebuild_spells_list(sm)
+		if spells_panel.size.y > spells_panel.get_combined_minimum_size().y + 1.0:
+			spells_panel.reset_size()  # shrink to the list (a longer list or the "no spells" text came before)
+	for b in get_tree().get_nodes_in_group("spell_buttons"):
+		if is_instance_valid(b) and not b.is_queued_for_deletion() and is_ancestor_of(b):
+			_refresh_spell_button(b)
+
+func _rebuild_spells_list(sm):
+	for c in spells_list.get_children():
+		spells_list.remove_child(c)
+		c.queue_free()
+	var ids: Array = sm.unlocked_spells()
+	if ids.is_empty():
+		var none := Label.new()
+		none.name = "NoSpells"
+		none.text = "No spells yet.\nUpgrade a military building\nto Lv2 to unlock one."
+		none.add_theme_font_size_override("font_size", 12)
+		spells_list.add_child(none)
+	for id in ids:
+		spells_list.add_child(_make_spell_button(id))
+
+func _add_building_spell_buttons(building, btype: int, actions: Array):
+	var ids: Array = SpellManager.spells_for_building(btype)
+	if ids.is_empty() or building.get("build_state") != 2:
+		return
+	var lbl := Label.new()
+	lbl.text = "Spells"
+	lbl.add_theme_font_size_override("font_size", 11)
+	actions.append(lbl)
+	for id in ids:
+		actions.append(_make_spell_button(id))
