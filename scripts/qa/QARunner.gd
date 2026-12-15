@@ -1696,8 +1696,13 @@ func _qa_building(btype: int, min_d: float) -> Node:
 	var b = gm.build_manager._create_building_instance(btype) if gm.get("build_manager") else load("res://scripts/Building.gd").new()
 	b.building_type = btype
 	main.get_buildings_layer().add_child(b)
-	b.global_position = walkable_spot(town_center().global_position, min_d, min_d + 300)
+	# Since D-032 the goblin base is ~830 px from the Town Center, inside this search ring: keep the site out of
+	# guard reach, or a guard destroys the 1-HP site and _complete_construction() runs on a freed node (a native
+	# crash without a debugger, as in #97).
+	b.global_position = _spot_clear_of_enemies(town_center().global_position, min_d, min_d + 300, 450.0)
 	await frames(3)
+	if not check(is_instance_valid(b) and not b.is_queued_for_deletion(), "REQ-BLD-01", "QA building %d still stands before it is completed" % btype):
+		return null
 	b._complete_construction()
 	await frames(2)
 	return b
