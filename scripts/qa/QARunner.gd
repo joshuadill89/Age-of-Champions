@@ -2465,6 +2465,22 @@ func scenario_goblin_base():
 	check(max_guard_d < 300.0 and alive.all(func(g): return g.march_target == null),
 		"REQ-ENEMY-02", "guards stay at the base and don't march (max %d px from the hall; %d of %d killed at their post)" % [int(max_guard_d), guards.size() - alive.size(), guards.size()])
 	check(boss.march_target == null, "REQ-ENEMY-02", "the boss doesn't join raids")
+	# Every loiter leg the boss and the guards pick stays inside their radius, even where the path has to
+	# detour around the hall, huts or trees (it reached ~170 px from the boss's post before).
+	var pf = load("res://scripts/Pathfinding.gd")
+	var worst := ""
+	for u in [boss] + guards:
+		if not is_instance_valid(u) or u.global_position.distance_to(u.patrol_origin) > u.patrol_radius:
+			continue
+		for i in 40:
+			u._pick_patrol_target()
+			var path: Array = pf.find_path(gm.map_generator, u.global_position, u.patrol_target)
+			var far: float = u.patrol_target.distance_to(u.patrol_origin)
+			for j in path.size() - 1:
+				far = maxf(far, path[j].distance_to(u.patrol_origin))
+			if far > u.patrol_radius + 0.5:
+				worst = "%s: %d px (radius %d)" % [u.unit_name, int(far), int(u.patrol_radius)]
+	check(worst == "", "REQ-ENEMY-02", "boss and guards only pick loiter walks that stay inside their radius (%s)" % worst)
 	# Touch: with a champion selected, tapping the boss and then a hut makes them its attack target.
 	for e in get_tree().get_nodes_in_group("enemy_units"):
 		e.set_process(false)  # setup: the garrison holds still while the champion is next to it
