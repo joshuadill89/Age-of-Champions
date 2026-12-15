@@ -1043,6 +1043,7 @@ func _create_spell_ui():
 	var sm = _spell_manager()
 	if sm:
 		sm.aiming_changed.connect(_on_spell_aiming_changed)
+		sm.aim_refused.connect(func(id, reason): _show_resource_msg("%s: %s" % [SpellManager.spell_name(id), reason]))
 	apply_safe_area()
 
 func _on_spells_pressed():
