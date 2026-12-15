@@ -6,6 +6,7 @@ var map_generator = null
 var fog_of_war = null
 var build_manager = null
 var combat_manager = null
+var spell_manager = null  # building spells (SPEC §8, D-030)
 
 # Game state
 var selected_units: Array = []
@@ -49,6 +50,7 @@ func initialize(main: Node2D):
 	map_seed = int(_load_data["map_seed"]) if not _load_data.is_empty() else randi()
 	seed(map_seed)
 	_setup_combat_manager()
+	_setup_spell_manager()
 	_setup_map()
 	_setup_fog_of_war()
 	emit_signal("resources_changed", resources)
@@ -59,6 +61,11 @@ func _setup_combat_manager():
 	combat_manager = CombatScript.new()
 	combat_manager.name = "CombatManager"
 	add_child(combat_manager)
+
+func _setup_spell_manager():
+	spell_manager = load("res://scripts/SpellManager.gd").new()
+	spell_manager.name = "SpellManager"
+	add_child(spell_manager)
 
 func _setup_map():
 	var MapGeneratorScript = load("res://scripts/MapGenerator.gd")
@@ -308,6 +315,10 @@ func _on_enemy_base_destroyed():
 const UNIT_TAP_RADIUS: float = 32.0  # about a villager sprite; taps on a unit pick the unit
 
 func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
+	# D-030: while an area spell is being aimed, a tap on the map casts it there.
+	if spell_manager and spell_manager.is_aiming():
+		spell_manager.aim_tap(world_pos)
+		return
 	if build_manager and build_manager.is_in_build_mode:
 		build_manager.try_place_building(world_pos)
 		return
@@ -704,6 +715,7 @@ func build_save_data() -> Dictionary:
 		"population": population,
 		"population_cap": population_cap,
 		"town_center_level": town_center_level,
+		"spells": spell_manager.save_data() if spell_manager else {},  # spell cooldowns (D-030)
 	}
 	var cam: Camera2D = main_scene.get_camera()
 	d["camera"] = {"pos": _v2(cam.position), "zoom": cam.zoom.x}
@@ -833,6 +845,8 @@ func _restore_game(d: Dictionary):
 	population = int(d.get("population", 0))
 	population_cap = int(d.get("population_cap", 5))
 	town_center_level = int(d.get("town_center_level", 1))
+	if spell_manager:
+		spell_manager.restore(d.get("spells", {}))
 	var cam: Camera2D = main_scene.get_camera()
 	var cd: Dictionary = d.get("camera", {})
 	if cd.has("pos"):

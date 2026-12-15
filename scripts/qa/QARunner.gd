@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_rally", "spell_save_load", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -421,6 +421,12 @@ func walkable_spot(near: Vector2, min_d: float, max_d: float) -> Vector2:
 func fog_explored(p: Vector2) -> bool:
 	var f = gm.fog_of_war
 	return f == null or not f.has_method("is_explored_at") or f.is_explored_at(p)
+
+## Waits until `seconds` of game time (gm.game_time) have passed since `since`. Frame-rate independent: at
+## a low frame rate with --qa-speed, checks between a cast and a wait() can use up several game seconds.
+func wait_game_since(since: float, seconds: float):
+	while is_instance_valid(gm) and gm.game_time - since < seconds:
+		await frames(1)
 
 func wait_until(cond: Callable, timeout_s: float) -> bool:
 	var t := 0.0
@@ -1293,6 +1299,19 @@ func _place_building(btype: int, near: Vector2, min_d := 220.0, max_d := 520.0) 
 	b.global_position = walkable_spot(near, min_d, max_d)
 	return b
 
+## Gold dropped by goblins killed since _watch_kill_gold() (e.g. by Town Center arrows when the goblin
+## hall spawns near the base, #101). Mirrors Enemy._drop_loot().
+var _kill_gold := 0
+
+func _watch_kill_gold():
+	_kill_gold = 0
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e) and not e.died.is_connected(_on_enemy_died_gold):
+			e.died.connect(_on_enemy_died_gold)
+
+func _on_enemy_died_gold(e):
+	_kill_gold += {Enemy.EnemyType.GOBLIN: 5, Enemy.EnemyType.GOBLIN_WARRIOR: 8, Enemy.EnemyType.GOBLIN_SHAMAN: 10}.get(e.enemy_type, 50)
+
 func scenario_champion_cap():
 	## REQ-MIL-01: each military building can create at most 5 champions in total; each costs 20 gold.
 	## Trains through the real UI: tap the Barracks, tap "Train Knight", wait for the champion.
@@ -1303,17 +1322,20 @@ func scenario_champion_cap():
 	barracks._complete_construction()
 	await frames(3)
 	var knights0 := get_tree().get_nodes_in_group("champions").size()
+	_watch_kill_gold()
 	for i in 5:
 		await tap_world(barracks.global_position)
 		if not check(gm.get_selected_units().has(barracks), "REQ-MIL-01", "tapping the Barracks selects it (round %d)" % (i + 1)):
 			return
 		var gold0: int = gm.get_resources()["gold"]
+		var loot0 := _kill_gold
 		await frames(4)  # the panel rebuilds a couple of frames after selection
 		var btn := find_button("Train Knight")
 		if not check(btn != null and not btn.disabled, "REQ-MIL-01", "Train Knight enabled before champion %d" % (i + 1)):
 			return
 		await tap_button("Train Knight")
-		check(gm.get_resources()["gold"] == gold0 - 20, "REQ-MIL-01", "champion %d costs 20 gold (gold %d -> %d)" % [i + 1, gold0, gm.get_resources()["gold"]])
+		var loot := _kill_gold - loot0
+		check(gm.get_resources()["gold"] == gold0 - 20 + loot, "REQ-MIL-01", "champion %d costs 20 gold (gold %d -> %d, +%d from goblins killed meanwhile)" % [i + 1, gold0, gm.get_resources()["gold"], loot])
 		var ok := await wait_until(func(): return get_tree().get_nodes_in_group("champions").size() >= knights0 + i + 1, 40.0)
 		if not check(ok, "REQ-BARR-01", "champion %d appears after training" % (i + 1)):
 			return
@@ -1696,8 +1718,13 @@ func _qa_building(btype: int, min_d: float) -> Node:
 	var b = gm.build_manager._create_building_instance(btype) if gm.get("build_manager") else load("res://scripts/Building.gd").new()
 	b.building_type = btype
 	main.get_buildings_layer().add_child(b)
-	b.global_position = walkable_spot(town_center().global_position, min_d, min_d + 300)
+	# Since D-032 the goblin base is ~830 px from the Town Center, inside this search ring: keep the site out of
+	# guard reach, or a guard destroys the 1-HP site and _complete_construction() runs on a freed node (a native
+	# crash without a debugger, as in #97).
+	b.global_position = _spot_clear_of_enemies(town_center().global_position, min_d, min_d + 300, 450.0)
 	await frames(3)
+	if not check(is_instance_valid(b) and not b.is_queued_for_deletion(), "REQ-BLD-01", "QA building %d still stands before it is completed" % btype):
+		return null
 	b._complete_construction()
 	await frames(2)
 	return b
@@ -2346,6 +2373,22 @@ func scenario_minimap_goblin_base():
 func _bosses() -> Array:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.enemy_type == 3)
 
+## The point among `offsets` from `unit` where it wins a tap by the widest margin over every other unit.
+func _clear_tap_point(unit: Node2D, offsets: Array) -> Vector2:
+	var others := (get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("player_units")) \
+		.filter(func(e): return is_instance_valid(e) and e != unit)
+	var best_p := unit.global_position
+	var best := -INF
+	for off in offsets:
+		var q: Vector2 = unit.global_position + off
+		var margin := INF
+		for e in others:
+			margin = minf(margin, e.global_position.distance_to(q))
+		margin -= q.distance_to(unit.global_position)
+		if margin > best:
+			best = margin; best_p = q
+	return best_p
+
 func scenario_goblin_base_distance():
 	## REQ-ENEMY-02, D-032 (#101): on every map the goblin hall spawns on the east or west
 	## diagonal, about 830 px from the Town Center, so the hall, huts, guards and boss start outside the
@@ -2416,8 +2459,11 @@ func scenario_goblin_base():
 				max_guard_d = maxf(max_guard_d, g.global_position.distance_to(hp))
 	Engine.time_scale = speed
 	check(max_boss_d <= boss.patrol_radius + 16.0, "REQ-ENEMY-02", "boss loiters within its radius for 60 s (max %d px)" % int(max_boss_d))
-	check(max_guard_d < 300.0 and guards.all(func(g): return is_instance_valid(g) and g.march_target == null),
-		"REQ-ENEMY-02", "guards stay at the base and don't march (max %d px from the hall)" % int(max_guard_d))
+	# A guard can be killed at its post by Town Center arrows when the hall spawns near the base (#101);
+	# max_guard_d still covers it while it was alive.
+	var alive := guards.filter(func(g): return is_instance_valid(g) and not g.is_queued_for_deletion())
+	check(max_guard_d < 300.0 and alive.all(func(g): return g.march_target == null),
+		"REQ-ENEMY-02", "guards stay at the base and don't march (max %d px from the hall; %d of %d killed at their post)" % [int(max_guard_d), guards.size() - alive.size(), guards.size()])
 	check(boss.march_target == null, "REQ-ENEMY-02", "the boss doesn't join raids")
 	# Every loiter leg the boss and the guards pick stays inside their radius, even where the path has to
 	# detour around the hall, huts or trees (it reached ~170 px from the boss's post before).
@@ -2450,7 +2496,9 @@ func scenario_goblin_base():
 	await snap("goblin_base")
 	await tap_world(k.global_position)
 	check(k in gm.get_selected_units(), "D-015", "tap selects the champion next to the goblin base")
-	await tap_world(boss.global_position)
+	# Tap the boss where it is clearly the nearest unit: a guard can stand a few px from it (#101), and a
+	# tap on a unit picks the nearest one.
+	await tap_world(_clear_tap_point(boss, [Vector2.ZERO, Vector2(0, -12), Vector2(-10, -8), Vector2(10, -8), Vector2(-12, 4), Vector2(12, 4), Vector2(0, -24)]))
 	check(k.current_target == boss, "REQ-CMB-02", "tapping the boss makes it the champion's attack target")
 	# Tap a hut where no guard stands (a tap on a unit picks the unit).
 	var hut = huts[0]
@@ -2953,7 +3001,9 @@ func scenario_save_load_raid():
 	var tc2 := town_center()
 	var lost: Array = []
 	for e in get_tree().get_nodes_in_group("enemy_units"):
-		if is_instance_valid(e) and e.global_position.distance_to(tc2.global_position) < 400.0 and e.march_target != tc2:
+		# Base guards and the boss never raid (D-024); on maps where the hall spawns near the Town Center
+		# they are within 400 px of it too (#101), so only raiders count.
+		if is_instance_valid(e) and not e.is_guard and e.global_position.distance_to(tc2.global_position) < 400.0 and e.march_target != tc2:
 			lost.append("%s (%s)" % [e.unit_name, Enemy.State.keys()[e.state]])
 	check(lost.is_empty(), "REQ-FLOW-09", "raiders near the base still march on the Town Center after load (lost their target: %s)" % [lost])
 	var hitter2 = null
@@ -2965,3 +3015,286 @@ func scenario_save_load_raid():
 	check(absf(tc2.health - tc_hp) <= 2.0, "REQ-FLOW-09", "Town Center HP right after load matches the save (%.0f → %.0f) (#84)" % [tc_hp, tc2.health])
 	Engine.time_scale = speed
 	SaveGame.remove(sname)
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Building spells (SPEC §8, D-030): REQ-WIZ-03 Mana Surge, REQ-BARR-03 Rally
+# ─────────────────────────────────────────────────────────────────────────
+func _qa_champion(pos: Vector2, cls := Champion.ChampionClass.KNIGHT) -> Node:
+	var c = Champion.new()
+	c.champion_class = cls
+	main.get_units_layer().add_child(c)
+	c.global_position = pos
+	gm.update_population(1)
+	return c
+
+## A building at `level`, as if its upgrades had finished (the upgrade itself is covered by building_upgrade).
+func _qa_building_at_level(btype: int, min_d: float, level: int) -> Node:
+	var b = await _qa_building(btype, min_d)
+	while b.level < level:
+		b._finish_upgrade()
+	return b
+
+func _spells_panel_open() -> bool:
+	return ui.spells_panel != null and ui.spells_panel.visible
+
+func _open_spells() -> bool:
+	if _spells_panel_open():
+		return true
+	return await tap_button("Spells") and _spells_panel_open()
+
+## A spell button in the HUD Spells list (not the building panel).
+func _list_button(prefix: String) -> Button:
+	for b in visible_buttons():
+		if b is Button and ui.spells_panel.is_ancestor_of(b) and b.text.begins_with(prefix):
+			return b
+	return null
+
+func _is_cooldown_text(b: Button, spell: String) -> bool:
+	var rx := RegEx.create_from_string("^%s \\(\\d+s\\)$" % spell)
+	return b != null and rx.search(b.text) != null
+
+func scenario_spells_unlock():
+	## D-030: HUD Spells button and list, building panel spells; REQ-WIZ-03 / REQ-BARR-03 unlock at Lv2;
+	## a destroyed building's spells are gone until it is rebuilt and upgraded, and running cooldowns carry on.
+	var sm = gm.spell_manager
+	check(find_button("Spells") != null, "REQ-WIZ-03", "HUD shows a Spells button (D-030)")
+	check(await _open_spells(), "REQ-WIZ-03", "tapping Spells opens the spell list")
+	await frames(3)
+	check(_list_button("Mana Surge") == null and _list_button("Rally") == null and ui.spells_list.get_node_or_null("NoSpells") != null,
+		"REQ-WIZ-03", "no spells listed before any military building reaches Lv2")
+	await snap("spells_list_empty")
+	_check_touch_targets("Spells list (empty)")
+	await tap_button("Close")
+	check(not _spells_panel_open(), "REQ-CORE-02", "Close hides the spell list")
+
+	var wiz = await _qa_building(9, 260)  # Wizard's Tower L1
+	var bar = await _qa_building(7, 420)  # Barracks L1
+	await tap_world(wiz.global_position)
+	await frames(4)
+	var b := find_button("Mana Surge")
+	check(b != null and b.disabled and b.text.contains("needs Lv2"), "REQ-WIZ-03", "Wizard's Tower L1 panel lists Mana Surge as locked (%s)" % (b.text if b else "missing"))
+	check(not sm.is_unlocked("mana_surge") and not sm.activate("mana_surge"), "REQ-WIZ-03", "Mana Surge can't be cast at Wizard's Tower L1")
+	await tap_world(bar.global_position)
+	await frames(4)
+	b = find_button("Rally")
+	check(b != null and b.disabled and b.text.contains("needs Lv2"), "REQ-BARR-03", "Barracks L1 panel lists Rally as locked (%s)" % (b.text if b else "missing"))
+
+	wiz._finish_upgrade()
+	bar._finish_upgrade()
+	await tap_world(wiz.global_position)
+	await frames(4)
+	b = find_button("Mana Surge")
+	check(b != null and not b.disabled and b.text == "Mana Surge", "REQ-WIZ-03", "Mana Surge castable from the Wizard's Tower L2 panel")
+	await tap_world(bar.global_position)
+	await frames(4)
+	b = find_button("Rally")
+	check(b != null and not b.disabled and b.text == "Rally", "REQ-BARR-03", "Rally castable from the Barracks L2 panel")
+	_check_touch_targets("Barracks L2 panel with spells")
+	check(await _open_spells(), "REQ-WIZ-03", "open the Spells list")
+	await frames(3)
+	var ms := _list_button("Mana Surge")
+	var ra := _list_button("Rally")
+	check(ms != null and ra != null and not ms.disabled and not ra.disabled, "REQ-BARR-03", "Spells list shows Mana Surge and Rally once both buildings are Lv2")
+	_check_touch_targets("Spells list")
+	await snap("spells_list")
+
+	# Cast from the list, then lose the Wizard's Tower (D-030 "Building destroyed").
+	await tap_button("Mana Surge")
+	check(sm.cooldown_left("mana_surge") > 170.0, "REQ-WIZ-03", "Mana Surge cast from the list starts its cooldown (%.0f s)" % sm.cooldown_left("mana_surge"))
+	check(not _spells_panel_open(), "REQ-CORE-02", "the list closes after casting")
+	wiz.take_damage(wiz.health + 10.0)
+	await frames(3)
+	check(not sm.is_unlocked("mana_surge") and sm.is_unlocked("rally"), "REQ-WIZ-03", "destroying the Wizard's Tower removes Mana Surge, Rally stays (D-030)")
+	await _open_spells()
+	await frames(3)
+	check(_list_button("Mana Surge") == null and _list_button("Rally") != null, "REQ-WIZ-03", "Spells list drops Mana Surge after the tower falls")
+	var left0: float = sm.cooldown_left("mana_surge")
+	await wait(4.0)
+	var left1: float = sm.cooldown_left("mana_surge")
+	check(left1 < left0 - 2.0, "REQ-WIZ-03", "the cooldown keeps running while the tower is gone (%.1f -> %.1f s, D-030)" % [left0, left1])
+	await tap_button("Close")
+	var wiz2 = await _qa_building(9, 260)
+	check(not sm.is_unlocked("mana_surge"), "REQ-WIZ-03", "a rebuilt Wizard's Tower at L1 doesn't bring Mana Surge back")
+	wiz2._finish_upgrade()
+	await _open_spells()
+	await frames(3)
+	ms = _list_button("Mana Surge")
+	check(ms != null and ms.disabled and _is_cooldown_text(ms, "Mana Surge"), "REQ-WIZ-03",
+		"after upgrading the rebuilt tower, Mana Surge is back and still cooling down (%s)" % (ms.text if ms else "missing"))
+	await tap_button("Close")
+
+func scenario_spell_mana_surge():
+	## REQ-WIZ-03: Mana Surge instantly resets all champions' ability cooldowns; 3 min cooldown.
+	## D-030: a cooling-down spell is dimmed and shows the seconds left; free to cast.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var k = _qa_champion(walkable_spot(tc.global_position, 140, 300))
+	var p = _qa_champion(walkable_spot(tc.global_position, 180, 340), Champion.ChampionClass.PRIEST)
+	var wiz = await _qa_building_at_level(9, 360, 2)
+	await tap_world(wiz.global_position)
+	await frames(3)
+	Engine.time_scale = 1.0
+	var abs_all: Array = k.abilities + p.abilities
+	for ab in abs_all:
+		ab.trigger()
+		ab.current_cooldown = 999.0  # far from ready, whatever the frame rate
+	var res0: Dictionary = gm.get_resources().duplicate()
+	check(not abs_all.is_empty() and abs_all.all(func(ab): return not ab.is_ready), "REQ-WIZ-03", "%d champion abilities are cooling down before the cast" % abs_all.size())
+	check(await tap_button("Mana Surge"), "REQ-WIZ-03", "tap Mana Surge in the Wizard's Tower panel")
+	await frames(2)
+	check(abs_all.all(func(ab): return ab.is_ready and ab.current_cooldown == 0.0), "REQ-WIZ-03", "Mana Surge resets every champion's ability cooldowns")
+	check(absf(sm.cooldown_left("mana_surge") - 180.0) < 2.0, "REQ-WIZ-03", "Mana Surge cooldown is 3 min (%.1f s)" % sm.cooldown_left("mana_surge"))
+	check(gm.get_resources() == res0, "REQ-WIZ-03", "casting costs nothing (D-030)")
+	await frames(3)
+	var b := find_button("Mana Surge")
+	check(b != null and b.disabled and _is_cooldown_text(b, "Mana Surge") and b.modulate.get_luminance() < 0.9, "REQ-WIZ-03",
+		"on cooldown the button is dimmed and shows the seconds left (%s)" % (b.text if b else "missing"))
+	await _open_spells()
+	await frames(3)
+	var lb := _list_button("Mana Surge")
+	check(lb != null and lb.disabled and _is_cooldown_text(lb, "Mana Surge"), "REQ-WIZ-03", "the HUD list shows the same cooldown (%s)" % (lb.text if lb else "missing"))
+	await snap("spell_cooldown")
+	# A tap on the dimmed button does nothing.
+	for ab in abs_all:
+		ab.trigger()
+		ab.current_cooldown = 999.0
+	if b:
+		await tap_screen(b.get_global_rect().get_center())
+	check(abs_all.all(func(ab): return not ab.is_ready) and sm.casts.get("mana_surge", 0) == 1, "REQ-WIZ-03", "tapping it again while cooling down casts nothing")
+	# The seconds count down.
+	var t0: float = sm.cooldown_left("mana_surge")
+	var g0: float = gm.game_time
+	Engine.time_scale = speed
+	await wait(3.0)
+	Engine.time_scale = 1.0
+	var t1: float = sm.cooldown_left("mana_surge")
+	var dt: float = gm.game_time - g0
+	# Same clock, read at most one frame apart (a frame is ~0.7 game s at 6 fps x4).
+	check(dt >= 2.9 and absf((t0 - t1) - dt) < 0.75, "REQ-WIZ-03", "the cooldown counts down with game time (%.1f -> %.1f s over %.1f s)" % [t0, t1, dt])
+	await frames(2)
+	lb = _list_button("Mana Surge")
+	# The label is refreshed every frame, so it may be a frame behind the cooldown read here.
+	var shown := int(lb.text.get_slice("(", 1).to_int()) if lb != null else -1
+	var now_left: float = sm.cooldown_left("mana_surge")
+	check(lb != null and _is_cooldown_text(lb, "Mana Surge") and shown >= ceili(now_left) and shown <= ceili(now_left) + 1, "REQ-WIZ-03",
+		"the shown seconds follow the cooldown (%s, cooldown %.2f s)" % [lb.text if lb else "missing", now_left])
+	# Ready again once the cooldown ends.
+	sm.cooldowns["mana_surge"] = 0.3
+	await wait(0.6)
+	await frames(2)
+	lb = _list_button("Mana Surge")
+	check(lb != null and not lb.disabled and lb.text == "Mana Surge" and lb.modulate.get_luminance() > 0.99, "REQ-WIZ-03", "after the cooldown the spell is ready and bright again")
+	await tap_button("Close")
+	Engine.time_scale = speed
+
+func scenario_spell_rally():
+	## REQ-BARR-03: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown.
+	## D-030: area spells: tap the spell, then tap the map; a circle previews the area; Cancel backs out.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var bar = await _qa_building_at_level(7, 420, 2)
+	var near = _qa_champion(walkable_spot(tc.global_position, 160, 300))
+	var buddy = _qa_champion(near.global_position + Vector2(30, 10), Champion.ChampionClass.ARCHER)
+	var far = _qa_champion(walkable_spot(tc.global_position, 650, 900))
+	await frames(3)
+	var base_ms: float = near.move_speed
+	var base_as: float = near.attack_speed_mult
+	var far_ms: float = far.move_speed
+
+	# Aim, then Cancel.
+	check(await _open_spells(), "REQ-BARR-03", "open the Spells list")
+	check(await tap_button("Rally"), "REQ-BARR-03", "tap Rally in the list")
+	await frames(3)
+	check(sm.is_aiming() and sm.aiming == "rally", "REQ-BARR-03", "Rally waits for a tap on the map (D-030)")
+	check(is_instance_valid(sm.aim_circle) and sm.aim_circle.is_visible_in_tree() and absf(sm.aim_circle.radius - SpellManager.SPELLS["rally"]["radius"]) < 0.1,
+		"REQ-BARR-03", "a circle previews Rally's area while aiming")
+	check(ui.aim_banner.visible and find_button("Cancel") != null, "REQ-BARR-03", "a Cancel button shows while aiming")
+	_check_touch_targets("aiming Rally")
+	var cancel_r: Rect2 = find_button("Cancel").get_global_rect() if find_button("Cancel") else Rect2()
+	check(cancel_r.size.y >= TOUCH_MIN, "REQ-CORE-02", "Cancel is touch-sized (%dx%d)" % [cancel_r.size.x, cancel_r.size.y])
+	await tap_button("Cancel")
+	await frames(2)
+	check(not sm.is_aiming() and not is_instance_valid(sm.aim_circle) and not ui.aim_banner.visible, "REQ-BARR-03", "Cancel backs out: no circle, no banner")
+	check(sm.cooldown_left("rally") == 0.0 and sm.casts.get("rally", 0) == 0, "REQ-BARR-03", "a cancelled Rally is not cast and starts no cooldown")
+	# A map tap after Cancel is a normal tap again (selects the champion).
+	await tap_world(near.global_position)
+	check(gm.get_selected_units().has(near), "REQ-BARR-03", "after Cancel a map tap selects as usual")
+
+	# Aim from the Barracks panel and cast on the champions.
+	await tap_world(bar.global_position)
+	check(await tap_button("Rally"), "REQ-BARR-03", "tap Rally in the Barracks panel")
+	await frames(2)
+	check(sm.is_aiming(), "REQ-BARR-03", "Rally from the panel also aims")
+	var target: Vector2 = near.global_position + Vector2(15, 0)
+	camera.position = target
+	await frames(3)
+	check(is_instance_valid(sm.aim_circle) and sm.aim_circle.global_position.distance_to(target) < 2.0, "REQ-BARR-03", "the circle starts at the screen centre")
+	await snap("spell_aiming")
+	# Finger down: the circle jumps under it; lifting it (a tap) casts there.
+	var sp := world_to_screen(target + Vector2(10, 10))
+	var t0 := Time.get_ticks_msec()
+	touch(sp, true)
+	Input.flush_buffered_events()
+	var circle_at: Vector2 = sm.aim_circle.global_position if is_instance_valid(sm.aim_circle) else Vector2.INF
+	OS.delay_msec(60)
+	touch(sp, false)
+	Input.flush_buffered_events()
+	var t_cast: float = gm.game_time  # the cast happened in this input flush
+	var held_ms := Time.get_ticks_msec() - t0
+	await frames(3)
+	check(circle_at.distance_to(target + Vector2(10, 10)) < 2.0, "REQ-BARR-03", "the circle follows the finger (%s)" % circle_at)
+	check(held_ms < 250, "REQ-BARR-03", "tap was short (%d ms; Main.gd ignores >= 280 ms)" % held_ms)
+	check(not sm.is_aiming() and sm.casts.get("rally", 0) == 1, "REQ-BARR-03", "tapping the map casts Rally")
+	check(gm.get_selected_units() == [bar], "REQ-BARR-03", "the casting tap doesn't change the selection (Barracks stays selected)")
+	check(absf(near.attack_speed_mult - (base_as + 0.3)) < 0.01 and absf(near.move_speed - base_ms * 1.3) < 0.5, "REQ-BARR-03",
+		"a champion in the area gets +30%% attack speed (%.2f) and movement speed (%.1f -> %.1f)" % [near.attack_speed_mult, base_ms, near.move_speed])
+	check(absf(buddy.attack_speed_mult - 1.3) < 0.01, "REQ-BARR-03", "every champion in the area is rallied (archer x%.2f)" % buddy.attack_speed_mult)
+	check(absf(far.attack_speed_mult - 1.0) < 0.01 and absf(far.move_speed - far_ms) < 0.1, "REQ-BARR-03", "a champion outside the area is unchanged")
+	check(absf(sm.cooldown_left("rally") - 180.0) < 2.0, "REQ-BARR-03", "Rally cooldown is 3 min (%.1f s)" % sm.cooldown_left("rally"))
+	await frames(3)
+	var rb := find_button("Rally")
+	check(rb != null and rb.disabled and _is_cooldown_text(rb, "Rally"), "REQ-BARR-03", "Rally button shows its cooldown (%s)" % (rb.text if rb else "missing"))
+	# The rallied champion really attacks faster: its next swing comes after 1/(speed x 1.3).
+	# Timed on the game clock from the cast, not from here: the checks above take several frames, which is
+	# several game seconds at a low frame rate with --qa-speed.
+	await wait_game_since(t_cast, 8.0)
+	check(absf(near.attack_speed_mult - 1.3) < 0.01, "REQ-BARR-03", "still rallied %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 10.0)
+	await wait_until(func(): return absf(near.attack_speed_mult - 1.0) < 0.01, 2.0)
+	check(absf(near.attack_speed_mult - base_as) < 0.01 and absf(near.move_speed - base_ms) < 0.5, "REQ-BARR-03",
+		"Rally wears off after 10 s (x%.2f, speed %.1f, %.1f s after the cast)" % [near.attack_speed_mult, near.move_speed, gm.game_time - t_cast])
+	check(sm.cooldown_left("rally") > 160.0, "REQ-BARR-03", "Rally is still cooling down after the effect ends")
+
+func scenario_spell_save_load():
+	## D-030 / REQ-FLOW-08/09: running spell cooldowns are saved and restored.
+	var sname := "qa_save_spells"
+	SaveGame.remove(sname)
+	var sm = gm.spell_manager
+	await _qa_building_at_level(9, 260, 2)
+	await _qa_building_at_level(7, 420, 2)
+	await _open_spells()
+	check(await tap_button("Mana Surge"), "REQ-WIZ-03", "cast Mana Surge")
+	await wait(2.0)
+	Engine.time_scale = 1.0
+	var left: float = sm.cooldown_left("mana_surge")
+	check(left > 170.0 and left < 180.0 and sm.cooldown_left("rally") == 0.0, "REQ-WIZ-03", "Mana Surge cooling (%.1f s), Rally ready" % left)
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s'" % sname)
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
+		Engine.time_scale = speed
+		return
+	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loaded '%s'" % sname):
+		Engine.time_scale = speed
+		return
+	sm = gm.spell_manager
+	check(absf(sm.cooldown_left("mana_surge") - left) < 1.0, "REQ-FLOW-09", "Mana Surge cooldown restored (%.1f -> %.1f s)" % [left, sm.cooldown_left("mana_surge")])
+	check(sm.cooldown_left("rally") == 0.0 and sm.is_unlocked("rally") and sm.is_unlocked("mana_surge"), "REQ-FLOW-09", "both spells unlocked after load, Rally still ready")
+	check(await _open_spells(), "REQ-FLOW-09", "Spells list opens in the loaded game")
+	await frames(3)
+	var ms := _list_button("Mana Surge")
+	var ra := _list_button("Rally")
+	check(ms != null and ms.disabled and _is_cooldown_text(ms, "Mana Surge") and ra != null and not ra.disabled, "REQ-FLOW-09",
+		"loaded game shows Mana Surge cooling (%s) and Rally ready" % (ms.text if ms else "missing"))
+	await tap_button("Close")
+	SaveGame.remove(sname)
+	Engine.time_scale = speed
