@@ -276,16 +276,33 @@ func _flee_from_nearest_enemy():
 		var flee_pos = global_position + away
 		_move_to_pos(flee_pos)
 
+const GUARD_PICK_TRIES := 6
+
 func _pick_patrol_target():
-	var angle = randf() * TAU
-	var dist  = randf_range(minf(30.0, patrol_radius * 0.5), patrol_radius)
-	patrol_target = patrol_origin + Vector2(cos(angle), sin(angle)) * dist
 	if _map_gen == null:
 		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
-	if _map_gen:
-		var tile = _map_gen.world_to_tile(patrol_target)
-		if not _map_gen.is_walkable(tile):
+	# A guard or the boss only loiters where the walk there stays inside its radius (D-024): the path
+	# can detour around the hall, huts and trees, up to ~170 px from the post for the boss.
+	var keep_inside := is_guard and _map_gen != null and global_position.distance_to(patrol_origin) <= patrol_radius
+	for i in (GUARD_PICK_TRIES if keep_inside else 1):
+		var angle = randf() * TAU
+		var dist  = randf_range(minf(30.0, patrol_radius * 0.5), patrol_radius)
+		patrol_target = patrol_origin + Vector2(cos(angle), sin(angle)) * dist
+		if _map_gen and not _map_gen.is_walkable(_map_gen.world_to_tile(patrol_target)):
 			patrol_target = patrol_origin
+		if not keep_inside or loiter_path_ok(PathfindingScript.find_path(_map_gen, global_position, patrol_target), patrol_target):
+			return
+	patrol_target = global_position  # no leg that stays inside: stand still this time
+
+## True when walking `path` (the last waypoint is replaced by `goal`, as _patrol_tick does) keeps a
+## guard within its loiter radius of its post (D-024).
+func loiter_path_ok(path: Array, goal: Vector2) -> bool:
+	if goal.distance_to(patrol_origin) > patrol_radius:
+		return false
+	for i in path.size() - 1:
+		if path[i].distance_to(patrol_origin) > patrol_radius:
+			return false
+	return true
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Damage / Status effects

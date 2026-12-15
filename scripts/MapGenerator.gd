@@ -554,6 +554,8 @@ func _place_resource_deposit(x: int, y: int, res_type: String):
 		fallback.color = Color(0.75,0.6,0.2) if is_gold else Color(0.45,0.45,0.5)
 		deposit.add_child(fallback)
 
+	if is_gold:
+		deposit.add_to_group("gold_deposits")  # FogOfWar shades these by their own tile (#82)
 	decoration_layer.add_child(deposit)
 	walkable[x][y] = false
 
