@@ -340,6 +340,10 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 		# With villagers selected, a tap on your own construction site sends them
 		# to build it; a phone has no right-click (issue #46, REQ-VIL-03, REQ-BLD-03).
 		_command_selected_build(tapped_building)
+	elif tapped_building != null and tapped_building.is_in_group("player_buildings") \
+			and tapped_building.has_method("needs_repair") and tapped_building.needs_repair() and _selection_can_build():
+		# D-029 / REQ-VIL-03: with villagers selected, a tap on a damaged building of yours repairs it.
+		_command_selected_build(tapped_building)
 	elif tapped_building != null and tapped_building.is_in_group("player_buildings"):
 		_deselect_all()
 		_select_building(tapped_building)
@@ -726,6 +730,8 @@ func build_save_data() -> Dictionary:
 			"level": b.level, "up_total": b.upgrade_time_total, "up_left": b.upgrade_time_left,
 			"trained": b.trained_count, "max_garrison": b.max_garrison,
 		}
+		if not b.repair_owed.is_empty():
+			e["repair_owed"] = b.repair_owed.duplicate()  # D-029: part-paid repair cost
 		var vt = b.get_node_or_null("TrainingTimer")
 		if vt:
 			e["train_villager"] = vt.time_left
@@ -872,6 +878,9 @@ func _restore_game(d: Dictionary):
 		else:
 			b.start_construction()
 		b.health = float(e.get("health", b.max_health))
+		var owed: Dictionary = e.get("repair_owed", {})
+		for k in owed:
+			b.repair_owed[str(k)] = float(owed[k])
 		main_scene.get_buildings_layer().add_child(b)
 		if b.build_state == Building.BuildState.COMPLETE and b.building_type == Building.BuildingType.FARM:
 			b._create_farm_resource()
