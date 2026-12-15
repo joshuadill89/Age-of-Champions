@@ -91,7 +91,7 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 |---|---|---|---|
 | REQ-MIL-01 | All | Build/upgrade costs and the 5-champion cap above. | 🟡 |
 | REQ-WIZ-01 | Wizard's Tower | L1: Mages. L2: also Warlocks. *(D-008)* | ✅ |
-| REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s; 5 min cooldown. *(D-030: how spells are cast)* | ❌ |
+| REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s; 5 min cooldown. *(D-030: how spells are cast)* | 🟡 |
 | REQ-WIZ-03 | Wizard's Tower | L2 spell **Mana Surge**: instantly resets all champions' ability cooldowns; 3 min cooldown. *(D-030)* | ✅ |
 | REQ-ARCH-01 | Archery Range | Creates Archers. | ✅ |
 | REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. | ❌ |

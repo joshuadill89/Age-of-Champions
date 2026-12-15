@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_rally", "spell_save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_rally", "spell_save_load", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3153,6 +3153,62 @@ func scenario_spell_mana_surge():
 	await tap_button("Close")
 	Engine.time_scale = speed
 
+## Damage `attacker` deals in one resolved hit with a fixed random seed (same miss/crit roll every call).
+func _seeded_hit(attacker: Node, target: Node, dmg: float) -> float:
+	seed(4242)
+	var hp0: float = target.health
+	gm.combat_manager.resolve_attack(attacker, target, dmg)
+	var dealt: float = hp0 - target.health
+	target.health = target.max_health
+	return dealt
+
+func scenario_spell_arcane_might():
+	## REQ-WIZ-02: Wizard's Tower L3 spell Arcane Might: +50% magic damage for all for 30 s; 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var mage = _qa_champion(walkable_spot(tc.global_position, 140, 300), Champion.ChampionClass.MAGE)
+	var knight = _qa_champion(walkable_spot(tc.global_position, 180, 340))
+	var dummy = _qa_dummy_goblin(walkable_spot(tc.global_position, 700, 950))
+	var wiz = await _qa_building_at_level(9, 360, 2)
+	await tap_world(wiz.global_position)
+	await frames(4)
+	var b := find_button("Arcane Might")
+	check(b != null and b.disabled and b.text.contains("needs Lv3"), "REQ-WIZ-02", "Wizard's Tower L2 panel lists Arcane Might as locked (%s)" % (b.text if b else "missing"))
+	check(not sm.activate("arcane_might"), "REQ-WIZ-02", "Arcane Might can't be cast at L2")
+	wiz._finish_upgrade()
+	await tap_world(wiz.global_position)
+	await frames(4)
+	b = find_button("Arcane Might")
+	check(b != null and not b.disabled, "REQ-WIZ-02", "Arcane Might castable at Wizard's Tower L3")
+	var mage0 := _seeded_hit(mage, dummy, 20.0)
+	var knight0 := _seeded_hit(knight, dummy, 20.0)
+	Engine.time_scale = 1.0
+	check(await _open_spells(), "REQ-WIZ-02", "open the Spells list")
+	check(_list_button("Arcane Might") != null and _list_button("Mana Surge") != null, "REQ-WIZ-02", "the list shows both Wizard's Tower spells at L3")
+	check(await tap_button("Arcane Might"), "REQ-WIZ-02", "tap Arcane Might")
+	await frames(2)
+	check(absf(sm.effect_left("arcane_might") - 30.0) < 1.0 and absf(sm.cooldown_left("arcane_might") - 300.0) < 2.0, "REQ-WIZ-02",
+		"Arcane Might lasts 30 s (%.1f) with a 5 min cooldown (%.1f)" % [sm.effect_left("arcane_might"), sm.cooldown_left("arcane_might")])
+	var mage1 := _seeded_hit(mage, dummy, 20.0)
+	var knight1 := _seeded_hit(knight, dummy, 20.0)
+	check(mage0 > 0.0 and absf(mage1 - mage0 * 1.5) < 1.01, "REQ-WIZ-02", "a Mage's hit does +50%% damage (%.1f -> %.1f)" % [mage0, mage1])
+	check(absf(knight1 - knight0) < 0.01, "REQ-WIZ-02", "melee damage is unchanged (%.1f -> %.1f)" % [knight0, knight1])
+	# A magic champion trained during the effect benefits too ("for all").
+	var priest = _qa_champion(walkable_spot(tc.global_position, 200, 360), Champion.ChampionClass.PRIEST)
+	await frames(2)
+	check(gm.combat_manager.spell_damage_mult(priest) == 1.5 and gm.combat_manager.spell_damage_mult(dummy) == 1.0, "REQ-WIZ-02",
+		"every magic champion gets the bonus, enemies don't")
+	await frames(3)
+	var lb := find_button("Arcane Might")
+	check(lb != null and lb.disabled and _is_cooldown_text(lb, "Arcane Might"), "REQ-WIZ-02", "Arcane Might shows its cooldown (%s)" % (lb.text if lb else "missing"))
+	Engine.time_scale = speed
+	await wait(26.0 - (30.0 - sm.effect_left("arcane_might")))
+	check(sm.effect_left("arcane_might") > 0.0, "REQ-WIZ-02", "still active at 26 s")
+	await wait_until(func(): return sm.effect_left("arcane_might") == 0.0, 6.0)
+	var mage2 := _seeded_hit(mage, dummy, 20.0)
+	check(absf(mage2 - mage0) < 0.01, "REQ-WIZ-02", "after 30 s the Mage's damage is back to normal (%.1f)" % mage2)
+	check(sm.cooldown_left("arcane_might") > 260.0, "REQ-WIZ-02", "Arcane Might still cooling down after the effect ends")
+
 func scenario_spell_rally():
 	## REQ-BARR-03: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown.
 	## D-030: area spells: tap the spell, then tap the map; a circle previews the area; Cancel backs out.
@@ -3231,12 +3287,15 @@ func scenario_spell_save_load():
 	var sname := "qa_save_spells"
 	SaveGame.remove(sname)
 	var sm = gm.spell_manager
-	await _qa_building_at_level(9, 260, 2)
+	await _qa_building_at_level(9, 260, 3)
 	await _qa_building_at_level(7, 420, 2)
 	await _open_spells()
 	check(await tap_button("Mana Surge"), "REQ-WIZ-03", "cast Mana Surge")
+	await _open_spells()
+	check(await tap_button("Arcane Might"), "REQ-WIZ-02", "cast Arcane Might")
 	await wait(2.0)
 	Engine.time_scale = 1.0
+	var might: float = sm.effect_left("arcane_might")
 	var left: float = sm.cooldown_left("mana_surge")
 	check(left > 170.0 and left < 180.0 and sm.cooldown_left("rally") == 0.0, "REQ-WIZ-03", "Mana Surge cooling (%.1f s), Rally ready" % left)
 	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s'" % sname)
@@ -3250,6 +3309,7 @@ func scenario_spell_save_load():
 	sm = gm.spell_manager
 	check(absf(sm.cooldown_left("mana_surge") - left) < 1.0, "REQ-FLOW-09", "Mana Surge cooldown restored (%.1f -> %.1f s)" % [left, sm.cooldown_left("mana_surge")])
 	check(sm.cooldown_left("rally") == 0.0 and sm.is_unlocked("rally") and sm.is_unlocked("mana_surge"), "REQ-FLOW-09", "both spells unlocked after load, Rally still ready")
+	check(might > 20.0 and absf(sm.effect_left("arcane_might") - might) < 1.0, "REQ-WIZ-02", "a running Arcane Might keeps its time left after load (%.1f -> %.1f s)" % [might, sm.effect_left("arcane_might")])
 	check(await _open_spells(), "REQ-FLOW-09", "Spells list opens in the loaded game")
 	await frames(3)
 	var ms := _list_button("Mana Surge")
