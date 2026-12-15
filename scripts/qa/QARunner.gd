@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_rally", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_rally", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -514,6 +514,37 @@ func scenario_gather():
 	await snap("gather_cmd")
 	var ok := await wait_until(func(): return gm.get_resources()["wood"] > wood0, 90.0)
 	check(ok, "REQ-VIL-02", "villager gathers wood and drops it off (wood %d → %d)" % [wood0, gm.get_resources()["wood"]])
+
+## #121 (D-004, REQ-VIL-02): when a tree runs out mid-trip, the villager tops its load up to 5 from the
+## next tree (not 3 + 5 = 8), and the stockpile rises by exactly what it carried.
+func scenario_carry_tree_runs_out():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var tree := nearest_resource("wood", tc.global_position)
+	if not check(tree != null, "REQ-RES-04", "a tree exists to gather"):
+		return
+	tree.set("current_amount", 3)  # runs out after the first gather
+	var wood0: int = gm.get_resources()["wood"]
+	await tap_world(v.global_position)
+	check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it")
+	await tap_world(tree.global_position)
+	# Watch every frame, so the load just before the drop-off is seen.
+	var max_carry := 0
+	var carried := 0
+	var start: float = gm.game_time
+	var n := 0
+	while gm.game_time - start < 120.0 and n < 20000 and gm.get_resources()["wood"] == wood0:
+		n += 1
+		max_carry = maxi(max_carry, v.carry_amount)
+		if v.carry_amount > 0:
+			carried = v.carry_amount
+		await frames(1)
+	var delta: int = gm.get_resources()["wood"] - wood0
+	if not check(delta > 0, "REQ-VIL-02", "villager delivers wood after its tree ran out mid-trip (wood %d -> %d)" % [wood0, wood0 + delta]):
+		return
+	check(max_carry <= 5, "D-004", "a villager carries at most 5 per trip (carried up to %d)" % max_carry)
+	check(carried == 5, "D-004", "the next tree tops the load up to a full 5 (carried %d)" % carried)
+	check(delta == carried, "REQ-VIL-02", "the stockpile rises by what the villager carried (carried %d, stockpile +%d)" % [carried, delta])
 
 func scenario_reassign_gather():
 	## Owner report (v0.1.7, #25): a villager that is gathering can't be reassigned on touch when the new

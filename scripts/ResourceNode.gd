@@ -111,16 +111,9 @@ func _become_carcass():
 func gather(amount: int) -> int:
 	if is_alive_animal():
 		return 0
-	# Always gather in multiples of 5
-	var rounded_amount = (amount / 5) * 5
-	if rounded_amount <= 0: rounded_amount = 5
-	var actual = min(rounded_amount, current_amount)
-	# Round down actual to multiple of 5 too
-	actual = actual - (actual % 5)
-	if actual <= 0 and current_amount >= 5:
-		actual = 5
-	elif actual <= 0:
-		actual = current_amount  # Take remainder if < 5 (tree nearly done)
+	# Take what the villager has room for (it tops its load up to 5, D-004), or the remainder
+	# when the node is nearly empty (#121).
+	var actual = mini(maxi(amount, 0), current_amount)
 	var was_full = current_amount == max_amount
 	current_amount -= actual
 	emit_signal("amount_changed", current_amount, max_amount)
