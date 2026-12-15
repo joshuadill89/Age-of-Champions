@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_rally", "spell_save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_rally", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3472,3 +3472,287 @@ func scenario_spell_save_load():
 	await tap_button("Close")
 	SaveGame.remove(sname)
 	Engine.time_scale = speed
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Drop-off buildings and resources near the start (exploratory QA, 2026-12-15)
+# ─────────────────────────────────────────────────────────────────────────
+## A completed QA building of `btype` at `pos` (no cost, no villagers).
+func _qa_building_at(btype: int, pos: Vector2) -> Node:
+	var b = gm.build_manager._create_building_instance(btype)
+	b.building_type = btype
+	main.get_buildings_layer().add_child(b)
+	b.global_position = pos
+	await frames(3)
+	if not check(is_instance_valid(b) and not b.is_queued_for_deletion(), "REQ-BLD-01", "QA building %d still stands before it is completed" % btype):
+		return null
+	b._complete_construction()
+	await frames(2)
+	return b
+
+## Walkable, explored spot `min_d`..`max_d` px from `res`, clear of enemies and of the Town Center's side:
+## a villager standing at `res` must find this spot clearly nearer than the Town Center.
+func _dropoff_spot(res_pos: Vector2, min_d: float, max_d: float, taken: Array = []) -> Vector2:
+	var mg = gm.map_generator
+	var tc_d := res_pos.distance_to(town_center().global_position)
+	var enemies: Array = get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("enemy_buildings")
+	for ring in range(int(min_d), int(max_d), 15):
+		if ring > tc_d - 100.0:
+			break
+		for a in range(0, 360, 20):
+			var p := res_pos + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if not mg.is_walkable(mg.world_to_tile(p)) or not fog_explored(p):
+				continue
+			if p.distance_to(town_center().global_position) < tc_d - 60.0:
+				continue  # keep it on the far side, away from the Town Center
+			if taken.any(func(q): return p.distance_to(q) < 90.0):
+				continue
+			if enemies.any(func(e): return is_instance_valid(e) and p.distance_to(e.global_position) < 450.0):
+				continue
+			return p
+	return Vector2.INF
+
+## The nearest gatherable `key` resource 230..700 px from the Town Center, explored and clear of enemies, that has
+## room for a drop-off building on its far side. Returns [resource, spot] or [].
+func _dropoff_resource(key: String) -> Array:
+	var tc_pos: Vector2 = town_center().global_position
+	var cands: Array = []
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if not is_instance_valid(n) or not n.has_method("get_resource_key") or n.get_resource_key() != key or not n.can_gather():
+			continue
+		if n.get("is_animal") or n.has_meta("is_farm"):
+			continue
+		var d: float = n.global_position.distance_to(tc_pos)
+		if d >= 230.0 and d <= 700.0 and fog_explored(n.global_position):
+			cands.append(n)
+	cands.sort_custom(func(a, b): return a.global_position.distance_to(tc_pos) < b.global_position.distance_to(tc_pos))
+	for n in cands:
+		var spot := _dropoff_spot(n.global_position, 110.0, 220.0)
+		if spot != Vector2.INF:
+			return [n, spot]
+	return []
+
+## Orders villager `v` (by touch) to gather from `tap_pos` and follows its first trip. Returns
+## {target: the drop-off it walked to, carried, delivered: stockpile rose by what it carried, dist: its distance to
+## the drop-off when the stockpile rose}.
+func _follow_trip(v: Node, tap_pos: Vector2, key: String, timeout_game_s := 120.0) -> Dictionary:
+	# The trips add up to several game minutes: keep the first raid (5 min, D-013) from arriving mid-test,
+	# where a tap next to a goblin is an attack, not a gather order.
+	for base in get_tree().get_nodes_in_group("enemy_base"):
+		if is_instance_valid(base) and base.get("wave_timer") != null:
+			base.wave_timer = maxf(base.wave_timer, timeout_game_s + 60.0)
+	await tap_world(v.global_position)
+	if not gm.get_selected_units().has(v):
+		# Rare tap miss seen in several scenarios under load (not reproducible alone); retry once, logged.
+		print("[QA]   (villager tap missed, selected=%s; retrying once)" % str(gm.get_selected_units()))
+		await tap_world(v.global_position)
+	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
+		return {"target": null, "carried": 0, "delivered": false, "gain": 0, "key": key, "dist": INF}
+	await tap_world(tap_pos)
+	await frames(2)
+	var res = gm._get_resource_at(tap_pos)
+	var farm_b = gm._get_building_at(tap_pos)
+	if farm_b != null and gm._get_farm_resource(farm_b) != null:
+		res = gm._get_farm_resource(farm_b)
+	if res != null and v.get("current_resource") != res and gm.get_selected_units().has(v):
+		# Same rare lost tap as above (selection unchanged, no order); retry once, logged.
+		print("[QA]   (gather tap had no effect, villager state %d; retrying once)" % v.state)
+		await tap_world(tap_pos)
+		await frames(2)
+	if not check(res != null and v.get("current_resource") == res, "REQ-VIL-02",
+			"tapping a %s source with a villager selected orders a gather (resource at tap: %s, villager's: %s, state %d, selected %s, game time %.0f s)" % [
+				key, str(res), str(v.get("current_resource")), v.state, str(gm.get_selected_units()), gm.game_time]):
+		return {"target": null, "carried": 0, "delivered": false, "gain": 0, "key": key, "dist": INF}
+	var t0: float = gm.game_time
+	var target = null
+	var carried := 0
+	var before := 0
+	while is_instance_valid(gm) and gm.game_time - t0 < timeout_game_s:
+		var c: int = v.carry_amount
+		if c > 0 and carried == 0 and v.state == Villager.State.RETURNING:
+			carried = c
+			before = gm.get_resources()[key]
+		if carried > 0:
+			var td = v.target_dropoff
+			if td != null and is_instance_valid(td):
+				target = td
+			if c == 0:
+				var gain: int = gm.get_resources()[key] - before
+				var dist: float = v.global_position.distance_to(target.global_position) if target != null and is_instance_valid(target) else INF
+				return {"target": target, "carried": carried, "delivered": gain > 0, "gain": gain, "key": key, "dist": dist}
+		await frames(1)
+	return {"target": target, "carried": carried, "delivered": false, "gain": 0, "key": key, "dist": INF}
+
+## A fresh villager on open ground near the Town Center, away from buildings, so a tap on it can't hit one.
+var _qa_vil_n := 0
+func _qa_villager() -> Node:
+	var tc_pos: Vector2 = town_center().global_position
+	var mg = gm.map_generator
+	var spot := Vector2.INF
+	for ring in range(100, 260, 20):
+		for a in range(0, 360, 30):
+			var p := tc_pos + Vector2(ring, 0).rotated(deg_to_rad(a + 15 * _qa_vil_n))
+			if not mg.is_walkable(mg.world_to_tile(p)):
+				continue
+			if get_tree().get_nodes_in_group("player_buildings").any(func(b): return is_instance_valid(b) and b != town_center() and p.distance_to(b.global_position) < 120.0):
+				continue
+			if get_tree().get_nodes_in_group("villagers").any(func(u): return is_instance_valid(u) and p.distance_to(u.global_position) < 60.0):
+				continue
+			spot = p
+			break
+		if spot != Vector2.INF:
+			break
+	if spot == Vector2.INF:
+		spot = walkable_spot(tc_pos, 100.0, 300.0)
+	_qa_vil_n += 1
+	var v = load("res://scripts/Villager.gd").new()
+	v.name = "QAVillager%d" % _qa_vil_n
+	v.position = spot
+	main.get_units_layer().add_child(v)
+	await frames(3)
+	return v
+
+## D-004: a trip carries 5; whatever the villager carried reaches the stockpile (#121).
+func _check_trip_amount(trip: Dictionary):
+	if trip.carried <= 0 or not trip.delivered:
+		return
+	check(trip.carried <= 5, "REQ-VIL-02", "a villager carries at most 5 per trip (D-004) (%s: carried %d)" % [trip.key, trip.carried])
+	check(trip.gain >= trip.carried, "REQ-VIL-02", "the stockpile rises by what the villager carried (%s: carried %d, stockpile +%d)" % [trip.key, trip.carried, trip.gain])
+
+func _bname(b) -> String:
+	if b == null or not is_instance_valid(b):
+		return "none"
+	return str(b.get("building_name")) if b.get("building_name") != null else str(b.name)
+
+func scenario_dropoff_buildings():
+	## REQ-TC-03 (Town Center takes every resource), REQ-LUMB-01 (wood), REQ-GRAN-01 (food), REQ-MINE-01 (stone and gold):
+	## a villager carrying a resource delivers it to the nearest building that accepts that resource, and never to one
+	## that doesn't.
+	var tc := town_center()
+	var BT = Building.BuildingType
+
+	# Wood: a Granary and a Mine right next to the tree don't take wood; it goes to the Town Center (no Lumber Mill yet).
+	var pick := _dropoff_resource("wood")
+	if not check(pick.size() == 2, "REQ-RES-04", "a tree 230-700 px from the Town Center with room for a drop-off"):
+		return
+	var tree: Node = pick[0]
+	var gran_spot: Vector2 = pick[1]
+	var mine_spot := _dropoff_spot(tree.global_position, 110.0, 220.0, [gran_spot])
+	var wrong: Array = []
+	wrong.append(await _qa_building_at(BT.GRANARY, gran_spot))
+	if mine_spot != Vector2.INF:
+		wrong.append(await _qa_building_at(BT.MINE, mine_spot))
+	var trip := await _follow_trip(await _qa_villager(), tree.global_position, "wood")
+	await snap("dropoff_wood_tc")
+	_check_trip_amount(trip)
+	check(trip.delivered and trip.target == tc, "REQ-TC-03",
+		"wood goes to the Town Center, not the nearer Granary/Mine (went to %s, delivered %s)" % [_bname(trip.target), trip.delivered])
+	check(trip.target == null or not wrong.has(trip.target), "REQ-GRAN-01", "a Granary or Mine doesn't take wood")
+
+	# Wood with a Lumber Mill next to the tree: delivered there.
+	var mill_spot := _dropoff_spot(tree.global_position, 110.0, 220.0, [gran_spot, mine_spot])
+	if not check(mill_spot != Vector2.INF, "REQ-LUMB-01", "room for a Lumber Mill next to the tree"):
+		return
+	var mill = await _qa_building_at(BT.LUMBER_MILL, mill_spot)
+	if mill == null:
+		return
+	if not is_instance_valid(tree) or not tree.can_gather():
+		tree = nearest_resource("wood", mill.global_position)
+	trip = await _follow_trip(await _qa_villager(), tree.global_position, "wood")
+	await snap("dropoff_wood_mill")
+	_check_trip_amount(trip)
+	check(trip.delivered and trip.target == mill and trip.dist < 90.0, "REQ-LUMB-01",
+		"wood is delivered to the nearer Lumber Mill (went to %s, delivered %s, %.0f px away)" % [_bname(trip.target), trip.delivered, trip.dist])
+
+	# Gold and stone: delivered to a Mine next to the deposit.
+	for key in ["gold", "stone"]:
+		pick = _dropoff_resource(key)
+		if not check(pick.size() == 2, "REQ-MINE-01", "a %s deposit 230-700 px from the Town Center with room for a Mine" % key):
+			continue
+		var mine = await _qa_building_at(BT.MINE, pick[1])
+		if mine == null:
+			continue
+		trip = await _follow_trip(await _qa_villager(), pick[0].global_position, key)
+		await snap("dropoff_%s_mine" % key)
+		_check_trip_amount(trip)
+		check(trip.delivered and trip.target != null and is_instance_valid(trip.target) and trip.target.is_in_group("mines") and trip.dist < 90.0, "REQ-MINE-01",
+			"%s is delivered to a nearer Mine (went to %s, delivered %s, %.0f px away)" % [key, _bname(trip.target), trip.delivered, trip.dist])
+
+	# Food from a farm: a Lumber Mill and a Mine next to the farm don't take food; a Granary does.
+	var farm_pos := _spot_clear_of_enemies(tc.global_position, 380.0, 600.0, 450.0)
+	var farm = await _qa_building_at(BT.FARM, farm_pos)
+	if farm == null:
+		return
+	var w1 := _dropoff_spot(farm.global_position, 130.0, 240.0)
+	var w2 := _dropoff_spot(farm.global_position, 130.0, 240.0, [w1])
+	wrong = []
+	if w1 != Vector2.INF:
+		wrong.append(await _qa_building_at(BT.LUMBER_MILL, w1))
+	if w2 != Vector2.INF:
+		wrong.append(await _qa_building_at(BT.MINE, w2))
+	trip = await _follow_trip(await _qa_villager(), farm.global_position, "food", 180.0)
+	await snap("dropoff_food_tc")
+	_check_trip_amount(trip)
+	check(trip.delivered and trip.target != null and not wrong.has(trip.target), "REQ-GRAN-01",
+		"a Lumber Mill or Mine doesn't take food (went to %s, delivered %s)" % [_bname(trip.target), trip.delivered])
+	var g_spot := _dropoff_spot(farm.global_position, 130.0, 240.0, [w1, w2])
+	if not check(g_spot != Vector2.INF, "REQ-GRAN-01", "room for a Granary next to the farm"):
+		return
+	var gran = await _qa_building_at(BT.GRANARY, g_spot)
+	if gran == null:
+		return
+	trip = await _follow_trip(await _qa_villager(), farm.global_position, "food", 180.0)
+	await snap("dropoff_food_granary")
+	_check_trip_amount(trip)
+	check(trip.delivered and trip.target == gran and trip.dist < 90.0, "REQ-GRAN-01",
+		"food is delivered to the nearer Granary (went to %s, delivered %s, %.0f px away)" % [_bname(trip.target), trip.delivered, trip.dist])
+
+func scenario_start_resources():
+	## REQ-RES-05 / REQ-RES-06: at least one gold and one stone deposit close to the starting base. "Close" is read
+	## as "inside the area revealed at game start", which the player sees without exploring. REQ-RES-04: at least 2
+	## forests close to the base, read as 2 groups of 3+ trees within 15 tiles of the start (MapGenerator places its
+	## starter forests 8-12 tiles out). How close "close" is is not settled by the spec: #119 (needs-decision).
+	var mg = gm.map_generator
+	var start: Vector2i = mg.start_cell
+	var by_key := {"gold": [], "stone": [], "wood": []}
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if not is_instance_valid(n) or not n.has_method("get_resource_key") or n.get("is_animal") or n.has_meta("is_farm"):
+			continue
+		var k: String = n.get_resource_key()
+		if by_key.has(k):
+			by_key[k].append(n)
+	for k in ["gold", "stone"]:
+		var nearest := INF
+		var seen := 0
+		for n in by_key[k]:
+			nearest = minf(nearest, Vector2(mg.world_to_tile(n.global_position) - start).length())
+			if fog_explored(n.global_position):
+				seen += 1
+		check(seen >= 1, "REQ-RES-05" if k == "gold" else "REQ-RES-06",
+			"a %s deposit is inside the area revealed at game start (%d there; nearest %.1f tiles from the start)" % [k, seen, nearest])
+	# Forests: trees within 15 tiles, grouped when within 2 tiles of each other.
+	var trees: Array = []
+	for n in by_key["wood"]:
+		var t: Vector2i = mg.world_to_tile(n.global_position)
+		if Vector2(t - start).length() <= 15.0:
+			trees.append(t)
+	var group_of: Array = []
+	group_of.resize(trees.size())
+	group_of.fill(-1)
+	var sizes: Array = []
+	for i in trees.size():
+		if group_of[i] != -1:
+			continue
+		var gid := sizes.size()
+		sizes.append(0)
+		var stack := [i]
+		group_of[i] = gid
+		while not stack.is_empty():
+			var j: int = stack.pop_back()
+			sizes[gid] += 1
+			for k2 in trees.size():
+				if group_of[k2] == -1 and maxi(absi(trees[k2].x - trees[j].x), absi(trees[k2].y - trees[j].y)) <= 2:
+					group_of[k2] = gid
+					stack.append(k2)
+	var forests := sizes.filter(func(s): return s >= 3).size()
+	check(forests >= 2, "REQ-RES-04", "at least 2 forests (3+ trees) within 15 tiles of the start (got %d; group sizes %s)" % [forests, sizes])
+	await snap("start_resources")
