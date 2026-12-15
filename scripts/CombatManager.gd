@@ -133,6 +133,11 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 		"Leather": reduction = 0.15
 		"Cloth":   reduction = 0.05
 		"Bark":    reduction = 0.35  # Treant
+	# Unyielding (REQ-BARR-02): the player's Plate champions block 50% more while it lasts.
+	if armor == "Plate" and target.is_in_group("champions"):
+		var sm = get_parent().get("spell_manager") if get_parent() else null
+		if sm:
+			reduction *= sm.plate_defense_mult()
 	# Magic damage ignores armor by 30%
 	var dmg_type: String = "Melee"
 	if attacker != null and is_instance_valid(attacker):

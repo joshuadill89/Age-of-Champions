@@ -97,7 +97,7 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 | REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. *(D-030)* | ✅ |
 | REQ-ARCH-03 | Archery Range | L3 spell **Farther Sight**: larger area, anywhere on the map; 5 min cooldown. *(D-030)* | ✅ |
 | REQ-BARR-01 | Barracks | L1: Knights. L2: also Paladins, **only if a Sanctum has been built**. *(D-008)* | ✅ |
-| REQ-BARR-02 | Barracks | L3 spell **Unyielding**: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown. | ❌ |
+| REQ-BARR-02 | Barracks | L3 spell **Unyielding**: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown. *(D-030; Plate blocks 45% instead of 30% for every Plate champion, owner #104: 8A 9A)* | ✅ |
 | REQ-BARR-03 | Barracks | L2 spell **Rally**: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown. *(D-030)* | ✅ |
 | REQ-THIEF-01 | Thieves Den | Creates Rogues. | ✅ |
 | REQ-THIEF-02 | Thieves Den | L2 spell **Invisibility**: selected champion cannot be attacked for 10 s; 3 min cooldown. | ❌ |
