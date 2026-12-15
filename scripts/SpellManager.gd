@@ -14,15 +14,25 @@ const SPELLS := {
 		"cooldown": 180.0, "target": Target.INSTANT, "req": "REQ-WIZ-03"},
 	"arcane_might": {"name": "Arcane Might", "building": Building.BuildingType.WIZARDS_TOWER, "level": 3,
 		"cooldown": 300.0, "target": Target.INSTANT, "duration": 30.0, "bonus": 0.5, "req": "REQ-WIZ-02"},
+	# Far Sight / Farther Sight area sizes are not set by the spec; 200 px / 350 px until the owner decides.
+	# Far Sight's limit (D-030): within about a third of the map of the Town Center.
+	"far_sight": {"name": "Far Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 2,
+		"cooldown": 180.0, "target": Target.AREA, "radius": 200.0, "duration": 10.0, "limit_tc": true,
+		"req": "REQ-ARCH-02"},
+	"farther_sight": {"name": "Farther Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 3,
+		"cooldown": 300.0, "target": Target.AREA, "radius": 350.0, "duration": 10.0, "req": "REQ-ARCH-03"},
 	# Rally radius is not set by the spec or D-030; 160 px (about a small squad) until the owner decides.
 	"rally": {"name": "Rally", "building": Building.BuildingType.BARRACKS, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 160.0, "duration": 10.0, "bonus": 0.3,
 		"req": "REQ-BARR-03"},
 }
 ## Display order in the Spells list and building panels.
-const ORDER := ["mana_surge", "arcane_might", "rally"]
+const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally"]
 
 const AIM_COLOR := Color(1.0, 0.85, 0.3)
+const LIMIT_COLOR := Color(0.55, 0.85, 1.0)
+## D-030: Far Sight reaches about a third of the map from the Town Center (map width in world px / 3).
+const FAR_SIGHT_LIMIT := 40 * 64.0 / 3.0
 
 var game_manager: Node = null
 var cooldowns: Dictionary = {}   # spell id -> seconds left (only spells cooling down)
@@ -31,9 +41,12 @@ var aim_point: Vector2 = Vector2.INF  # where the finger last touched while aimi
 var aim_circle: Node2D = null
 var casts: Dictionary = {}       # spell id -> times cast this game (QA)
 var effects: Dictionary = {}     # spell id -> seconds left of a spell's game-wide effect (Arcane Might)
+var reveals: Array = []          # Far Sight / Farther Sight: [{pos: Vector2, radius, left}] fog-free areas
+var limit_circle: Node2D = null  # Far Sight's reach, shown while aiming
 
 signal aiming_changed(spell_id: String)
 signal spell_cast(spell_id: String, where: Vector2)
+signal aim_refused(spell_id: String, reason: String)
 
 func _ready():
 	game_manager = get_parent()
@@ -49,6 +62,10 @@ func _process(delta: float):
 		effects[id] -= delta
 		if effects[id] <= 0.0:
 			effects.erase(id)
+	for i in range(reveals.size() - 1, -1, -1):
+		reveals[i]["left"] -= delta
+		if reveals[i]["left"] <= 0.0:
+			reveals.remove_at(i)
 	if aiming != "":
 		if not is_unlocked(aiming):
 			cancel_aim()  # the building fell while aiming
@@ -129,6 +146,8 @@ func begin_aim(id: String):
 	aiming = id
 	aim_point = Vector2.INF
 	_show_aim_circle(float(SPELLS[id]["radius"]))
+	if SPELLS[id].get("limit_tc", false):
+		_show_limit_circle()
 	aiming_changed.emit(aiming)
 
 func cancel_aim():
@@ -138,6 +157,9 @@ func cancel_aim():
 	if is_instance_valid(aim_circle):
 		aim_circle.queue_free()
 	aim_circle = null
+	if is_instance_valid(limit_circle):
+		limit_circle.queue_free()
+	limit_circle = null
 	aiming_changed.emit("")
 
 func is_aiming() -> bool:
@@ -154,8 +176,30 @@ func aim_tap(world_pos: Vector2) -> bool:
 	if aiming == "":
 		return false
 	var id := aiming
+	var reason := target_problem(id, world_pos)
+	if reason != "":
+		aim_refused.emit(id, reason)  # keep aiming: the player taps again or Cancels
+		return false
 	cancel_aim()
 	return cast(id, world_pos)
+
+## Why `id` can't land at `where`, or "" when it can (Far Sight's Town Center limit, D-030).
+func target_problem(id: String, where: Vector2) -> String:
+	if SPELLS.has(id) and SPELLS[id].get("limit_tc", false):
+		var tc := _town_center()
+		if tc == null or tc.global_position.distance_to(where) > FAR_SIGHT_LIMIT:
+			return "tap inside the blue circle"
+	return ""
+
+func _town_center() -> Node2D:
+	for tc in get_tree().get_nodes_in_group("town_centers"):
+		if is_instance_valid(tc) and not tc.is_queued_for_deletion():
+			return tc
+	return null
+
+## Fog-free areas from Far Sight / Farther Sight, as vision sources for GameManager._update_fog_of_war.
+func vision_sources() -> Array:
+	return reveals.map(func(r): return {"pos": r["pos"], "radius": r["radius"]})
 
 func cast(id: String, where: Vector2) -> bool:
 	if block_reason(id) != "":
@@ -166,6 +210,7 @@ func cast(id: String, where: Vector2) -> bool:
 		"mana_surge": _cast_mana_surge()
 		"arcane_might": _cast_arcane_might()
 		"rally": _cast_rally(where)
+		"far_sight", "farther_sight": _cast_sight(id, where)
 		_: return false
 	cooldowns[id] = float(SPELLS[id]["cooldown"])
 	casts[id] = int(casts.get(id, 0)) + 1
@@ -192,6 +237,12 @@ func _cast_arcane_might():
 		if _alive_champion(c) and c.deals_magic_damage():
 			_pulse(c.global_position, 40.0, Color(0.75, 0.4, 1.0))
 
+## REQ-ARCH-02 / REQ-ARCH-03: remove the fog from the area for 10 s.
+func _cast_sight(id: String, where: Vector2):
+	var def: Dictionary = SPELLS[id]
+	reveals.append({"pos": where, "radius": float(def["radius"]), "left": float(def["duration"])})
+	_pulse(where, def["radius"], LIMIT_COLOR)
+
 ## REQ-BARR-03: champions in the tapped area get +30% attack speed and movement speed for 10 s.
 func _cast_rally(where: Vector2):
 	var def: Dictionary = SPELLS["rally"]
@@ -205,7 +256,8 @@ func _cast_rally(where: Vector2):
 # ─── Save / load (REQ-FLOW-08/09) ───
 
 func save_data() -> Dictionary:
-	return {"cooldowns": cooldowns.duplicate(), "effects": effects.duplicate()}
+	return {"cooldowns": cooldowns.duplicate(), "effects": effects.duplicate(),
+		"reveals": reveals.map(func(r): return {"pos": [r["pos"].x, r["pos"].y], "radius": r["radius"], "left": r["left"]})}
 
 func restore(d: Dictionary):
 	cooldowns.clear()
@@ -217,6 +269,13 @@ func restore(d: Dictionary):
 			for id in src:
 				if SPELLS.has(str(id)) and float(src[id]) > 0.0:
 					dst[str(id)] = float(src[id])
+	reveals.clear()
+	var rv = d.get("reveals", [])
+	if rv is Array:
+		for r in rv:
+			if r is Dictionary and r.get("pos") is Array and float(r.get("left", 0.0)) > 0.0:
+				reveals.append({"pos": Vector2(float(r["pos"][0]), float(r["pos"][1])),
+					"radius": float(r.get("radius", 200.0)), "left": float(r["left"])})
 
 # ─── Visuals (simple shapes) ───
 
@@ -241,6 +300,19 @@ func _show_aim_circle(radius: float):
 	aim_circle.z_index = 900  # above units and fog
 	_world_layer().add_child(aim_circle)
 	_update_aim_circle()
+
+func _show_limit_circle():
+	var tc := _town_center()
+	if tc == null:
+		return
+	limit_circle = Ring.new()
+	limit_circle.name = "SpellLimitCircle"
+	limit_circle.radius = FAR_SIGHT_LIMIT
+	limit_circle.color = LIMIT_COLOR
+	limit_circle.fill = 0.05
+	limit_circle.z_index = 899
+	_world_layer().add_child(limit_circle)
+	limit_circle.global_position = tc.global_position
 
 func _update_aim_circle():
 	if not is_instance_valid(aim_circle):

@@ -94,8 +94,8 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 | REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s; 5 min cooldown. *(D-030: how spells are cast; Paladins and Treants count as magic, #104)* | ✅ |
 | REQ-WIZ-03 | Wizard's Tower | L2 spell **Mana Surge**: instantly resets all champions' ability cooldowns; 3 min cooldown. *(D-030)* | ✅ |
 | REQ-ARCH-01 | Archery Range | Creates Archers. | ✅ |
-| REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. | ❌ |
-| REQ-ARCH-03 | Archery Range | L3 spell **Farther Sight**: larger area, anywhere on the map; 5 min cooldown. | ❌ |
+| REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. *(D-030)* | 🟡 |
+| REQ-ARCH-03 | Archery Range | L3 spell **Farther Sight**: larger area, anywhere on the map; 5 min cooldown. *(D-030)* | 🟡 |
 | REQ-BARR-01 | Barracks | L1: Knights. L2: also Paladins, **only if a Sanctum has been built**. *(D-008)* | ✅ |
 | REQ-BARR-02 | Barracks | L3 spell **Unyielding**: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown. | ❌ |
 | REQ-BARR-03 | Barracks | L2 spell **Rally**: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown. *(D-030)* | 🟡 |

@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_rally", "spell_save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_save_load", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3220,6 +3220,93 @@ func scenario_spell_arcane_might():
 	var mage2 := _seeded_hit(mage, dummy, 20.0)
 	check(absf(mage2 - mage0) < 0.01, "REQ-WIZ-02", "after 30 s the Mage's damage is back to normal (%.1f)" % mage2)
 	check(sm.cooldown_left("arcane_might") > 260.0, "REQ-WIZ-02", "Arcane Might still cooling down after the effect ends")
+
+## A point on the map `min_d`..`max_d` from `near` that is still black fog (never explored).
+func _hidden_spot(near: Vector2, min_d: float, max_d: float) -> Vector2:
+	var mg = gm.map_generator
+	for ring in range(int(min_d), int(max_d), 20):
+		for a in range(0, 360, 15):
+			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
+			var t: Vector2i = mg.world_to_tile(p)
+			if t.x >= 2 and t.y >= 2 and t.x < 38 and t.y < 38 and not fog_explored(p):
+				return p
+	return Vector2.INF
+
+func scenario_spell_far_sight():
+	## REQ-ARCH-02: Far Sight reveals a tapped area near the base (D-030: within ~1/3 of the map of the Town
+	## Center, shown as a circle while aiming) and removes the fog for 10 s; 3 min cooldown.
+	## REQ-ARCH-03: Farther Sight: larger area, anywhere on the map; 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var arch = await _qa_building(8, 300)  # Archery Range L1
+	await tap_world(arch.global_position)
+	await frames(4)
+	var b := find_button("Far Sight")
+	check(b != null and b.disabled and b.text.contains("needs Lv2"), "REQ-ARCH-02", "Archery Range L1 lists Far Sight as locked (%s)" % (b.text if b else "missing"))
+	arch._finish_upgrade()
+	await tap_world(arch.global_position)
+	await frames(4)
+	b = find_button("Far Sight")
+	var fb := find_button("Farther Sight")
+	check(b != null and not b.disabled, "REQ-ARCH-02", "Far Sight castable at Archery Range L2")
+	check(fb != null and fb.disabled and fb.text.contains("needs Lv3"), "REQ-ARCH-03", "Farther Sight locked at L2 (%s)" % (fb.text if fb else "missing"))
+
+	var limit: float = SpellManager.FAR_SIGHT_LIMIT
+	var inside := _hidden_spot(tc.global_position, 450.0, limit - 120.0)
+	var outside := _hidden_spot(tc.global_position, limit + 120.0, limit + 600.0)
+	if not check(inside.is_finite() and outside.is_finite(), "REQ-ARCH-02", "found black-fog spots inside (%s) and outside (%s) Far Sight's reach" % [inside, outside]):
+		return
+	var dummy = _qa_dummy_goblin(inside)
+	await frames(3)
+	check(not dummy.visible and not gm.fog_of_war.is_visible_at(inside), "REQ-ARCH-02", "a goblin in black fog is hidden before the cast")
+
+	Engine.time_scale = 1.0
+	check(await tap_button("Far Sight"), "REQ-ARCH-02", "tap Far Sight")
+	await frames(2)
+	check(sm.aiming == "far_sight" and is_instance_valid(sm.limit_circle) and absf(sm.limit_circle.radius - limit) < 0.1
+		and sm.limit_circle.global_position.distance_to(tc.global_position) < 1.0, "REQ-ARCH-02",
+		"while aiming, a circle of %.0f px around the Town Center shows Far Sight's reach (D-030)" % limit)
+	camera.position = tc.global_position
+	camera.zoom = Vector2(0.4, 0.4)
+	await frames(3)
+	await snap("spell_far_sight_aiming")
+	camera.zoom = Vector2.ONE
+	await tap_world(outside)
+	await frames(2)
+	check(sm.aiming == "far_sight" and sm.casts.get("far_sight", 0) == 0 and ui.resource_msg_panel.visible, "REQ-ARCH-02",
+		"a tap outside the reach casts nothing, says why ('%s') and keeps aiming" % ui.resource_msg_label.text)
+	await tap_world(inside)
+	await frames(3)
+	check(sm.casts.get("far_sight", 0) == 1 and not sm.is_aiming() and not is_instance_valid(sm.limit_circle), "REQ-ARCH-02", "a tap inside the reach casts Far Sight")
+	check(gm.fog_of_war.is_visible_at(inside) and dummy.visible, "REQ-ARCH-02", "the area is revealed and the goblin there shows")
+	check(absf(sm.cooldown_left("far_sight") - 180.0) < 2.0, "REQ-ARCH-02", "Far Sight cooldown is 3 min (%.1f s)" % sm.cooldown_left("far_sight"))
+	await snap("spell_far_sight_revealed")
+	Engine.time_scale = speed
+	await wait(8.0)
+	check(gm.fog_of_war.is_visible_at(inside), "REQ-ARCH-02", "still revealed at 8 s")
+	await wait_until(func(): return not gm.fog_of_war.is_visible_at(inside), 4.0)
+	check(not gm.fog_of_war.is_visible_at(inside) and gm.fog_of_war.is_explored_at(inside) and not dummy.visible, "REQ-ARCH-02",
+		"after 10 s the fog returns (explored, goblin hidden again)")
+
+	# Farther Sight at L3: anywhere, larger area.
+	arch._finish_upgrade()
+	var far := _hidden_spot(tc.global_position, limit + 150.0, limit + 700.0)
+	if not check(far.is_finite(), "REQ-ARCH-03", "found a black-fog spot beyond Far Sight's reach (%s)" % far):
+		return
+	await tap_world(arch.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Farther Sight"), "REQ-ARCH-03", "tap Farther Sight at Archery Range L3")
+	await frames(2)
+	check(sm.aiming == "farther_sight" and not is_instance_valid(sm.limit_circle), "REQ-ARCH-03", "Farther Sight shows no reach limit")
+	await tap_world(far)
+	await frames(3)
+	# Fog reveals tiles within the radius in tile space: an iso ellipse, widest horizontally. Test sideways, toward
+	# the base (on the map), past what Far Sight's 200 px would reach.
+	var edge: Vector2 = far + Vector2(signf(tc.global_position.x - far.x) * (SpellManager.SPELLS["farther_sight"]["radius"] - 60.0), 0)
+	check(sm.casts.get("farther_sight", 0) == 1 and gm.fog_of_war.is_visible_at(far), "REQ-ARCH-03", "Farther Sight reveals a spot beyond Far Sight's reach")
+	check(gm.fog_of_war.is_visible_at(edge), "REQ-ARCH-03", "its area is larger than Far Sight's (%.0f px from the centre is revealed)" % far.distance_to(edge))
+	check(absf(sm.cooldown_left("farther_sight") - 300.0) < 2.0, "REQ-ARCH-03", "Farther Sight cooldown is 5 min (%.1f s)" % sm.cooldown_left("farther_sight"))
+	Engine.time_scale = speed
 
 func scenario_spell_rally():
 	## REQ-BARR-03: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown.
