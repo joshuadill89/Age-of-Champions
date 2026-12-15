@@ -103,8 +103,8 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 | REQ-THIEF-02 | Thieves Den | L2 spell **Invisibility**: selected champion cannot be attacked for 10 s; 3 min cooldown. *(D-030: the selected champion)* | ✅ |
 | REQ-THIEF-03 | Thieves Den | L3 spell **Smoke Bomb**: all champions in a small area untargetable. Lasts **6 s**, cooldown **5 min** *(D-011)*. *(D-030)* | 🟡 |
 | REQ-GROVE-01 | Grove | Creates Treants. | ✅ |
-| REQ-GROVE-02 | Grove | L2 spell **Tangling Roots**: lock all enemies in a small area in place for 5 s; 3 min cooldown. | ❌ |
-| REQ-GROVE-03 | Grove | L3 spell **Suffocating Roots**: medium AoE damage over time to all enemies in a large area; 5 min cooldown. | ❌ |
+| REQ-GROVE-02 | Grove | L2 spell **Tangling Roots**: lock all enemies in a small area in place for 5 s; 3 min cooldown. *(D-030)* | 🟡 |
+| REQ-GROVE-03 | Grove | L3 spell **Suffocating Roots**: medium AoE damage over time to all enemies in a large area; 5 min cooldown. *(D-030)* | 🟡 |
 | REQ-SANC-01 | Sanctum | Creates Priests. | ✅ |
 | REQ-SANC-02 | Sanctum | L2 spell **Cosmic Prayer**: all champions get +50% healing received for 10 s; 3 min cooldown. | ❌ |
 | REQ-SANC-03 | Sanctum | L3 spell **Divine Intervention**: for 10 s, the first champion that would die is restored to 25% HP (one champion per cast); 5 min cooldown. | ❌ |
