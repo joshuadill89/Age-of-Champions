@@ -54,7 +54,7 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 |---|---|---|
 | REQ-VIL-01 | Villager costs 20 food; trained at the Town Center. | ✅ |
 | REQ-VIL-02 | Villagers gather resources. | ✅ |
-| REQ-VIL-03 | Villagers build and repair buildings. Repair: tap a damaged building with villagers selected; costs half the build cost for a full repair (pro rata); construction speed; allowed under attack *(D-029)*. | 🟡 |
+| REQ-VIL-03 | Villagers build and repair buildings. Repair: tap a damaged building with villagers selected; costs half the build cost for a full repair (pro rata); construction speed; allowed under attack *(D-029)*; out of resources stops the repair, Town Center full repair 50 wood + 50 stone *(D-031)*. | 🟡 |
 | REQ-VIL-04 | Villagers garrison inside the Town Center when it is under attack or when commanded; on touch, the command is a **Garrison** button shown while villagers are selected (D-018). | 🟡 |
 
 ## 6. Buildings: general
@@ -157,7 +157,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-ENEMY-01 | Sporadic goblin raids attack the base after the player has had some time to build: first wave at **5 min**, then every **90 s** *(D-013)*. | ❌ |
-| REQ-ENEMY-02 | A goblin base with many goblins, goblin buildings, and a goblin boss unit. *(D-024)* | 🟡 |
+| REQ-ENEMY-02 | A goblin base with many goblins, goblin buildings, and a goblin boss unit. *(D-024)*. The base spawns on the east/west diagonal, ~830 px from the Town Center *(D-032)*. | 🟡 |
 | REQ-ENEMY-03 | Enemy aggro rises under the usual conditions (being attacked, units getting too close, etc.). | ✅ |
 
 ## 11. Out of scope for now
