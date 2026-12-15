@@ -30,7 +30,8 @@ var setup_done: bool = false  # starting entities spawned or save restored
 
 # Enemy wave state
 const FIRST_WAVE_DELAY: float = 180.0  # 3 min before goblin base sends first wave
-const GOBLIN_BASE_DISTANCE: float = 900.0  # tiles from start in world units
+const GOBLIN_BASE_TILES: int = 13  # hall offset from the start along the east/west diagonal (D-032)
+const GOBLIN_BASE_DISTANCE: float = GOBLIN_BASE_TILES * 64.0  # = on-screen distance (832 px); 64 = MapGenerator.TILE_WIDTH
 const MAP_WIDTH: int = 40
 const MAP_HEIGHT: int = 40
 
@@ -130,36 +131,45 @@ func _setup_build_manager():
 	if ui and ui.has_method("setup_build_manager"):
 		ui.setup_build_manager(build_manager)
 
-func _spawn_goblin_base(start_pos: Vector2):
-	# Place base in tile space: pick a corner offset 13 tiles diagonally from start.
-	# start_cell is map center (20,20) on a 40x40 map.
-	# We pick the *opposite* diagonal so it's roughly equidistant from edges.
+func _spawn_goblin_base(_start_pos: Vector2):
+	# D-032 (#101): the hall spawns on the east or west diagonal only, GOBLIN_BASE_TILES tiles
+	# from the start (about GOBLIN_BASE_DISTANCE px on screen in every game), so its guards and the boss
+	# start well outside the Town Center's arrow range. On the north/south diagonals the same tile offset
+	# is only about 440 px on the isometric map.
 	var sc = map_generator.start_cell
-	# Diagonal offset (normalized in tile space)
-	var dx = 13
-	var dy = 13
-	# Random pick of which diagonal (NE, NW, SE, SW) for replayability
-	if randi() % 2 == 0: dx = -dx
-	if randi() % 2 == 0: dy = -dy
-
+	var dx = GOBLIN_BASE_TILES if randi() % 2 == 0 else -GOBLIN_BASE_TILES
 	var target_tile = Vector2i(
 		clampi(sc.x + dx, 5, MAP_WIDTH - 6),
-		clampi(sc.y + dy, 5, MAP_HEIGHT - 6)
+		clampi(sc.y - dx, 5, MAP_HEIGHT - 6)
 	)
-	# Find a walkable tile nearby
-	var found = false
-	for dxi in range(-3, 4):
-		for dyi in range(-3, 4):
-			var try_tile = Vector2i(target_tile.x + dxi, target_tile.y + dyi)
-			if map_generator.is_walkable(try_tile):
-				target_tile = try_tile
-				found = true
-				break
-		if found: break
-
+	target_tile = _walkable_base_tile(target_tile)
 	var base = _place_goblin_base(target_tile)
 	_place_goblin_huts(target_tile)
 	base.spawn_garrison()
+
+## The walkable tile within 3 tiles of `target` closest to it on screen, not pulled nearer to the start
+## than one tile short of GOBLIN_BASE_DISTANCE (#101: the old search took the first walkable tile from
+## the (-3,-3) corner, which could bring the hall 100 px closer).
+func _walkable_base_tile(target: Vector2i) -> Vector2i:
+	var start_w = map_generator.tile_to_world(map_generator.start_cell)
+	var target_w = map_generator.tile_to_world(target)
+	var min_d = GOBLIN_BASE_DISTANCE - map_generator.TILE_WIDTH
+	var best = target
+	var best_d = INF
+	var fallback = target
+	var fallback_d = INF
+	for dxi in range(-3, 4):
+		for dyi in range(-3, 4):
+			var t = Vector2i(target.x + dxi, target.y + dyi)
+			if not map_generator.is_walkable(t):
+				continue
+			var w = map_generator.tile_to_world(t)
+			var d = w.distance_to(target_w)
+			if d < fallback_d:
+				fallback_d = d; fallback = t
+			if w.distance_to(start_w) >= min_d and d < best_d:
+				best_d = d; best = t
+	return best if best_d < INF else fallback
 
 func _place_goblin_base(target_tile: Vector2i) -> Node:
 	var base_pos = map_generator.tile_to_world(target_tile)
