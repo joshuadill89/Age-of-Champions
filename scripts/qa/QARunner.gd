@@ -1293,6 +1293,19 @@ func _place_building(btype: int, near: Vector2, min_d := 220.0, max_d := 520.0) 
 	b.global_position = walkable_spot(near, min_d, max_d)
 	return b
 
+## Gold dropped by goblins killed since _watch_kill_gold() (e.g. by Town Center arrows when the goblin
+## hall spawns near the base, #101). Mirrors Enemy._drop_loot().
+var _kill_gold := 0
+
+func _watch_kill_gold():
+	_kill_gold = 0
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e) and not e.died.is_connected(_on_enemy_died_gold):
+			e.died.connect(_on_enemy_died_gold)
+
+func _on_enemy_died_gold(e):
+	_kill_gold += {Enemy.EnemyType.GOBLIN: 5, Enemy.EnemyType.GOBLIN_WARRIOR: 8, Enemy.EnemyType.GOBLIN_SHAMAN: 10}.get(e.enemy_type, 50)
+
 func scenario_champion_cap():
 	## REQ-MIL-01: each military building can create at most 5 champions in total; each costs 20 gold.
 	## Trains through the real UI: tap the Barracks, tap "Train Knight", wait for the champion.
@@ -1303,17 +1316,20 @@ func scenario_champion_cap():
 	barracks._complete_construction()
 	await frames(3)
 	var knights0 := get_tree().get_nodes_in_group("champions").size()
+	_watch_kill_gold()
 	for i in 5:
 		await tap_world(barracks.global_position)
 		if not check(gm.get_selected_units().has(barracks), "REQ-MIL-01", "tapping the Barracks selects it (round %d)" % (i + 1)):
 			return
 		var gold0: int = gm.get_resources()["gold"]
+		var loot0 := _kill_gold
 		await frames(4)  # the panel rebuilds a couple of frames after selection
 		var btn := find_button("Train Knight")
 		if not check(btn != null and not btn.disabled, "REQ-MIL-01", "Train Knight enabled before champion %d" % (i + 1)):
 			return
 		await tap_button("Train Knight")
-		check(gm.get_resources()["gold"] == gold0 - 20, "REQ-MIL-01", "champion %d costs 20 gold (gold %d -> %d)" % [i + 1, gold0, gm.get_resources()["gold"]])
+		var loot := _kill_gold - loot0
+		check(gm.get_resources()["gold"] == gold0 - 20 + loot, "REQ-MIL-01", "champion %d costs 20 gold (gold %d -> %d, +%d from goblins killed meanwhile)" % [i + 1, gold0, gm.get_resources()["gold"], loot])
 		var ok := await wait_until(func(): return get_tree().get_nodes_in_group("champions").size() >= knights0 + i + 1, 40.0)
 		if not check(ok, "REQ-BARR-01", "champion %d appears after training" % (i + 1)):
 			return
@@ -2346,6 +2362,22 @@ func scenario_minimap_goblin_base():
 func _bosses() -> Array:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.enemy_type == 3)
 
+## The point among `offsets` from `unit` where it wins a tap by the widest margin over every other unit.
+func _clear_tap_point(unit: Node2D, offsets: Array) -> Vector2:
+	var others := (get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("player_units")) \
+		.filter(func(e): return is_instance_valid(e) and e != unit)
+	var best_p := unit.global_position
+	var best := -INF
+	for off in offsets:
+		var q: Vector2 = unit.global_position + off
+		var margin := INF
+		for e in others:
+			margin = minf(margin, e.global_position.distance_to(q))
+		margin -= q.distance_to(unit.global_position)
+		if margin > best:
+			best = margin; best_p = q
+	return best_p
+
 func scenario_goblin_base_distance():
 	## REQ-ENEMY-02, D-032 (#101): on every map the goblin hall spawns on the east or west
 	## diagonal, about 830 px from the Town Center, so the hall, huts, guards and boss start outside the
@@ -2416,8 +2448,11 @@ func scenario_goblin_base():
 				max_guard_d = maxf(max_guard_d, g.global_position.distance_to(hp))
 	Engine.time_scale = speed
 	check(max_boss_d <= boss.patrol_radius + 16.0, "REQ-ENEMY-02", "boss loiters within its radius for 60 s (max %d px)" % int(max_boss_d))
-	check(max_guard_d < 300.0 and guards.all(func(g): return is_instance_valid(g) and g.march_target == null),
-		"REQ-ENEMY-02", "guards stay at the base and don't march (max %d px from the hall)" % int(max_guard_d))
+	# A guard can be killed at its post by Town Center arrows when the hall spawns near the base (#101);
+	# max_guard_d still covers it while it was alive.
+	var alive := guards.filter(func(g): return is_instance_valid(g) and not g.is_queued_for_deletion())
+	check(max_guard_d < 300.0 and alive.all(func(g): return g.march_target == null),
+		"REQ-ENEMY-02", "guards stay at the base and don't march (max %d px from the hall; %d of %d killed at their post)" % [int(max_guard_d), guards.size() - alive.size(), guards.size()])
 	check(boss.march_target == null, "REQ-ENEMY-02", "the boss doesn't join raids")
 	# Touch: with a champion selected, tapping the boss and then a hut makes them its attack target.
 	for e in get_tree().get_nodes_in_group("enemy_units"):
@@ -2434,7 +2469,9 @@ func scenario_goblin_base():
 	await snap("goblin_base")
 	await tap_world(k.global_position)
 	check(k in gm.get_selected_units(), "D-015", "tap selects the champion next to the goblin base")
-	await tap_world(boss.global_position)
+	# Tap the boss where it is clearly the nearest unit: a guard can stand a few px from it (#101), and a
+	# tap on a unit picks the nearest one.
+	await tap_world(_clear_tap_point(boss, [Vector2.ZERO, Vector2(0, -12), Vector2(-10, -8), Vector2(10, -8), Vector2(-12, 4), Vector2(12, 4), Vector2(0, -24)]))
 	check(k.current_target == boss, "REQ-CMB-02", "tapping the boss makes it the champion's attack target")
 	# Tap a hut where no guard stands (a tap on a unit picks the unit).
 	var hut = huts[0]
@@ -2937,7 +2974,9 @@ func scenario_save_load_raid():
 	var tc2 := town_center()
 	var lost: Array = []
 	for e in get_tree().get_nodes_in_group("enemy_units"):
-		if is_instance_valid(e) and e.global_position.distance_to(tc2.global_position) < 400.0 and e.march_target != tc2:
+		# Base guards and the boss never raid (D-024); on maps where the hall spawns near the Town Center
+		# they are within 400 px of it too (#101), so only raiders count.
+		if is_instance_valid(e) and not e.is_guard and e.global_position.distance_to(tc2.global_position) < 400.0 and e.march_target != tc2:
 			lost.append("%s (%s)" % [e.unit_name, Enemy.State.keys()[e.state]])
 	check(lost.is_empty(), "REQ-FLOW-09", "raiders near the base still march on the Town Center after load (lost their target: %s)" % [lost])
 	var hitter2 = null
