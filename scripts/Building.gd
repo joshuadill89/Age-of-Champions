@@ -49,6 +49,11 @@ const ARROW_FLIGHT_TIME := 0.3
 var arrow_cooldown: float = 0.0
 var arrows_fired: int = 0
 
+# REQ-VIL-03 (D-029): villagers repair damaged buildings. Repairing 0 -> full HP costs half the
+# build cost, charged pro rata as HP is restored; fractions below one whole resource are kept here.
+const REPAIR_COST_FRACTION := 0.5
+var repair_owed: Dictionary = {}
+
 signal construction_complete()
 signal building_destroyed()
 signal garrison_changed(units: Array)
@@ -242,6 +247,42 @@ func add_construction_progress(hp_amount: float):
 		health = min(health + hp_amount, max_health)
 		if health >= max_health:
 			_complete_construction()
+
+# D-029: a completed building of yours below full HP can be repaired.
+func needs_repair() -> bool:
+	return build_state == BuildState.COMPLETE and health > 0.0 and health < max_health
+
+# Resources per HP restored (D-029: half the build cost for 0 -> full HP).
+func get_repair_cost_per_hp() -> Dictionary:
+	var out := {}
+	if max_health <= 0.0:
+		return out
+	var base := get_build_cost()
+	for k in base:
+		out[k] = base[k] * REPAIR_COST_FRACTION / max_health
+	return out
+
+# Restores up to hp_amount HP and charges for it (D-029). Each whole resource is paid as soon as
+# it is owed. Returns false when the repair can't go on: full HP, or the player can't pay.
+func add_repair_progress(hp_amount: float) -> bool:
+	if not needs_repair():
+		return false
+	hp_amount = minf(hp_amount, max_health - health)
+	var owed := repair_owed.duplicate()
+	var bill := {}
+	var per_hp := get_repair_cost_per_hp()
+	for k in per_hp:
+		owed[k] = float(owed.get(k, 0.0)) + per_hp[k] * hp_amount
+		var whole := int(floor(owed[k] + 1e-6))
+		if whole >= 1:
+			bill[k] = whole
+			owed[k] = maxf(owed[k] - whole, 0.0)
+	if not bill.is_empty():
+		if game_manager == null or not game_manager.spend_resources(bill):
+			return false
+	repair_owed = owed
+	health = minf(health + hp_amount, max_health)
+	return health < max_health
 
 func _complete_construction():
 	build_state = BuildState.COMPLETE
