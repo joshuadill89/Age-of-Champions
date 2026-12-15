@@ -3535,7 +3535,7 @@ func scenario_spell_rally():
 
 func scenario_spell_unyielding():
 	## REQ-BARR-02: Barracks L3 spell Unyielding: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown.
-	## Until the owner decides (#104), "+50% defense" = Plate blocks 50% more of each hit (30% -> 45%).
+	## Owner (#104: 8A 9A): "+50% defense" = Plate blocks 50% more of each hit (30% -> 45%), every Plate champion.
 	var sm = gm.spell_manager
 	var tc := town_center()
 	var knight = _qa_champion(walkable_spot(tc.global_position, 140, 300))
