@@ -30,7 +30,7 @@ var setup_done: bool = false  # starting entities spawned or save restored
 
 # Enemy wave state
 const FIRST_WAVE_DELAY: float = 180.0  # 3 min before goblin base sends first wave
-const GOBLIN_BASE_TILES: int = 13  # hall offset from the start along the east/west diagonal (#101 B)
+const GOBLIN_BASE_TILES: int = 13  # hall offset from the start along the east/west diagonal (D-032)
 const GOBLIN_BASE_DISTANCE: float = GOBLIN_BASE_TILES * 64.0  # = on-screen distance (832 px); 64 = MapGenerator.TILE_WIDTH
 const MAP_WIDTH: int = 40
 const MAP_HEIGHT: int = 40
@@ -132,7 +132,7 @@ func _setup_build_manager():
 		ui.setup_build_manager(build_manager)
 
 func _spawn_goblin_base(_start_pos: Vector2):
-	# #101 option B (owner): the hall spawns on the east or west diagonal only, GOBLIN_BASE_TILES tiles
+	# D-032 (#101): the hall spawns on the east or west diagonal only, GOBLIN_BASE_TILES tiles
 	# from the start (about GOBLIN_BASE_DISTANCE px on screen in every game), so its guards and the boss
 	# start well outside the Town Center's arrow range. On the north/south diagonals the same tile offset
 	# is only about 440 px on the isometric map.
@@ -349,6 +349,10 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 			and tapped_building.get("build_state") == 1 and _selection_can_build():
 		# With villagers selected, a tap on your own construction site sends them
 		# to build it; a phone has no right-click (issue #46, REQ-VIL-03, REQ-BLD-03).
+		_command_selected_build(tapped_building)
+	elif tapped_building != null and tapped_building.is_in_group("player_buildings") \
+			and tapped_building.has_method("needs_repair") and tapped_building.needs_repair() and _selection_can_build():
+		# D-029 / REQ-VIL-03: with villagers selected, a tap on a damaged building of yours repairs it.
 		_command_selected_build(tapped_building)
 	elif tapped_building != null and tapped_building.is_in_group("player_buildings"):
 		_deselect_all()
@@ -736,6 +740,8 @@ func build_save_data() -> Dictionary:
 			"level": b.level, "up_total": b.upgrade_time_total, "up_left": b.upgrade_time_left,
 			"trained": b.trained_count, "max_garrison": b.max_garrison,
 		}
+		if not b.repair_owed.is_empty():
+			e["repair_owed"] = b.repair_owed.duplicate()  # D-029: part-paid repair cost
 		var vt = b.get_node_or_null("TrainingTimer")
 		if vt:
 			e["train_villager"] = vt.time_left
@@ -882,6 +888,9 @@ func _restore_game(d: Dictionary):
 		else:
 			b.start_construction()
 		b.health = float(e.get("health", b.max_health))
+		var owed: Dictionary = e.get("repair_owed", {})
+		for k in owed:
+			b.repair_owed[str(k)] = float(owed[k])
 		main_scene.get_buildings_layer().add_child(b)
 		if b.build_state == Building.BuildState.COMPLETE and b.building_type == Building.BuildingType.FARM:
 			b._create_farm_resource()

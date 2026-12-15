@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1398,6 +1398,219 @@ func scenario_building_fire_and_builders():
 	var ratio: float = db / da if da > 0.0 else 0.0
 	check(da > 0.0 and ratio > 1.6 and ratio < 2.4, "REQ-BLD-03", "2 builders build ~2x as fast as 1 (+%.1f vs +%.1f HP in 2 s, ratio %.2f)" % [da, db, ratio])
 
+func _wood_stone() -> Array:
+	return [int(gm.get_resources()["wood"]), int(gm.get_resources()["stone"])]
+
+func _near(v, b) -> bool:
+	return is_instance_valid(v) and is_instance_valid(b) and v.global_position.distance_to(b.global_position) < 70.0
+
+func scenario_repair():
+	## REQ-VIL-03 / D-029 (#102): with villagers selected, a tap on a damaged building of yours repairs it.
+	## Cost: pro rata to HP restored, half the build cost for 0 -> full. Same speed as construction, more
+	## villagers repair faster (REQ-BLD-03). Repair goes on while enemies attack the building. Survives save/load.
+	give_resources(500)
+	var tc := town_center()
+	var vs := get_tree().get_nodes_in_group("villagers")
+	if not check(vs.size() >= 2, "REQ-VIL-03", "two villagers to work with"):
+		return
+	var v = vs[0]
+	var v2 = vs[1]
+
+	# 1. Tap to repair: a House (20 wood) at 50% HP is repaired to full for 5 wood (half of 20, times 50%).
+	var house = _place_building(1, tc.global_position, 240, 420)
+	house._complete_construction()
+	house.health = house.max_health * 0.5
+	await frames(3)
+	gm._deselect_all()
+	await tap_world(v.global_position)
+	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
+		return
+	var r0 := _wood_stone()
+	await tap_world(house.global_position)
+	var ok := await wait_until(func(): return v.get("build_target") == house and v.get("state") == 3, 5.0)
+	check(ok and gm.get_selected_units().has(v) and not gm.get_selected_units().has(house), "REQ-VIL-03",
+		"with a villager selected, tapping a damaged building orders a repair (target=%s, state=%s)" % [str(v.get("build_target")), str(v.get("state"))])
+	ok = await wait_until(func(): return _near(v, house) and house.health > house.max_health * 0.6, 40.0)
+	camera.position = house.global_position
+	await snap("repair_in_progress")
+	check(ok and v.get_status_text() == "Repairing", "REQ-VIL-03", "the villager repairs and its status reads 'Repairing' (HP %.0f/%.0f, status '%s')" % [house.health, house.max_health, v.get_status_text()])
+	ok = await wait_until(func(): return house.health >= house.max_health, 30.0)
+	await frames(3)
+	check(ok and v.get("state") == 0 and v.get("build_target") == null, "REQ-VIL-03",
+		"repair restores the building to full HP, then the villager goes idle (HP %.0f/%.0f, state %s)" % [house.health, house.max_health, str(v.get("state"))])
+	var r1 := _wood_stone()
+	check(r0[0] - r1[0] == 5 and r0[1] == r1[1], "REQ-VIL-03",
+		"D-029: repairing a House 50%% -> 100%% costs 5 wood (half of its 20 wood, pro rata) (paid %d wood, %d stone)" % [r0[0] - r1[0], r0[1] - r1[1]])
+
+	# A full-HP building is not repaired: a tap selects it (unchanged behavior).
+	await tap_world(v.global_position)
+	await tap_world(house.global_position)
+	check(gm.get_selected_units() == [house] and v.get("build_target") == null, "REQ-CORE-02",
+		"with a villager selected, tapping an undamaged building selects it (selected=%s)" % str(gm.get_selected_units()))
+	gm._deselect_all()
+
+	# 2. Cost 0 -> full is half the build cost: a Barracks (30 wood + 30 stone) from 1 HP to full.
+	var barracks = _place_building(7, tc.global_position, 240, 460)
+	barracks._complete_construction()
+	barracks.health = 1.0
+	await frames(3)
+	r0 = _wood_stone()
+	v.command_build(barracks)
+	ok = await wait_until(func(): return barracks.health >= barracks.max_health, 60.0)
+	r1 = _wood_stone()
+	var frac: float = (barracks.max_health - 1.0) / barracks.max_health
+	var cw: float = (r0[0] - r1[0]) + float(barracks.repair_owed.get("wood", 0.0))
+	var cs: float = (r0[1] - r1[1]) + float(barracks.repair_owed.get("stone", 0.0))
+	check(ok and absf(cw - 15.0 * frac) < 0.01 and absf(cs - 15.0 * frac) < 0.01, "REQ-VIL-03",
+		"D-029: repair is charged pro rata, half the build cost for 0 -> full (Barracks 1 -> %.0f HP: %.3f wood + %.3f stone charged, expected %.3f each = 15 x %.3f)" % [barracks.max_health, cw, cs, 15.0 * frac, frac])
+	check(r0[0] - r1[0] == 14 and r0[1] - r1[1] == 14, "REQ-VIL-03",
+		"whole resources are paid as they come due (paid %d wood + %d stone, remainder kept on the building)" % [r0[0] - r1[0], r0[1] - r1[1]])
+
+	# 2b. Town Center (no build cost, REQ-TC-01): 0 -> full costs 50 wood + 50 stone, pro rata (#102 answer 3B).
+	var tc_hp: float = tc.health
+	tc.health = tc.max_health * 0.4
+	tc.repair_owed = {}
+	r0 = _wood_stone()
+	gm._deselect_all()
+	v2.move_to(tc.global_position + Vector2(0, 160))  # off the TC's base, so the tap lands on the building
+	await wait(2.0)
+	await tap_world(v.global_position)
+	await tap_world(tc.global_position + Vector2(-15, -8))
+	ok = await wait_until(func(): return v.get("build_target") == tc, 5.0)
+	check(ok, "REQ-VIL-03", "with a villager selected, tapping the damaged Town Center orders a repair (target=%s)" % str(v.get("build_target")))
+	ok = await wait_until(func(): return tc.health >= tc.max_health, 90.0)
+	r1 = _wood_stone()
+	cw = (r0[0] - r1[0]) + float(tc.repair_owed.get("wood", 0.0))
+	cs = (r0[1] - r1[1]) + float(tc.repair_owed.get("stone", 0.0))
+	check(ok and absf(cw - 30.0) < 0.01 and absf(cs - 30.0) < 0.01 and r0[0] - r1[0] == 30 and r0[1] - r1[1] == 30, "REQ-VIL-03",
+		"#102 3B: repairing the Town Center 40%% -> 100%% costs 60%% of 50 wood + 50 stone (charged %.3f wood + %.3f stone, paid %d + %d, expected 30 + 30)" % [cw, cs, r0[0] - r1[0], r0[1] - r1[1]])
+	gm._deselect_all()
+	tc.health = maxf(tc_hp, tc.health)
+
+	# 3. More villagers repair faster: 1 villager on A, 2 on B (REQ-BLD-03), same rate as construction.
+	var VScript = load("res://scripts/Villager.gd")
+	var v3 = VScript.new()
+	main.get_units_layer().add_child(v3)
+	v3.global_position = tc.global_position + Vector2(90, 60)
+	gm.update_population(1)
+	gm.update_population_cap(5)
+	var a = _place_building(7, tc.global_position, 240, 420)
+	var b = _place_building(7, a.global_position, 140, 300)
+	for bld in [a, b]:
+		bld._complete_construction()
+		bld.max_health = 100000.0  # big enough not to finish during the measurement
+		bld.health = 50000.0
+	await frames(3)
+	give_resources(500)
+	v.command_build(a)
+	v2.command_build(b)
+	v3.command_build(b)
+	ok = await wait_until(func(): return _near(v, a) and _near(v2, b) and _near(v3, b), 40.0)
+	if check(ok, "REQ-VIL-03", "repairers reach their buildings"):
+		await wait(0.5)
+		var ha0: float = a.health
+		var hb0: float = b.health
+		await wait(2.0)
+		var da: float = a.health - ha0
+		var db: float = b.health - hb0
+		var ratio: float = db / da if da > 0.0 else 0.0
+		check(da > 0.0 and ratio > 1.6 and ratio < 2.4, "REQ-BLD-03",
+			"D-029: 2 villagers repair ~2x as fast as 1 (+%.1f vs +%.1f HP in 2 s, ratio %.2f)" % [da, db, ratio])
+		var rate: float = da / 2.0
+		check(rate > float(v.build_rate) * 0.8 and rate < float(v.build_rate) * 1.2, "REQ-VIL-03",
+			"D-029: one villager repairs at the construction rate (%.1f HP/s, construction %.1f HP/s)" % [rate, float(v.build_rate)])
+	for u in [v, v2, v3]:
+		u.move_to(tc.global_position + Vector2(60, 80))
+	for bld in [house, barracks, a, b]:  # clear the spots for the next buildings
+		bld.queue_free()
+	await frames(2)
+
+	# 4. Repair goes on while a goblin attacks the building (D-029).
+	var target = _place_building(7, tc.global_position, 380, 560)  # out of Town Center arrow range
+	target._complete_construction()
+	target.max_health = 3000.0  # survives the goblin while the villager walks over
+	target.health = 1200.0
+	await frames(3)
+	var g = load("res://scripts/Enemy.gd").new()
+	g.enemy_type = Enemy.EnemyType.GOBLIN_WARRIOR
+	main.get_units_layer().add_child(g)
+	g.global_position = target.global_position + Vector2(40, 30)
+	g.max_health = 100000.0
+	g.health = 100000.0
+	g.set_forced_target(target, 10000.0)  # keep it on the building, not the villager
+	var hits := [0]
+	var last := [target.health]
+	var watch := func():
+		if is_instance_valid(target) and target.health < last[0] - 0.01:
+			hits[0] += 1
+		if is_instance_valid(target):
+			last[0] = target.health
+	get_tree().process_frame.connect(watch)
+	gm._deselect_all()
+	await tap_world(v2.global_position)
+	var sel: Array = gm.get_selected_units().filter(func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
+	if not check(sel.size() == 1, "REQ-CORE-02", "tapping a villager selects it"):
+		get_tree().process_frame.disconnect(watch)
+		return
+	var rep = sel[0]
+	await tap_world(target.global_position)
+	ok = await wait_until(func(): return rep.get("build_target") == target and _near(rep, target), 40.0)
+	if not check(ok and is_instance_valid(target), "REQ-VIL-03", "a villager reaches the building under attack (target rel TC %s, villager dist %.0f, target valid %s; rep %s st=%s on target=%s, res %s)" % [str(target.global_position - tc.global_position) if is_instance_valid(target) else "-", rep.global_position.distance_to(target.global_position) if is_instance_valid(target) else -1.0, str(is_instance_valid(target)), rep.name, str(rep.get("state")), str(rep.get("build_target") == target), str(gm.get_resources())]):
+		get_tree().process_frame.disconnect(watch)
+		return
+	var h0: float = target.health
+	var hits0: int = hits[0]
+	await wait(6.0)
+	camera.position = target.global_position
+	await snap("repair_under_attack")
+	get_tree().process_frame.disconnect(watch)
+	check(hits[0] >= hits0 + 2 and is_instance_valid(target) and target.health > h0 and rep.get("build_target") == target,
+		"REQ-VIL-03", "D-029: repair goes on while a goblin attacks the building (%d hits taken, HP %.0f -> %.0f, villager on it: %s)" % [hits[0] - hits0, h0, target.health if is_instance_valid(target) else -1.0, str(rep.get("build_target") == target)])
+	g.die()
+	target.queue_free()
+	gm._deselect_all()
+	await frames(2)
+
+	# 5. Save/load mid-repair: the building's HP, the part-paid cost and the repairing villager are kept.
+	var sname := "qa_save_repair"
+	SaveGame.remove(sname)
+	var site = _place_building(1, tc.global_position, 240, 420)
+	site._complete_construction()
+	site.max_health = 5000.0  # still repairing when saved and after the load
+	site.health = 1000.0
+	site.repair_owed = {"wood": 0.25}
+	await frames(3)
+	v3.command_build(site)
+	ok = await wait_until(func(): return _near(v3, site) and site.health > 1100.0, 40.0)
+	if not check(ok, "REQ-VIL-03", "a villager is repairing before the save"):
+		return
+	Engine.time_scale = 1.0
+	var saved_pos: Vector2 = site.global_position
+	var check_err := SaveGame.write(sname, gm.build_save_data())
+	var saved_hp: float = site.health
+	var saved_owed: float = float(site.repair_owed.get("wood", 0.0))
+	if not check(check_err == "", "REQ-FLOW-08", "saved mid-repair (%s)" % check_err):
+		return
+	var old_scene = get_tree().current_scene
+	_arm_load_freeze()
+	SaveGame.load_game(get_tree(), sname)
+	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "the mid-repair save loads"):
+		return
+	var site2 = null
+	for bld in get_tree().get_nodes_in_group("houses"):
+		if is_instance_valid(bld) and bld.global_position.distance_to(saved_pos) < 1.0:
+			site2 = bld
+	var reps := get_tree().get_nodes_in_group("villagers").filter(func(u): return u.get("build_target") == site2 and u.get("state") == 3)
+	check(site2 != null and absf(site2.health - saved_hp) <= 2.0 and absf(float(site2.repair_owed.get("wood", 0.0)) - saved_owed) < 0.001 and reps.size() == 1,
+		"REQ-FLOW-09", "after a load the building keeps its HP and part-paid cost, and its villager is still repairing (HP %.0f -> %s, repairers %d)" % [saved_hp, str(site2.health) if site2 else "missing", reps.size()])
+	get_tree().paused = _paused_before_freeze
+	Engine.time_scale = speed
+	if site2 != null:
+		var hp1: float = site2.health
+		ok = await wait_until(func(): return site2.health > hp1 + 20.0, 20.0)
+		check(ok, "REQ-VIL-03", "repair continues after the load (HP %.0f -> %.0f)" % [hp1, site2.health])
+	SaveGame.remove(sname)
+
 func scenario_raid_timing():
 	## Goblin raids: first wave at 5 min, then every 90 s (REQ-ENEMY-01, D-013). Regression for #20.
 	var bases := get_tree().get_nodes_in_group("enemy_base")
@@ -2134,7 +2347,7 @@ func _bosses() -> Array:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.enemy_type == 3)
 
 func scenario_goblin_base_distance():
-	## REQ-ENEMY-02, #101 option B (owner): on every map the goblin hall spawns on the east or west
+	## REQ-ENEMY-02, D-032 (#101): on every map the goblin hall spawns on the east or west
 	## diagonal, about 830 px from the Town Center, so the hall, huts, guards and boss start outside the
 	## Town Center's arrow range (REQ-TC-05, D-023). Checked on several map seeds, incl. seed 1 where the
 	## hall used to spawn 340 px away.
