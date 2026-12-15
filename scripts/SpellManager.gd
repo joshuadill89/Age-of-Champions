@@ -185,11 +185,11 @@ func _cast_mana_surge():
 			ab.is_ready = true
 		_pulse(c.global_position, 40.0, Color(0.45, 0.6, 1.0))
 
-## REQ-WIZ-02: +50% magic damage for all champions for 30 s (CombatManager applies magic_damage_mult()).
+## REQ-WIZ-02: +50% magic damage for all magic champions (Mage, Priest, Warlock, Paladin, Treant) for 30 s (CombatManager applies magic_damage_mult()).
 func _cast_arcane_might():
 	effects["arcane_might"] = float(SPELLS["arcane_might"]["duration"])
 	for c in get_tree().get_nodes_in_group("champions"):
-		if _alive_champion(c) and c.get("damage_type") == "Magic":
+		if _alive_champion(c) and c.deals_magic_damage():
 			_pulse(c.global_position, 40.0, Color(0.75, 0.4, 1.0))
 
 ## REQ-BARR-03: champions in the tapped area get +30% attack speed and movement speed for 10 s.

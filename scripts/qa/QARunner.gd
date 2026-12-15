@@ -3198,6 +3198,18 @@ func scenario_spell_arcane_might():
 	await frames(2)
 	check(gm.combat_manager.spell_damage_mult(priest) == 1.5 and gm.combat_manager.spell_damage_mult(dummy) == 1.0, "REQ-WIZ-02",
 		"every magic champion gets the bonus, enemies don't")
+	# Owner (#104): Paladins and Treants ("Melee & Magic") count as magic; Knights, Archers and Rogues don't.
+	var mults := {}
+	for cls in [Champion.ChampionClass.PALADIN, Champion.ChampionClass.TREANT, Champion.ChampionClass.WARLOCK,
+			Champion.ChampionClass.KNIGHT, Champion.ChampionClass.ARCHER, Champion.ChampionClass.ROGUE]:
+		var c = Champion.new()
+		c.champion_class = cls
+		main.get_units_layer().add_child(c)
+		c.global_position = tc.global_position + Vector2(-200, 120)
+		mults[Champion.class_name_from_enum(cls)] = gm.combat_manager.spell_damage_mult(c)
+		c.queue_free()
+	check(mults == {"Paladin": 1.5, "Treant": 1.5, "Warlock": 1.5, "Knight": 1.0, "Archer": 1.0, "Rogue": 1.0}, "REQ-WIZ-02",
+		"Paladin, Treant and Warlock are boosted; Knight, Archer and Rogue aren't (%s)" % mults)
 	await frames(3)
 	var lb := find_button("Arcane Might")
 	check(lb != null and lb.disabled and _is_cooldown_text(lb, "Arcane Might"), "REQ-WIZ-02", "Arcane Might shows its cooldown (%s)" % (lb.text if lb else "missing"))

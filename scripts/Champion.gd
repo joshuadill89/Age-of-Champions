@@ -876,6 +876,12 @@ func set_stance(new_stance: String):
 		return
 	stance = new_stance
 
+## Arcane Might (REQ-WIZ-02): Mage, Priest and Warlock deal Magic damage; Paladin and Treant are
+## "Melee & Magic" in the spec (SPEC §9.1) and count as magic too (owner, #104). Their damage_type stays
+## Melee for armor.
+func deals_magic_damage() -> bool:
+	return damage_type == "Magic" or champion_class in [ChampionClass.PALADIN, ChampionClass.TREANT]
+
 func get_current_level() -> int:
 	return role_levels.get(current_role, 1)
 

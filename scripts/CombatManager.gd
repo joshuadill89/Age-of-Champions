@@ -72,7 +72,7 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 ## Building spells: Arcane Might (REQ-WIZ-02) raises the magic damage of the player's champions.
 func spell_damage_mult(attacker: Node) -> float:
 	if attacker == null or not is_instance_valid(attacker) or not attacker.is_in_group("champions") \
-			or attacker.get("damage_type") != "Magic":
+			or not attacker.deals_magic_damage():
 		return 1.0
 	var sm = get_parent().get("spell_manager") if get_parent() else null
 	return sm.magic_damage_mult() if sm else 1.0
