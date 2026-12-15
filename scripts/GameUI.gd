@@ -188,9 +188,11 @@ func _rebuild_info_panel():
 	unit_role_label.text = "Role: %s" % current_role
 
 	# #55: role and stance rows are unit-only; buildings lay out their status and actions in one column.
+	# #120: villagers have one role (Worker) and no stances (D-004), so the rows would be empty headings.
 	var is_building = unit.has_method("garrison_unit")
+	var has_choices = not is_building and current_role != "Worker"
 	for row in [$InfoPanel/InfoContent/RoleLabel, role_buttons, $InfoPanel/InfoContent/StanceLabel, stance_buttons]:
-		row.visible = not is_building
+		row.visible = has_choices
 	unit_role_label.visible = not is_building  # "Role: Barracks" means nothing for a building (owner playtest)
 	abilities_container.columns = 1 if is_building else 3
 

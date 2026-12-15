@@ -859,6 +859,12 @@ func scenario_panel_reselect():
 		await tap_world(st[1].global_position)
 		await frames(4)
 		check(gm.get_selected_units() == [st[1]], "REQ-CORE-02", "tapping the %s selects it (selected=%s)" % [st[0], str(gm.get_selected_units())])
+		# #120 (D-004): only champions have roles and stances to pick; the rows stay hidden for villagers
+		# and buildings, also after re-selecting from another panel.
+		var role_shown: bool = (ui.get_node("InfoPanel/InfoContent/RoleLabel") as Control).is_visible_in_tree()
+		var stance_shown: bool = (ui.get_node("InfoPanel/InfoContent/StanceLabel") as Control).is_visible_in_tree()
+		check(role_shown == (st[0] == "champion") and stance_shown == (st[0] == "champion"), "D-004",
+			"Set Role / Stance rows shown only for a champion (%s: role %s, stance %s)" % [st[0], role_shown, stance_shown])
 		_check_panels_fit(("%s, then %s" % [prev, st[0]]) if prev != "" else st[0])
 		prev = st[0]
 	# A group, then a single villager.
@@ -1169,8 +1175,11 @@ func _check_tc_panel_layout():
 	var v = get_tree().get_nodes_in_group("villagers")[0]
 	await tap_world(v.global_position)
 	await frames(4)
-	var role_row: Control = ui.get_node("InfoPanel/InfoContent/RoleLabel")
-	check(role_row.is_visible_in_tree(), "REQ-CORE-02", "villager panel still shows its Set Role row")
+	var shown: Array[String] = []
+	for path in ["RoleLabel", "RoleButtons", "StanceLabel", "StanceButtons"]:
+		if (ui.get_node("InfoPanel/InfoContent/" + path) as Control).is_visible_in_tree():
+			shown.append(path)
+	check(shown.is_empty(), "D-004", "#120: villager panel hides the empty Set Role / Stance rows (shown: %s)" % [shown])
 	v.command_garrison(tc)
 	check(await wait_until(func(): return tc.garrisoned_units.has(v), 60.0), "REQ-VIL-04", "villager garrisoned in the Town Center")
 	await tap_world(tc.global_position)
