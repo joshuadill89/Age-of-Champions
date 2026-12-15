@@ -9,6 +9,9 @@ const TILE_HEIGHT: float = 34.0
 
 const FOG_COLOR_HIDDEN = Color(0.0, 0.0, 0.0, 1.0)
 const FOG_COLOR_EXPLORED = Color(0.0, 0.0, 0.0, 0.5)
+# What FOG_COLOR_EXPLORED does to whatever is under it (50% black), for things shaded by their own tile.
+const EXPLORED_SHADE = Color(0.5, 0.5, 0.5, 1.0)
+const FOG_TILE_Z = 500
 
 var map_width: int
 var map_height: int
@@ -46,7 +49,7 @@ func _create_fog_tile(x: int, y: int) -> Polygon2D:
 	])
 	poly.color = FOG_COLOR_HIDDEN
 	poly.position = world_pos
-	poly.z_index = 500
+	poly.z_index = FOG_TILE_Z
 	add_child(poly)
 	return poly
 
@@ -91,6 +94,9 @@ func _update_fog_visuals():
 				FOG_VISIBLE:
 					sprite.visible = false
 
+	for dep in get_tree().get_nodes_in_group("gold_deposits"):
+		_shade_by_own_tile(dep)
+
 	if deco_layer:
 		for child in deco_layer.get_children():
 			if not is_instance_valid(child):
@@ -101,6 +107,29 @@ func _update_fog_visuals():
 			var ty = int(child.get_meta("tile_y"))
 			if tx >= 0 and ty >= 0 and tx < map_width and ty < map_height:
 				child.visible = fog_state[tx][ty] != FOG_HIDDEN
+
+## #82, REQ-FLOW-04: a gold mine's rocks rise over the tiles behind it, so the per-tile overlay can leave most of a
+## mine on an explored-but-unwatched tile at full brightness (those tiles may still be in vision). Shade the mine by
+## its own tile instead: while that tile is only explored, draw it above the overlay, darkened to the same grey.
+## In vision or unexplored it is drawn exactly as before (normal depth, under the overlay).
+func _shade_by_own_tile(node: Node2D):
+	if not is_instance_valid(node) or not node.has_meta("tile_x"):
+		return
+	var tx := int(node.get_meta("tile_x"))
+	var ty := int(node.get_meta("tile_y"))
+	if tx < 0 or ty < 0 or tx >= map_width or ty >= map_height:
+		return
+	if not node.has_meta("base_z"):
+		node.set_meta("base_z", node.z_index)
+	var explored_only: bool = fog_state[tx][ty] == FOG_EXPLORED
+	node.modulate = EXPLORED_SHADE if explored_only else Color.WHITE
+	var parent_z: int = node.get_parent().z_index if node.get_parent() is CanvasItem else 0
+	node.z_index = above_fog_z() - parent_z if explored_only else int(node.get_meta("base_z"))
+
+## A z_index (relative to the map root) that draws above every fog tile, children's small offsets included.
+func above_fog_z() -> int:
+	var layer_z: int = get_parent().z_index if get_parent() is CanvasItem else 0
+	return layer_z + z_index + FOG_TILE_Z + 16
 
 func is_visible_at(world_pos: Vector2) -> bool:
 	var tile = _world_to_tile(world_pos)
