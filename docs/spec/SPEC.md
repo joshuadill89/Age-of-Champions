@@ -54,7 +54,7 @@ Status column (initial audit 2026-12-12; maintained by the planner agent): ✅ i
 |---|---|---|
 | REQ-VIL-01 | Villager costs 20 food; trained at the Town Center. | ✅ |
 | REQ-VIL-02 | Villagers gather resources. | ✅ |
-| REQ-VIL-03 | Villagers build and repair buildings. | 🟡 |
+| REQ-VIL-03 | Villagers build and repair buildings. Repair: tap a damaged building with villagers selected; costs half the build cost for a full repair (pro rata); construction speed; allowed under attack *(D-029)*; out of resources stops the repair, Town Center full repair 50 wood + 50 stone *(D-031)*. | 🟡 |
 | REQ-VIL-04 | Villagers garrison inside the Town Center when it is under attack or when commanded; on touch, the command is a **Garrison** button shown while villagers are selected (D-018). | 🟡 |
 
 ## 6. Buildings: general
@@ -91,12 +91,14 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 |---|---|---|---|
 | REQ-MIL-01 | All | Build/upgrade costs and the 5-champion cap above. | 🟡 |
 | REQ-WIZ-01 | Wizard's Tower | L1: Mages. L2: also Warlocks. *(D-008)* | ✅ |
-| REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s; 5 min cooldown. | ❌ |
+| REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s; 5 min cooldown. *(D-030: how spells are cast)* | ❌ |
+| REQ-WIZ-03 | Wizard's Tower | L2 spell **Mana Surge**: instantly resets all champions' ability cooldowns; 3 min cooldown. *(D-030)* | ❌ |
 | REQ-ARCH-01 | Archery Range | Creates Archers. | ✅ |
 | REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. | ❌ |
 | REQ-ARCH-03 | Archery Range | L3 spell **Farther Sight**: larger area, anywhere on the map; 5 min cooldown. | ❌ |
 | REQ-BARR-01 | Barracks | L1: Knights. L2: also Paladins, **only if a Sanctum has been built**. *(D-008)* | ✅ |
 | REQ-BARR-02 | Barracks | L3 spell **Unyielding**: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown. | ❌ |
+| REQ-BARR-03 | Barracks | L2 spell **Rally**: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown. *(D-030)* | ❌ |
 | REQ-THIEF-01 | Thieves Den | Creates Rogues. | ✅ |
 | REQ-THIEF-02 | Thieves Den | L2 spell **Invisibility**: selected champion cannot be attacked for 10 s; 3 min cooldown. | ❌ |
 | REQ-THIEF-03 | Thieves Den | L3 spell **Smoke Bomb**: all champions in a small area untargetable. Lasts **6 s**, cooldown **5 min** *(D-011)*. | ❌ |
@@ -155,7 +157,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-ENEMY-01 | Sporadic goblin raids attack the base after the player has had some time to build: first wave at **5 min**, then every **90 s** *(D-013)*. | ❌ |
-| REQ-ENEMY-02 | A goblin base with many goblins, goblin buildings, and a goblin boss unit. *(D-024)* | 🟡 |
+| REQ-ENEMY-02 | A goblin base with many goblins, goblin buildings, and a goblin boss unit. *(D-024)*. The base spawns on the east/west diagonal, ~830 px from the Town Center *(D-032)*. | 🟡 |
 | REQ-ENEMY-03 | Enemy aggro rises under the usual conditions (being attacked, units getting too close, etc.). | ✅ |
 
 ## 11. Out of scope for now

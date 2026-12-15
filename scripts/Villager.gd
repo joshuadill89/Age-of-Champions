@@ -265,10 +265,16 @@ func _update_action(delta):
 			if dist < 70:
 				waypoints.clear()
 				is_moving_to_target = false
-				build_target.add_construction_progress(build_rate * delta)
 				if build_target.build_state == 2:
-					build_target = null
-					set_state(State.IDLE)
+					# Repair (D-029): same rate as construction; stops at full HP or when unaffordable.
+					if not build_target.add_repair_progress(build_rate * delta):
+						build_target = null
+						set_state(State.IDLE)
+				else:
+					build_target.add_construction_progress(build_rate * delta)
+					if build_target.build_state == 2:
+						build_target = null
+						set_state(State.IDLE)
 			elif waypoints.is_empty():
 				_move_to_pos(build_target.global_position)
 
@@ -466,7 +472,10 @@ func get_status_text() -> String:
 				"stone": return "Mining Stone"
 				_:       return "Chopping Wood"
 		State.RETURNING:   return "Returning (%d %s)" % [carry_amount, carry_type.capitalize()]
-		State.BUILDING:    return "Building"
+		State.BUILDING:
+			if build_target and is_instance_valid(build_target) and build_target.get("build_state") == 2:
+				return "Repairing"
+			return "Building"
 		State.GARRISONING: return "Going to garrison"
 		State.GARRISONED:  return "Garrisoned"
 	return "Idle"
