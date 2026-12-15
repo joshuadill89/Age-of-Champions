@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_save_load", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3382,6 +3382,55 @@ func scenario_spell_rally():
 	check(absf(near.attack_speed_mult - base_as) < 0.01 and absf(near.move_speed - base_ms) < 0.5, "REQ-BARR-03",
 		"Rally wears off after 10 s (x%.2f, speed %.1f)" % [near.attack_speed_mult, near.move_speed])
 	check(sm.cooldown_left("rally") > 160.0, "REQ-BARR-03", "Rally is still cooling down after the effect ends")
+
+func scenario_spell_unyielding():
+	## REQ-BARR-02: Barracks L3 spell Unyielding: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown.
+	## Until the owner decides (#104), "+50% defense" = Plate blocks 50% more of each hit (30% -> 45%).
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var knight = _qa_champion(walkable_spot(tc.global_position, 140, 300))
+	var paladin = _qa_champion(walkable_spot(tc.global_position, 180, 340), Champion.ChampionClass.PALADIN)
+	var archer = _qa_champion(walkable_spot(tc.global_position, 220, 380), Champion.ChampionClass.ARCHER)
+	# The test hits come from a dummy goblin: on Hold, the champions don't go after it between hits.
+	for c in [knight, paladin, archer]:
+		c.set_stance("Hold")
+	var gob = _qa_dummy_goblin(walkable_spot(tc.global_position, 700, 950))
+	var bar = await _qa_building_at_level(7, 420, 2)
+	await tap_world(bar.global_position)
+	await frames(4)
+	var b := find_button("Unyielding")
+	check(b != null and b.disabled and b.text.contains("needs Lv3"), "REQ-BARR-02", "Barracks L2 lists Unyielding as locked (%s)" % (b.text if b else "missing"))
+	check(not sm.activate("unyielding"), "REQ-BARR-02", "Unyielding can't be cast at L2")
+	bar._finish_upgrade()
+	await tap_world(bar.global_position)
+	await frames(4)
+	b = find_button("Unyielding")
+	check(b != null and not b.disabled, "REQ-BARR-02", "Unyielding castable at Barracks L3")
+	var k0 := _seeded_hit(gob, knight, 20.0)
+	var p0 := _seeded_hit(gob, paladin, 20.0)
+	var a0 := _seeded_hit(gob, archer, 20.0)
+	Engine.time_scale = 1.0
+	check(await tap_button("Unyielding"), "REQ-BARR-02", "tap Unyielding")
+	await frames(2)
+	check(absf(sm.effect_left("unyielding") - 30.0) < 1.0 and absf(sm.cooldown_left("unyielding") - 300.0) < 2.0, "REQ-BARR-02",
+		"Unyielding lasts 30 s (%.1f) with a 5 min cooldown (%.1f)" % [sm.effect_left("unyielding"), sm.cooldown_left("unyielding")])
+	var k1 := _seeded_hit(gob, knight, 20.0)
+	var p1 := _seeded_hit(gob, paladin, 20.0)
+	var a1 := _seeded_hit(gob, archer, 20.0)
+	var expect := (1.0 - 0.45) / (1.0 - 0.30)
+	check(k0 > 0.0 and absf(k1 - k0 * expect) < 0.05 and p0 > 0.0 and absf(p1 - p0 * expect) < 0.05, "REQ-BARR-02",
+		"Knights and Paladins (Plate) block 45%% instead of 30%% (knight %.2f -> %.2f, paladin %.2f -> %.2f)" % [k0, k1, p0, p1])
+	check(absf(a1 - a0) < 0.01, "REQ-BARR-02", "an Archer (Leather) takes the same damage (%.2f -> %.2f)" % [a0, a1])
+	await frames(3)
+	var lb := find_button("Unyielding")
+	check(lb != null and lb.disabled and _is_cooldown_text(lb, "Unyielding"), "REQ-BARR-02", "Unyielding shows its cooldown (%s)" % (lb.text if lb else "missing"))
+	Engine.time_scale = speed
+	await wait(maxf(sm.effect_left("unyielding") - 3.0, 0.0))
+	check(sm.effect_left("unyielding") > 0.0, "REQ-BARR-02", "still active near the end (%.1f s left)" % sm.effect_left("unyielding"))
+	await wait_until(func(): return sm.effect_left("unyielding") == 0.0, 6.0)
+	var k2 := _seeded_hit(gob, knight, 20.0)
+	check(absf(k2 - k0) < 0.01, "REQ-BARR-02", "after 30 s the Knight takes normal damage again (%.2f, knight alive: %s)" % [k2, knight.state != Champion.State.DEAD])
+	check(sm.cooldown_left("unyielding") > 260.0, "REQ-BARR-02", "Unyielding still cooling down after the effect ends")
 
 func scenario_spell_save_load():
 	## D-030 / REQ-FLOW-08/09: running spell cooldowns are saved and restored.

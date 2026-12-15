@@ -22,12 +22,16 @@ const SPELLS := {
 	"farther_sight": {"name": "Farther Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 350.0, "duration": 10.0, "req": "REQ-ARCH-03"},
 	# Rally radius is not set by the spec or D-030; 160 px (about a small squad) until the owner decides.
+	# "+50% defense" is not mapped onto the damage formula by the spec; until the owner decides, Plate armor's
+	# damage reduction is multiplied by 1.5 (30% -> 45%).
+	"unyielding": {"name": "Unyielding", "building": Building.BuildingType.BARRACKS, "level": 3,
+		"cooldown": 300.0, "target": Target.INSTANT, "duration": 30.0, "bonus": 0.5, "req": "REQ-BARR-02"},
 	"rally": {"name": "Rally", "building": Building.BuildingType.BARRACKS, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 160.0, "duration": 10.0, "bonus": 0.3,
 		"req": "REQ-BARR-03"},
 }
 ## Display order in the Spells list and building panels.
-const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally"]
+const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally", "unyielding"]
 
 const AIM_COLOR := Color(1.0, 0.85, 0.3)
 const LIMIT_COLOR := Color(0.55, 0.85, 1.0)
@@ -103,6 +107,10 @@ func effect_left(id: String) -> float:
 ## REQ-WIZ-02: damage multiplier for magic damage while Arcane Might is active.
 func magic_damage_mult() -> float:
 	return 1.0 + float(SPELLS["arcane_might"]["bonus"]) if effect_left("arcane_might") > 0.0 else 1.0
+
+## REQ-BARR-02: multiplier for Plate armor's damage reduction while Unyielding is active.
+func plate_defense_mult() -> float:
+	return 1.0 + float(SPELLS["unyielding"]["bonus"]) if effect_left("unyielding") > 0.0 else 1.0
 
 func needs_aim(id: String) -> bool:
 	return SPELLS.has(id) and SPELLS[id]["target"] == Target.AREA
@@ -209,6 +217,7 @@ func cast(id: String, where: Vector2) -> bool:
 	match id:
 		"mana_surge": _cast_mana_surge()
 		"arcane_might": _cast_arcane_might()
+		"unyielding": _cast_unyielding()
 		"rally": _cast_rally(where)
 		"far_sight", "farther_sight": _cast_sight(id, where)
 		_: return false
@@ -242,6 +251,13 @@ func _cast_sight(id: String, where: Vector2):
 	var def: Dictionary = SPELLS[id]
 	reveals.append({"pos": where, "radius": float(def["radius"]), "left": float(def["duration"])})
 	_pulse(where, def["radius"], LIMIT_COLOR)
+
+## REQ-BARR-02: +50% defense for Plate-armor wearers for 30 s (CombatManager applies plate_defense_mult()).
+func _cast_unyielding():
+	effects["unyielding"] = float(SPELLS["unyielding"]["duration"])
+	for c in get_tree().get_nodes_in_group("champions"):
+		if _alive_champion(c) and c.get("armor_type") == "Plate":
+			_pulse(c.global_position, 40.0, Color(0.85, 0.85, 0.95))
 
 ## REQ-BARR-03: champions in the tapped area get +30% attack speed and movement speed for 10 s.
 func _cast_rally(where: Vector2):
