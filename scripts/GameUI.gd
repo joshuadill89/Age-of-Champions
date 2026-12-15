@@ -1108,7 +1108,7 @@ func _refresh_spell_button(b: Button):
 		b.text = "%s (needs Lv%d)" % [SpellManager.spell_name(id), int(SpellManager.SPELLS[id]["level"])]
 	else:
 		b.text = sm.button_text(id)
-	b.disabled = locked or cooling
+	b.disabled = locked or cooling or sm.block_reason(id) == "Select a champion"  # Invisibility (D-030)
 	b.modulate = SPELL_DIM if cooling else Color.WHITE
 
 func _update_spell_ui():

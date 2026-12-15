@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3581,6 +3581,104 @@ func scenario_spell_unyielding():
 	var k2 := _seeded_hit(gob, knight, 20.0)
 	check(absf(k2 - k0) < 0.01, "REQ-BARR-02", "after 30 s the Knight takes normal damage again (%.2f, knight alive: %s)" % [k2, knight.state != Champion.State.DEAD])
 	check(sm.cooldown_left("unyielding") > 260.0, "REQ-BARR-02", "Unyielding still cooling down after the effect ends")
+
+## A real goblin next to `c` that is attacking it (state ATTACK, target c).
+func _qa_attacker(c: Node) -> Node:
+	var g = Enemy.new()
+	g.enemy_type = Enemy.EnemyType.GOBLIN
+	main.get_units_layer().add_child(g)
+	g.global_position = c.global_position + Vector2(20, 0)
+	g.current_target = c
+	g.state = Enemy.State.ATTACK
+	g.max_health = 100000.0  # inside the Town Center's arrow range: it must survive the test
+	g.health = g.max_health
+	return g
+
+func scenario_spell_thieves_den():
+	## REQ-THIEF-02: Invisibility (Thieves Den L2): the selected champion cannot be attacked for 10 s; 3 min cooldown.
+	## D-030: it targets the selected champion and is greyed out when no champion is selected.
+	## REQ-THIEF-03 (D-011): Smoke Bomb (L3): all champions in a small area untargetable for 6 s; 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var den = await _qa_building_at_level(10, 300, 2)
+	var rogue = _qa_champion(walkable_spot(tc.global_position, 160, 320), Champion.ChampionClass.ROGUE)
+	var knight = _qa_champion(_spot_clear_of_enemies(tc.global_position, 450, 900, 450.0))  # far from the Rogue, not near goblins
+	for c in [rogue, knight]:
+		c.set_stance("Hold")  # stay put; the test goblins provoke them
+	var dummy = _qa_dummy_goblin(walkable_spot(tc.global_position, 700, 950))
+	await tap_world(den.global_position)
+	await frames(4)
+	var b := find_button("Invisibility")
+	var sbb := find_button("Smoke Bomb")
+	check(b != null and b.disabled, "REQ-THIEF-02", "with the Thieves Den selected (no champion), Invisibility is greyed out (D-030)")
+	check(sbb != null and sbb.disabled and sbb.text.contains("needs Lv3"), "REQ-THIEF-03", "Smoke Bomb locked at L2 (%s)" % (sbb.text if sbb else "missing"))
+	check(sm.block_reason("invisibility") == "Select a champion" and not sm.activate("invisibility"), "REQ-THIEF-02", "no champion selected: casting is refused")
+
+	# Select the Rogue, then cast from the HUD list.
+	await tap_world(rogue.global_position)
+	check(gm.get_selected_units() == [rogue], "REQ-THIEF-02", "tap selects the Rogue")
+	check(await _open_spells(), "REQ-THIEF-02", "open the Spells list")
+	await frames(3)
+	var lb := _list_button("Invisibility")
+	check(lb != null and not lb.disabled, "REQ-THIEF-02", "with a champion selected, Invisibility is castable")
+	var hit0 := _seeded_hit(dummy, rogue, 20.0)
+	var g = _qa_attacker(rogue)
+	await frames(2)
+	Engine.time_scale = 1.0
+	check(await tap_button("Invisibility"), "REQ-THIEF-02", "tap Invisibility")
+	var t_cast: float = gm.game_time
+	await frames(3)
+	check(rogue.is_untargetable and absf(sm.cooldown_left("invisibility") - 180.0) < 2.0, "REQ-THIEF-02",
+		"the selected Rogue is untargetable; 3 min cooldown (%.1f s)" % sm.cooldown_left("invisibility"))
+	check(knight.is_untargetable == false, "REQ-THIEF-02", "other champions are not affected")
+	check(_seeded_hit(dummy, rogue, 20.0) == 0.0 and hit0 > 0.0, "REQ-THIEF-02", "a hit on the invisible Rogue does nothing (was %.0f)" % hit0)
+	check(is_instance_valid(g) and g.current_target != rogue and g._find_nearest_player(400.0) != rogue, "REQ-THIEF-02", "the goblin attacking it drops it and won't pick it again")
+	if is_instance_valid(g):
+		g.queue_free()
+	await snap("spell_invisibility")
+	Engine.time_scale = speed
+	await wait_game_since(t_cast, 8.0)
+	check(rogue.is_untargetable, "REQ-THIEF-02", "still untargetable %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 10.0)
+	await wait_until(func(): return not rogue.is_untargetable, 2.0)
+	check(not rogue.is_untargetable and _seeded_hit(dummy, rogue, 20.0) > 0.0, "REQ-THIEF-02", "after 10 s it can be attacked again")
+
+	# Smoke Bomb at L3: area, 6 s.
+	den._finish_upgrade()
+	var buddy = _qa_champion(rogue.global_position + Vector2(40, 10), Champion.ChampionClass.ARCHER)
+	buddy.set_stance("Hold")
+	await frames(2)
+	await tap_world(den.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Smoke Bomb"), "REQ-THIEF-03", "tap Smoke Bomb at Thieves Den L3")
+	await frames(2)
+	check(sm.aiming == "smoke_bomb" and is_instance_valid(sm.aim_circle) and absf(sm.aim_circle.radius - SpellManager.SPELLS["smoke_bomb"]["radius"]) < 0.1,
+		"REQ-THIEF-03", "Smoke Bomb aims with a circle of its area")
+	await tap_world(rogue.global_position + Vector2(20, 5))
+	var t_smoke: float = gm.game_time
+	await frames(2)
+	check(rogue.is_untargetable and buddy.is_untargetable and not knight.is_untargetable, "REQ-THIEF-03", "champions in the area are untargetable, one far away is not")
+	check(absf(sm.cooldown_left("smoke_bomb") - 300.0) < 2.0, "REQ-THIEF-03", "Smoke Bomb cooldown is 5 min (%.1f s)" % sm.cooldown_left("smoke_bomb"))
+	await snap("spell_smoke_bomb")
+	Engine.time_scale = speed
+	await wait_game_since(t_smoke, 4.5)
+	check(buddy.is_untargetable, "REQ-THIEF-03", "still hidden %.1f s after the bomb" % (gm.game_time - t_smoke))
+	await wait_game_since(t_smoke, 6.0)
+	await wait_until(func(): return not buddy.is_untargetable, 2.0)
+	check(not buddy.is_untargetable and not rogue.is_untargetable, "REQ-THIEF-03", "after 6 s the smoke is gone (D-011)")
+
+	# Overlap: Smoke Bomb ending must not cut a running Invisibility short.
+	sm.cooldowns.erase("invisibility")
+	sm.cooldowns.erase("smoke_bomb")
+	await tap_world(rogue.global_position)
+	await _open_spells()
+	await tap_button("Invisibility")
+	var t_inv: float = gm.game_time
+	await tap_button("Smoke Bomb")
+	await tap_world(rogue.global_position)
+	await wait_game_since(t_inv, 7.5)
+	check(rogue.is_untargetable and not buddy.is_untargetable, "REQ-THIEF-02",
+		"when the smoke ends at 6 s the Rogue stays invisible (Invisibility runs 10 s); the Archer doesn't")
 
 func scenario_spell_save_load():
 	## D-030 / REQ-FLOW-08/09: running spell cooldowns are saved and restored.

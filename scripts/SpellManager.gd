@@ -6,7 +6,7 @@ class_name SpellManager
 ## is running carries on when the building is destroyed, and comes back with the spell once it is rebuilt and
 ## upgraded again (D-030). Cooldowns count game time and are saved with the game.
 
-enum Target { INSTANT, AREA }
+enum Target { INSTANT, AREA, CHAMPION }  # CHAMPION: the one selected champion (D-030, Invisibility)
 
 ## id -> definition. `req` is the spec requirement; `radius` only for AREA spells.
 const SPELLS := {
@@ -19,6 +19,11 @@ const SPELLS := {
 	"far_sight": {"name": "Far Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 200.0, "duration": 10.0, "limit_tc": true,
 		"req": "REQ-ARCH-02"},
+	"invisibility": {"name": "Invisibility", "building": Building.BuildingType.THIEVES_DEN, "level": 2,
+		"cooldown": 180.0, "target": Target.CHAMPION, "duration": 10.0, "req": "REQ-THIEF-02"},
+	# Smoke Bomb's "small area" is not sized by the spec; 120 px until the owner decides. 6 s / 5 min (D-011).
+	"smoke_bomb": {"name": "Smoke Bomb", "building": Building.BuildingType.THIEVES_DEN, "level": 3,
+		"cooldown": 300.0, "target": Target.AREA, "radius": 120.0, "duration": 6.0, "req": "REQ-THIEF-03"},
 	"farther_sight": {"name": "Farther Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 350.0, "duration": 10.0, "req": "REQ-ARCH-03"},
 	# Rally radius 160 px (owner, #104).
@@ -30,7 +35,7 @@ const SPELLS := {
 		"req": "REQ-BARR-03"},
 }
 ## Display order in the Spells list and building panels.
-const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally", "unyielding"]
+const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally", "unyielding", "invisibility", "smoke_bomb"]
 
 const AIM_COLOR := Color(1.0, 0.85, 0.3)
 const LIMIT_COLOR := Color(0.55, 0.85, 1.0)
@@ -124,7 +129,17 @@ func block_reason(id: String) -> String:
 		return "Cooling down"
 	if game_manager and (game_manager.game_won or game_manager.game_lost):
 		return "Game over"
+	if SPELLS[id]["target"] == Target.CHAMPION and selected_champion() == null:
+		return "Select a champion"
 	return ""
+
+## D-030 (Invisibility): the champion the player has selected, when exactly one is selected and alive.
+func selected_champion() -> Node:
+	if game_manager == null:
+		return null
+	var champs: Array = game_manager.get_selected_units().filter(
+		func(u): return u != null and u.is_in_group("champions") and _alive_champion(u))
+	return champs[0] if champs.size() == 1 else null
 
 ## Button text: the name, plus the seconds left while cooling down (D-030).
 func button_text(id: String) -> String:
@@ -217,6 +232,8 @@ func cast(id: String, where: Vector2) -> bool:
 		"mana_surge": _cast_mana_surge()
 		"arcane_might": _cast_arcane_might()
 		"unyielding": _cast_unyielding()
+		"invisibility": _cast_invisibility()
+		"smoke_bomb": _cast_smoke_bomb(where)
 		"rally": _cast_rally(where)
 		"far_sight", "farther_sight": _cast_sight(id, where)
 		_: return false
@@ -257,6 +274,20 @@ func _cast_unyielding():
 	for c in get_tree().get_nodes_in_group("champions"):
 		if _alive_champion(c) and c.get("armor_type") == "Plate":
 			_pulse(c.global_position, 40.0, Color(0.85, 0.85, 0.95))
+
+## REQ-THIEF-02: the selected champion cannot be attacked for 10 s.
+func _cast_invisibility():
+	var c := selected_champion()
+	c.add_timed_buff("untargetable", 0.0, float(SPELLS["invisibility"]["duration"]))
+	_pulse(c.global_position, 40.0, Color(0.6, 0.6, 0.7))
+
+## REQ-THIEF-03: all champions in a small area cannot be attacked for 6 s.
+func _cast_smoke_bomb(where: Vector2):
+	var def: Dictionary = SPELLS["smoke_bomb"]
+	for c in get_tree().get_nodes_in_group("champions"):
+		if _alive_champion(c) and c.global_position.distance_to(where) <= float(def["radius"]):
+			c.add_timed_buff("untargetable", 0.0, float(def["duration"]))
+	_pulse(where, def["radius"], Color(0.55, 0.55, 0.6))
 
 ## REQ-BARR-03: champions in the tapped area get +30% attack speed and movement speed for 10 s.
 func _cast_rally(where: Vector2):
