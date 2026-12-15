@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_rally", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_rally", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1133,7 +1133,7 @@ func _check_touch_targets(where: String):
 	var tiny_font: Array[String] = []
 	var n := 0
 	for b in visible_buttons():
-		if not (b is Button) or not is_instance_valid(b):
+		if not (b is Button) or not is_instance_valid(b) or _scrolled_out(b):
 			continue
 		n += 1
 		var r: Rect2 = b.get_global_rect()
@@ -1147,6 +1147,15 @@ func _check_touch_targets(where: String):
 	check(n > 0 and small.is_empty(), "REQ-CORE-02", "%s: %d buttons, all >= 48 px (too small: %s)" % [where, n, small])
 	check(off.is_empty(), "REQ-CORE-02", "%s: all buttons fully on screen (off: %s)" % [where, off])
 	check(tiny_font.is_empty(), "REQ-CORE-02", "%s: button text >= %d (too small: %s)" % [where, MIN_BTN_FONT, tiny_font])
+
+## True when `b` sits in a ScrollContainer and is scrolled out of its view (reached by scrolling, not on screen).
+func _scrolled_out(b: Control) -> bool:
+	var p := b.get_parent()
+	while p:
+		if p is ScrollContainer:
+			return not p.get_global_rect().grow(1.0).encloses(b.get_global_rect())
+		p = p.get_parent()
+	return false
 
 func scenario_touch_targets():
 	var tc := town_center()
@@ -3765,3 +3774,80 @@ func scenario_start_resources():
 	var forests := sizes.filter(func(s): return s >= 3).size()
 	check(forests >= 2, "REQ-RES-04", "at least 2 forests (3+ trees) within 15 tiles of the start (got %d; group sizes %s)" % [forests, sizes])
 	await snap("start_resources")
+
+func _spell_icon_tex(b: Button) -> Texture2D:
+	var icon = b.get_node_or_null("SpellIcon") if b else null
+	return icon.texture if icon else null
+
+func scenario_spell_icons():
+	## D-033: every spell button shows its pixel-art icon (keyed by spell id), flush left with the name beside it;
+	## a cooling-down spell is greyed with the seconds shown; the Spells list scrolls by touch drag, and a drag
+	## never casts the spell under the finger.
+	var sm = gm.spell_manager
+	for id in SpellManager.SPELLS:
+		check(ResourceLoader.exists("res://assets/ui/spell_icons/%s.png" % id), "REQ-WIZ-03", "spell '%s' has an icon file (D-033)" % id)
+	var wiz = await _qa_building_at_level(9, 260, 3)
+	var bar = await _qa_building_at_level(7, 420, 2)
+	await tap_world(wiz.global_position)
+	await frames(4)
+	var pb := find_button("Mana Surge")
+	var ic = pb.get_node_or_null("SpellIcon") if pb else null
+	check(ic != null and ic.texture != null and ic.size.y >= TOUCH_MIN and pb.size.y >= ic.size.y, "REQ-WIZ-03",
+		"Wizard's Tower panel: Mana Surge shows its icon, filling the button's height (%s)" % (str(ic.size) if ic else "no icon"))
+	check(ic != null and ic.global_position.x - pb.global_position.x < 2.0 and pb.text == "Mana Surge", "REQ-WIZ-03", "the icon is flush left and the name stays on the button")
+	_check_touch_targets("Wizard's Tower panel with spell icons")
+	await snap("spell_icons_panel")
+
+	check(await _open_spells(), "REQ-WIZ-03", "open the Spells list")
+	await frames(3)
+	var listed: Array = sm.unlocked_spells()
+	var with_icon := 0
+	for id in listed:
+		var lb := _list_button(SpellManager.spell_name(id))
+		if lb and _spell_icon_tex(lb) != null:
+			with_icon += 1
+	check(listed.size() >= 3 and with_icon == listed.size(), "REQ-WIZ-03", "every listed spell has its icon (%d/%d)" % [with_icon, listed.size()])
+	var t_ready := _spell_icon_tex(_list_button("Mana Surge"))
+	_check_touch_targets("Spells list with icons")
+	await snap("spell_icons_list")
+
+	# Cooldown: greyed icon with the seconds on it, same seconds as the button text.
+	await tap_button("Mana Surge")
+	check(sm.cooldown_left("mana_surge") > 170.0, "REQ-WIZ-03", "Mana Surge cast from the list")
+	await _open_spells()
+	await frames(3)
+	var cb := _list_button("Mana Surge")
+	var secs: Label = cb.get_node_or_null("SpellIcon/CooldownSecs") if cb else null
+	check(cb != null and cb.disabled and _is_cooldown_text(cb, "Mana Surge") and _spell_icon_tex(cb) != t_ready, "REQ-WIZ-03",
+		"cooling down: the icon is greyed (%s)" % (cb.text if cb else "missing"))
+	check(secs != null and secs.visible and cb.text.ends_with("(%s)" % secs.text), "REQ-WIZ-03",
+		"the seconds left show on the icon (%s)" % (secs.text if secs else "missing"))
+	await snap("spell_icons_cooldown")
+
+	# Scrolling: cap the list's height so these few spells overflow it (a full list does on a phone).
+	ui.spells_list_max_h = 140.0
+	await frames(4)
+	var sc: ScrollContainer = ui.spells_scroll
+	var bar_v := sc.get_v_scroll_bar()
+	check(bar_v.max_value - bar_v.page > 10.0, "REQ-CORE-02", "a list taller than its space scrolls (%d of %d px shown)" % [bar_v.page, bar_v.max_value])
+	var r := sc.get_global_rect()
+	var from := Vector2(r.get_center().x, r.end.y - 20)
+	var casts0: int = sm.casts.values().reduce(func(a, v): return a + v, 0)
+	var aim0: bool = sm.is_aiming()
+	await swipe(from, from - Vector2(0, 100))
+	await frames(3)
+	var casts1: int = sm.casts.values().reduce(func(a, v): return a + v, 0)
+	check(sc.scroll_vertical > 30, "REQ-CORE-02", "dragging a finger up the list scrolls it (%d px)" % sc.scroll_vertical)
+	check(casts1 == casts0 and sm.is_aiming() == aim0 and _spells_panel_open(), "REQ-CORE-02", "the drag cast nothing and the list stays open")
+	await snap("spell_icons_scrolled")
+	# A plain tap on a row that scrolled into view still casts it.
+	var rb := _list_button("Rally")
+	var rr: Rect2 = rb.get_global_rect() if rb else Rect2()
+	check(rb != null and r.grow(1.0).encloses(rr), "REQ-CORE-02", "Rally scrolled into view")
+	if rb:
+		await tap_screen(rr.get_center())
+		await frames(2)
+	check(sm.is_aiming() and sm.aiming == "rally", "REQ-BARR-03", "a tap after scrolling casts the spell (Rally aims)")
+	sm.cancel_aim()
+	ui.spells_list_max_h = 0.0
+	await frames(2)
