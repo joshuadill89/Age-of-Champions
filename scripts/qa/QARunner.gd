@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1106,6 +1106,66 @@ func scenario_other_stances_unchanged():
 			if is_instance_valid(n):
 				n.queue_free()
 		await frames(5)
+
+func scenario_healer_priority():
+	## #132, D-037: the Healer heals hurt champions in the order Tank -> DPS ->
+	## other Healers -> itself, and villagers only when no champion needs healing
+	## (REQ-ROLE-HEALER). Within 170 px; allies count as hurt below 95 %, the
+	## Healer itself below 80 %.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 380)
+	gm.update_population_cap(5)  # room for the 4 test champions
+	var priest = _qa_champion(spot, Champion.ChampionClass.PRIEST)
+	priest.set_role("Healer")
+	var tank = _qa_champion(spot + Vector2(60, 0))
+	tank.set_role("Tank")
+	var dps = _qa_champion(spot + Vector2(-60, 0), Champion.ChampionClass.ARCHER)
+	dps.set_role("DPS")
+	var other = _qa_champion(spot + Vector2(0, 50), Champion.ChampionClass.PRIEST)
+	other.set_role("Healer")
+	var vil: Node = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v.is_inside_tree() and main.is_ancestor_of(v):
+			vil = v; break
+	if not check(vil != null, "REQ-ROLE-HEALER", "a starting villager exists"):
+		return
+	vil.global_position = spot + Vector2(0, -50)
+	# Only the tested Healer acts: the others stand still and don't heal.
+	for n in [tank, dps, other, vil]:
+		n.set_process(false)
+	for c in [priest, tank, dps, other]:
+		c.max_health = 1000.0
+	vil.max_health = 1000.0
+	var set_hp := func(fr: Dictionary):
+		for n in fr:
+			n.health = n.max_health * float(fr[n])
+	# Each case: HP fractions, the expected first target, its label.
+	var cases := [
+		[{tank: 0.70, dps: 0.40, other: 0.30, priest: 0.50, vil: 0.20}, tank, "the Tank (70 %) before a DPS at 40 %, another Healer, itself and a villager"],
+		[{tank: 1.00, dps: 0.60, other: 0.30, priest: 0.50, vil: 0.20}, dps, "the DPS with no hurt Tank"],
+		[{tank: 1.00, dps: 1.00, other: 0.60, priest: 0.50, vil: 0.20}, other, "another Healer once Tank and DPS are fine"],
+		[{tank: 1.00, dps: 1.00, other: 1.00, priest: 0.50, vil: 0.20}, priest, "itself once no other champion is hurt"],
+		[{tank: 1.00, dps: 1.00, other: 1.00, priest: 0.90, vil: 0.20}, vil, "a villager only when no champion needs healing"],
+	]
+	for c in cases:
+		set_hp.call(c[0])
+		priest.current_target = null
+		priest.ai_search_timer = 0.0
+		var target: Node = c[1]
+		var hp0: float = target.health
+		await frames(3)
+		check(priest.current_target == target, "REQ-ROLE-HEALER",
+			"D-037: the Healer heals %s (picked %s)" % [c[2], priest.current_target.name if is_instance_valid(priest.current_target) else "nobody"])
+		var ok := await wait_until(func(): return target.health > hp0, 5.0)
+		check(ok, "REQ-ROLE-HEALER", "that unit's HP rises (%.0f -> %.0f)" % [hp0, target.health])
+	# The Tank out of range (> 170 px) is skipped for the hurt DPS in range.
+	tank.global_position = spot + Vector2(260, 0)
+	set_hp.call({tank: 0.50, dps: 0.60, other: 1.00, priest: 1.00, vil: 1.00})
+	priest.current_target = null
+	priest.ai_search_timer = 0.0
+	await frames(3)
+	check(priest.current_target == dps, "REQ-ROLE-HEALER", "a hurt Tank beyond 170 px is skipped for a hurt DPS in range (picked %s)" % (priest.current_target.name if is_instance_valid(priest.current_target) else "nobody"))
+	await snap("healer_priority")
 
 func scenario_goblin_raid_attacks():
 	## Owner playtest: raiding goblins walked around the Town Center without

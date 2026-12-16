@@ -709,21 +709,38 @@ func _find_tanked_enemy() -> Node:
 				return t
 	return null
 
+## Whom the Healer heals (REQ-ROLE-HEALER, D-037): a hurt champion in the order
+## Tank -> DPS -> other Healers -> itself; villagers only when no champion needs
+## healing. Within a group the lowest HP fraction wins. Allies count as hurt
+## below 95 %, the Healer itself below 80 %; only units within `max_dist`.
 func _find_lowest_ally(max_dist: float) -> Node:
-	var lowest: Node = null
-	var lowest_frac = 0.95  # Only heal if below 95%
+	const RANK_SELF := 3
+	const RANK_VILLAGER := 4
+	var best: Node = null
+	var best_rank := RANK_VILLAGER + 1
+	var best_frac := 1.0
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		if not is_instance_valid(unit): continue
 		var hp = unit.get("health") if unit.get("health") != null else 0.0
 		var mhp = unit.get("max_health") if unit.get("max_health") != null else 1.0
 		if mhp <= 0: continue
 		var frac = hp / mhp
-		if frac < lowest_frac and global_position.distance_to(unit.global_position) <= max_dist:
-			lowest_frac = frac; lowest = unit
-	# Self heal as fallback
-	if lowest == null and health / max_health < 0.8:
-		return self
-	return lowest
+		var rank: int
+		if unit == self:
+			if frac >= 0.8: continue
+			rank = RANK_SELF
+		else:
+			if frac >= 0.95 or global_position.distance_to(unit.global_position) > max_dist: continue
+			if unit.is_in_group("champions"):
+				match unit.get("current_role"):
+					"Tank": rank = 0
+					"DPS": rank = 1
+					_: rank = 2  # another Healer
+			else:
+				rank = RANK_VILLAGER
+		if rank < best_rank or (rank == best_rank and frac < best_frac):
+			best = unit; best_rank = rank; best_frac = frac
+	return best
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Movement
