@@ -230,7 +230,10 @@ func _ai_dps():
 				current_target = _find_tanked_enemy()
 				if not is_instance_valid(current_target):
 					if stance == "Aggressive":
-						current_target = _find_nearest_enemy(attack_range * 2.5)
+						# REQ-STANCE-AGG: ranged champions start fights only within their attack
+						# range; melee DPS use the aggro distance of 2.5x attack range (D-037).
+						var aggro := attack_range if damage_type in ["Ranged", "Magic"] else attack_range * 2.5
+						current_target = _find_nearest_enemy(aggro)
 					else:
 						current_target = _find_nearest_enemy(attack_range * 1.5)
 		elif stance != "Defensive" and current_target != null and current_target.is_in_group("enemy_buildings"):

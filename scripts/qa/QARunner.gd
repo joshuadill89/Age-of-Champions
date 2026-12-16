@@ -2728,7 +2728,8 @@ func _walkable_any(near: Vector2, min_d: float, max_d: float) -> Vector2:
 func scenario_stances():
 	## What defensive_stance / other_stances_unchanged don't cover: stances are set through the real
 	## stance buttons on the champion panel (touch), a Hold champion stays put while attacked from out of
-	## reach (REQ-STANCE-HOLD), and an Aggressive champion engages beyond its attack range (REQ-STANCE-AGG).
+	## reach (REQ-STANCE-HOLD), an Aggressive melee champion engages beyond its attack range, and an
+	## Aggressive ranged champion only within its attack range (REQ-STANCE-AGG, #134).
 	var tc := town_center()
 	var k = load("res://scripts/Champion.gd").new()
 	k.champion_class = 1  # Knight (melee)
@@ -2777,6 +2778,35 @@ func scenario_stances():
 	check(ok, "REQ-STANCE-AGG", "an Aggressive champion attacks a nearby enemy unprovoked (%d px away at start; goblin hp %.0f -> %.0f)" % [int(rng_ * 1.8), ghp0, g.health])
 	g.queue_free()
 	k.queue_free()
+	await frames(3)
+
+	# #134: an Aggressive ranged champion attacks enemies within its attack range only (REQ-STANCE-AGG).
+	var a = _qa_champion(walkable_spot(tc.global_position, 220, 450), Champion.ChampionClass.ARCHER)
+	await frames(5)
+	# (set_stance_by_touch captured the Knight, so tap the Archer and its button here)
+	if not gm.get_selected_units().has(a):
+		await tap_world(a.global_position)
+	ok = await tap_button("Aggressive")
+	await frames(3)
+	ok = ok and a.stance == "Aggressive"
+	if not check(ok, "REQ-STANCE-AGG", "Aggressive button sets the Archer's stance (stance=%s)" % a.stance):
+		a.queue_free()
+		return
+	var arng: float = a.attack_range
+	var a_start: Vector2 = a.global_position
+	g = _qa_dummy_goblin(walkable_spot(a_start, arng * 1.45, arng * 1.55))
+	var far_d: float = a_start.distance_to(g.global_position)
+	ghp0 = g.health
+	await wait(4.0)
+	check(g.health == ghp0 and not is_instance_valid(a.current_target) and a.global_position.distance_to(a_start) < 16.0, "REQ-STANCE-AGG",
+		"an Aggressive Archer does not start a fight with a goblin at %d px (%.1fx its %d px range; goblin hp %.0f -> %.0f, moved %d px)" % [int(far_d), far_d / arng, int(arng), ghp0, g.health, int(a.global_position.distance_to(a_start))])
+	g.global_position = a.global_position + (g.global_position - a.global_position).normalized() * arng * 0.7
+	ok = await wait_until(func(): return g.health < ghp0, 10.0)
+	await snap("stance_aggressive_ranged")
+	check(ok, "REQ-STANCE-AGG", "an Aggressive Archer attacks a goblin inside its range (%d px; goblin hp %.0f -> %.0f)" % [int(arng * 0.7), ghp0, g.health])
+	g.queue_free()
+	a.queue_free()
+	gm.update_population(-1)
 
 func scenario_role_levels():
 	## #131 / REQ-CMB-01: the champion panel shows a level and a progress bar for every Role, not only the
