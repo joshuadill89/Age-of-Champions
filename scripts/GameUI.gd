@@ -39,7 +39,6 @@ var spells_button: Button = null
 var spells_panel: PanelContainer = null
 var spells_list: VBoxContainer = null
 var spells_scroll: ScrollContainer = null
-var spells_list_max_h := 0.0  # > 0: cap the list's height (QA uses it to make a short list scroll); 0 = fit the screen
 var aim_banner: PanelContainer = null
 var aim_label: Label = null
 var _spells_sig := "?"  # unlocked spells the list was built for; "?" = rebuild
@@ -1062,6 +1061,7 @@ func _create_spell_ui():
 	var sm = _spell_manager()
 	if sm:
 		sm.aiming_changed.connect(_on_spell_aiming_changed)
+		sm.aim_refused.connect(func(id, reason): _show_resource_msg("%s: %s" % [SpellManager.spell_name(id), reason]))
 	apply_safe_area()
 
 func _on_spells_pressed():
@@ -1091,7 +1091,7 @@ func _on_spell_aiming_changed(id: String):
 		aim_banner.offset_left = -w / 2.0
 		aim_banner.offset_right = w / 2.0
 
-## The spell's icon texture, or its greyed-out version for a spell that is cooling down or locked. Cached.
+## The spell's icon texture, or its greyed-out version for a spell that can't be cast now. Cached.
 func _spell_icon(id: String, grey: bool) -> Texture2D:
 	var key := id + (":grey" if grey else "")
 	if _spell_icons.has(key):
@@ -1199,11 +1199,12 @@ func _refresh_spell_button(b: Button):
 		b.text = "%s (needs Lv%d)" % [SpellManager.spell_name(id), int(SpellManager.SPELLS[id]["level"])]
 	else:
 		b.text = sm.button_text(id)
-	b.disabled = locked or cooling
+	var no_target: bool = sm.block_reason(id) == "Select a champion"  # Invisibility (D-030)
+	b.disabled = locked or cooling or no_target
 	b.modulate = SPELL_DIM if cooling else Color.WHITE
 	var icon: TextureRect = b.get_node_or_null("SpellIcon")
 	if icon:
-		icon.texture = _spell_icon(id, locked or cooling)
+		icon.texture = _spell_icon(id, b.disabled)
 		var secs: Label = icon.get_node("CooldownSecs")
 		secs.visible = cooling and not locked
 		if secs.visible:
@@ -1228,10 +1229,8 @@ func _update_spell_ui():
 ## The list is as tall as its rows, up to what fits on screen under the HUD; beyond that it scrolls.
 func _fit_spells_scroll():
 	var want: float = spells_list.get_combined_minimum_size().y
-	var cap := spells_list_max_h
-	if cap <= 0.0:
-		var others: float = spells_panel.get_combined_minimum_size().y - spells_scroll.custom_minimum_size.y
-		cap = get_viewport_rect().size.y - spells_panel.offset_top - 8.0 - others
+	var others: float = spells_panel.get_combined_minimum_size().y - spells_scroll.custom_minimum_size.y
+	var cap: float = get_viewport_rect().size.y - spells_panel.offset_top - 8.0 - others
 	var h := maxf(minf(want, cap), float(TOUCH_MIN))
 	if absf(spells_scroll.custom_minimum_size.y - h) > 0.5:
 		spells_scroll.custom_minimum_size.y = h

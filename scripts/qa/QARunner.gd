@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_rally", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3375,6 +3375,95 @@ func scenario_spell_arcane_might():
 	check(absf(mage2 - mage0) < 0.01, "REQ-WIZ-02", "after 30 s the Mage's damage is back to normal (%.1f)" % mage2)
 	check(sm.cooldown_left("arcane_might") > 260.0, "REQ-WIZ-02", "Arcane Might still cooling down after the effect ends")
 
+## A point on the map `min_d`..`max_d` from `near` that is still black fog (never explored).
+func _hidden_spot(near: Vector2, min_d: float, max_d: float) -> Vector2:
+	var mg = gm.map_generator
+	for ring in range(int(min_d), int(max_d), 20):
+		for a in range(0, 360, 15):
+			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
+			var t: Vector2i = mg.world_to_tile(p)
+			if t.x >= 2 and t.y >= 2 and t.x < 38 and t.y < 38 and not fog_explored(p):
+				return p
+	return Vector2.INF
+
+func scenario_spell_far_sight():
+	## REQ-ARCH-02: Far Sight reveals a tapped area near the base (D-030: within ~1/3 of the map of the Town
+	## Center, shown as a circle while aiming) and removes the fog for 10 s; 3 min cooldown.
+	## REQ-ARCH-03: Farther Sight: larger area, anywhere on the map; 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var arch = await _qa_building(8, 300)  # Archery Range L1
+	await tap_world(arch.global_position)
+	await frames(4)
+	var b := find_button("Far Sight")
+	check(b != null and b.disabled and b.text.contains("needs Lv2"), "REQ-ARCH-02", "Archery Range L1 lists Far Sight as locked (%s)" % (b.text if b else "missing"))
+	arch._finish_upgrade()
+	await tap_world(arch.global_position)
+	await frames(4)
+	b = find_button("Far Sight")
+	var fb := find_button("Farther Sight")
+	check(b != null and not b.disabled, "REQ-ARCH-02", "Far Sight castable at Archery Range L2")
+	check(fb != null and fb.disabled and fb.text.contains("needs Lv3"), "REQ-ARCH-03", "Farther Sight locked at L2 (%s)" % (fb.text if fb else "missing"))
+
+	var limit: float = SpellManager.FAR_SIGHT_LIMIT
+	var inside := _hidden_spot(tc.global_position, 450.0, limit - 120.0)
+	var outside := _hidden_spot(tc.global_position, limit + 120.0, limit + 600.0)
+	if not check(inside.is_finite() and outside.is_finite(), "REQ-ARCH-02", "found black-fog spots inside (%s) and outside (%s) Far Sight's reach" % [inside, outside]):
+		return
+	var dummy = _qa_dummy_goblin(inside)
+	await frames(3)
+	check(not dummy.visible and not gm.fog_of_war.is_visible_at(inside), "REQ-ARCH-02", "a goblin in black fog is hidden before the cast")
+
+	Engine.time_scale = 1.0
+	check(await tap_button("Far Sight"), "REQ-ARCH-02", "tap Far Sight")
+	await frames(2)
+	check(sm.aiming == "far_sight" and is_instance_valid(sm.limit_circle) and absf(sm.limit_circle.radius - limit) < 0.1
+		and sm.limit_circle.global_position.distance_to(tc.global_position) < 1.0, "REQ-ARCH-02",
+		"while aiming, a circle of %.0f px around the Town Center shows Far Sight's reach (D-030)" % limit)
+	camera.position = tc.global_position
+	camera.zoom = Vector2(0.4, 0.4)
+	await frames(3)
+	await snap("spell_far_sight_aiming")
+	camera.zoom = Vector2.ONE
+	await tap_world(outside)
+	await frames(2)
+	check(sm.aiming == "far_sight" and sm.casts.get("far_sight", 0) == 0 and ui.resource_msg_panel.visible, "REQ-ARCH-02",
+		"a tap outside the reach casts nothing, says why ('%s') and keeps aiming" % ui.resource_msg_label.text)
+	await tap_world(inside)
+	await frames(3)
+	check(sm.casts.get("far_sight", 0) == 1 and not sm.is_aiming() and not is_instance_valid(sm.limit_circle), "REQ-ARCH-02", "a tap inside the reach casts Far Sight")
+	check(gm.fog_of_war.is_visible_at(inside) and dummy.visible, "REQ-ARCH-02", "the area is revealed and the goblin there shows")
+	check(absf(sm.cooldown_left("far_sight") - 180.0) < 2.0, "REQ-ARCH-02", "Far Sight cooldown is 3 min (%.1f s)" % sm.cooldown_left("far_sight"))
+	await snap("spell_far_sight_revealed")
+	Engine.time_scale = speed
+	# Timed from the reveal's own remaining game time, so frames spent on the checks above don't count.
+	var left: float = sm.reveals[0]["left"] if not sm.reveals.is_empty() else 0.0
+	await wait(maxf(left - 2.0, 0.0))
+	check(gm.fog_of_war.is_visible_at(inside), "REQ-ARCH-02", "still revealed 2 s before the end (%.1f s left)" % (sm.reveals[0]["left"] if not sm.reveals.is_empty() else 0.0))
+	await wait_until(func(): return not gm.fog_of_war.is_visible_at(inside), 4.0)
+	check(not gm.fog_of_war.is_visible_at(inside) and gm.fog_of_war.is_explored_at(inside) and not dummy.visible, "REQ-ARCH-02",
+		"after 10 s the fog returns (explored, goblin hidden again)")
+
+	# Farther Sight at L3: anywhere, larger area.
+	arch._finish_upgrade()
+	var far := _hidden_spot(tc.global_position, limit + 150.0, limit + 700.0)
+	if not check(far.is_finite(), "REQ-ARCH-03", "found a black-fog spot beyond Far Sight's reach (%s)" % far):
+		return
+	await tap_world(arch.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Farther Sight"), "REQ-ARCH-03", "tap Farther Sight at Archery Range L3")
+	await frames(2)
+	check(sm.aiming == "farther_sight" and not is_instance_valid(sm.limit_circle), "REQ-ARCH-03", "Farther Sight shows no reach limit")
+	await tap_world(far)
+	await frames(3)
+	# Fog reveals tiles within the radius in tile space: an iso ellipse, widest horizontally. Test sideways, toward
+	# the base (on the map), past what Far Sight's 200 px would reach.
+	var edge: Vector2 = far + Vector2(signf(tc.global_position.x - far.x) * (SpellManager.SPELLS["farther_sight"]["radius"] - 60.0), 0)
+	check(sm.casts.get("farther_sight", 0) == 1 and gm.fog_of_war.is_visible_at(far), "REQ-ARCH-03", "Farther Sight reveals a spot beyond Far Sight's reach")
+	check(gm.fog_of_war.is_visible_at(edge), "REQ-ARCH-03", "its area is larger than Far Sight's (%.0f px from the centre is revealed)" % far.distance_to(edge))
+	check(absf(sm.cooldown_left("farther_sight") - 300.0) < 2.0, "REQ-ARCH-03", "Farther Sight cooldown is 5 min (%.1f s)" % sm.cooldown_left("farther_sight"))
+	Engine.time_scale = speed
+
 func scenario_spell_rally():
 	## REQ-BARR-03: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown.
 	## D-030: area spells: tap the spell, then tap the map; a circle previews the area; Cancel backs out.
@@ -3452,6 +3541,317 @@ func scenario_spell_rally():
 	check(absf(near.attack_speed_mult - base_as) < 0.01 and absf(near.move_speed - base_ms) < 0.5, "REQ-BARR-03",
 		"Rally wears off after 10 s (x%.2f, speed %.1f, %.1f s after the cast)" % [near.attack_speed_mult, near.move_speed, gm.game_time - t_cast])
 	check(sm.cooldown_left("rally") > 160.0, "REQ-BARR-03", "Rally is still cooling down after the effect ends")
+
+func scenario_spell_unyielding():
+	## REQ-BARR-02: Barracks L3 spell Unyielding: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown.
+	## Owner (#104: 8A 9A): "+50% defense" = Plate blocks 50% more of each hit (30% -> 45%), every Plate champion.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var knight = _qa_champion(walkable_spot(tc.global_position, 140, 300))
+	var paladin = _qa_champion(walkable_spot(tc.global_position, 180, 340), Champion.ChampionClass.PALADIN)
+	var archer = _qa_champion(walkable_spot(tc.global_position, 220, 380), Champion.ChampionClass.ARCHER)
+	# The test hits come from a dummy goblin: on Hold, the champions don't go after it between hits.
+	for c in [knight, paladin, archer]:
+		c.set_stance("Hold")
+	var gob = _qa_dummy_goblin(walkable_spot(tc.global_position, 700, 950))
+	var bar = await _qa_building_at_level(7, 420, 2)
+	await tap_world(bar.global_position)
+	await frames(4)
+	var b := find_button("Unyielding")
+	check(b != null and b.disabled and b.text.contains("needs Lv3"), "REQ-BARR-02", "Barracks L2 lists Unyielding as locked (%s)" % (b.text if b else "missing"))
+	check(not sm.activate("unyielding"), "REQ-BARR-02", "Unyielding can't be cast at L2")
+	bar._finish_upgrade()
+	await tap_world(bar.global_position)
+	await frames(4)
+	b = find_button("Unyielding")
+	check(b != null and not b.disabled, "REQ-BARR-02", "Unyielding castable at Barracks L3")
+	var k0 := _seeded_hit(gob, knight, 20.0)
+	var p0 := _seeded_hit(gob, paladin, 20.0)
+	var a0 := _seeded_hit(gob, archer, 20.0)
+	Engine.time_scale = 1.0
+	check(await tap_button("Unyielding"), "REQ-BARR-02", "tap Unyielding")
+	await frames(2)
+	check(absf(sm.effect_left("unyielding") - 30.0) < 1.0 and absf(sm.cooldown_left("unyielding") - 300.0) < 2.0, "REQ-BARR-02",
+		"Unyielding lasts 30 s (%.1f) with a 5 min cooldown (%.1f)" % [sm.effect_left("unyielding"), sm.cooldown_left("unyielding")])
+	var k1 := _seeded_hit(gob, knight, 20.0)
+	var p1 := _seeded_hit(gob, paladin, 20.0)
+	var a1 := _seeded_hit(gob, archer, 20.0)
+	var expect := (1.0 - 0.45) / (1.0 - 0.30)
+	check(k0 > 0.0 and absf(k1 - k0 * expect) < 0.05 and p0 > 0.0 and absf(p1 - p0 * expect) < 0.05, "REQ-BARR-02",
+		"Knights and Paladins (Plate) block 45%% instead of 30%% (knight %.2f -> %.2f, paladin %.2f -> %.2f)" % [k0, k1, p0, p1])
+	check(absf(a1 - a0) < 0.01, "REQ-BARR-02", "an Archer (Leather) takes the same damage (%.2f -> %.2f)" % [a0, a1])
+	await frames(3)
+	var lb := find_button("Unyielding")
+	check(lb != null and lb.disabled and _is_cooldown_text(lb, "Unyielding"), "REQ-BARR-02", "Unyielding shows its cooldown (%s)" % (lb.text if lb else "missing"))
+	Engine.time_scale = speed
+	await wait(maxf(sm.effect_left("unyielding") - 3.0, 0.0))
+	check(sm.effect_left("unyielding") > 0.0, "REQ-BARR-02", "still active near the end (%.1f s left)" % sm.effect_left("unyielding"))
+	await wait_until(func(): return sm.effect_left("unyielding") == 0.0, 6.0)
+	var k2 := _seeded_hit(gob, knight, 20.0)
+	check(absf(k2 - k0) < 0.01, "REQ-BARR-02", "after 30 s the Knight takes normal damage again (%.2f, knight alive: %s)" % [k2, knight.state != Champion.State.DEAD])
+	check(sm.cooldown_left("unyielding") > 260.0, "REQ-BARR-02", "Unyielding still cooling down after the effect ends")
+
+## A real goblin next to `c` that is attacking it (state ATTACK, target c).
+func _qa_attacker(c: Node) -> Node:
+	var g = Enemy.new()
+	g.enemy_type = Enemy.EnemyType.GOBLIN
+	main.get_units_layer().add_child(g)
+	g.global_position = c.global_position + Vector2(20, 0)
+	g.current_target = c
+	g.state = Enemy.State.ATTACK
+	g.max_health = 100000.0  # inside the Town Center's arrow range: it must survive the test
+	g.health = g.max_health
+	return g
+
+func scenario_spell_thieves_den():
+	## REQ-THIEF-02: Invisibility (Thieves Den L2): the selected champion cannot be attacked for 10 s; 3 min cooldown.
+	## D-030: it targets the selected champion and is greyed out when no champion is selected.
+	## REQ-THIEF-03 (D-011): Smoke Bomb (L3): all champions in a small area untargetable for 6 s; 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var den = await _qa_building_at_level(10, 300, 2)
+	var rogue = _qa_champion(walkable_spot(tc.global_position, 160, 320), Champion.ChampionClass.ROGUE)
+	var knight = _qa_champion(_spot_clear_of_enemies(tc.global_position, 450, 900, 450.0))  # far from the Rogue, not near goblins
+	for c in [rogue, knight]:
+		c.set_stance("Hold")  # stay put; the test goblins provoke them
+	var dummy = _qa_dummy_goblin(walkable_spot(tc.global_position, 700, 950))
+	await tap_world(den.global_position)
+	await frames(4)
+	var b := find_button("Invisibility")
+	var sbb := find_button("Smoke Bomb")
+	check(b != null and b.disabled, "REQ-THIEF-02", "with the Thieves Den selected (no champion), Invisibility is greyed out (D-030)")
+	check(sbb != null and sbb.disabled and sbb.text.contains("needs Lv3"), "REQ-THIEF-03", "Smoke Bomb locked at L2 (%s)" % (sbb.text if sbb else "missing"))
+	check(sm.block_reason("invisibility") == "Select a champion" and not sm.activate("invisibility"), "REQ-THIEF-02", "no champion selected: casting is refused")
+
+	# Select the Rogue, then cast from the HUD list.
+	await tap_world(rogue.global_position)
+	check(gm.get_selected_units() == [rogue], "REQ-THIEF-02", "tap selects the Rogue")
+	check(await _open_spells(), "REQ-THIEF-02", "open the Spells list")
+	await frames(3)
+	var lb := _list_button("Invisibility")
+	check(lb != null and not lb.disabled, "REQ-THIEF-02", "with a champion selected, Invisibility is castable")
+	var hit0 := _seeded_hit(dummy, rogue, 20.0)
+	var g = _qa_attacker(rogue)
+	await frames(2)
+	Engine.time_scale = 1.0
+	check(await tap_button("Invisibility"), "REQ-THIEF-02", "tap Invisibility")
+	var t_cast: float = gm.game_time
+	await frames(3)
+	check(rogue.is_untargetable and absf(sm.cooldown_left("invisibility") - 180.0) < 2.0, "REQ-THIEF-02",
+		"the selected Rogue is untargetable; 3 min cooldown (%.1f s)" % sm.cooldown_left("invisibility"))
+	check(knight.is_untargetable == false, "REQ-THIEF-02", "other champions are not affected")
+	check(_seeded_hit(dummy, rogue, 20.0) == 0.0 and hit0 > 0.0, "REQ-THIEF-02", "a hit on the invisible Rogue does nothing (was %.0f)" % hit0)
+	check(is_instance_valid(g) and g.current_target != rogue and g._find_nearest_player(400.0) != rogue, "REQ-THIEF-02", "the goblin attacking it drops it and won't pick it again")
+	if is_instance_valid(g):
+		g.queue_free()
+	await snap("spell_invisibility")
+	Engine.time_scale = speed
+	await wait_game_since(t_cast, 8.0)
+	check(rogue.is_untargetable, "REQ-THIEF-02", "still untargetable %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 10.0)
+	await wait_until(func(): return not rogue.is_untargetable, 2.0)
+	check(not rogue.is_untargetable and _seeded_hit(dummy, rogue, 20.0) > 0.0, "REQ-THIEF-02", "after 10 s it can be attacked again")
+
+	# Smoke Bomb at L3: area, 6 s.
+	den._finish_upgrade()
+	var buddy = _qa_champion(rogue.global_position + Vector2(40, 10), Champion.ChampionClass.ARCHER)
+	buddy.set_stance("Hold")
+	await frames(2)
+	await tap_world(den.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Smoke Bomb"), "REQ-THIEF-03", "tap Smoke Bomb at Thieves Den L3")
+	await frames(2)
+	check(sm.aiming == "smoke_bomb" and is_instance_valid(sm.aim_circle) and absf(sm.aim_circle.radius - SpellManager.SPELLS["smoke_bomb"]["radius"]) < 0.1,
+		"REQ-THIEF-03", "Smoke Bomb aims with a circle of its area")
+	await tap_world(rogue.global_position + Vector2(20, 5))
+	var t_smoke: float = gm.game_time
+	await frames(2)
+	check(rogue.is_untargetable and buddy.is_untargetable and not knight.is_untargetable, "REQ-THIEF-03", "champions in the area are untargetable, one far away is not")
+	check(absf(sm.cooldown_left("smoke_bomb") - 300.0) < 2.0, "REQ-THIEF-03", "Smoke Bomb cooldown is 5 min (%.1f s)" % sm.cooldown_left("smoke_bomb"))
+	await snap("spell_smoke_bomb")
+	Engine.time_scale = speed
+	await wait_game_since(t_smoke, 4.5)
+	check(buddy.is_untargetable, "REQ-THIEF-03", "still hidden %.1f s after the bomb" % (gm.game_time - t_smoke))
+	await wait_game_since(t_smoke, 6.0)
+	await wait_until(func(): return not buddy.is_untargetable, 2.0)
+	check(not buddy.is_untargetable and not rogue.is_untargetable, "REQ-THIEF-03", "after 6 s the smoke is gone (D-011)")
+
+	# Overlap: Smoke Bomb ending must not cut a running Invisibility short.
+	sm.cooldowns.erase("invisibility")
+	sm.cooldowns.erase("smoke_bomb")
+	await tap_world(rogue.global_position)
+	await _open_spells()
+	await tap_button("Invisibility")
+	var t_inv: float = gm.game_time
+	await tap_button("Smoke Bomb")
+	await tap_world(rogue.global_position)
+	await wait_game_since(t_inv, 7.5)
+	check(rogue.is_untargetable and not buddy.is_untargetable, "REQ-THIEF-02",
+		"when the smoke ends at 6 s the Rogue stays invisible (Invisibility runs 10 s); the Archer doesn't")
+
+## A live goblin (it moves and fights) with lots of HP, at `pos`.
+func _qa_goblin(pos: Vector2) -> Node:
+	var g = Enemy.new()
+	g.enemy_type = Enemy.EnemyType.GOBLIN
+	main.get_units_layer().add_child(g)
+	g.global_position = pos
+	g.max_health = 1000.0
+	g.health = 1000.0
+	return g
+
+func scenario_spell_grove():
+	## REQ-GROVE-02: Tangling Roots (Grove L2): lock all enemies in a small area in place for 5 s; 3 min cooldown.
+	## REQ-GROVE-03: Suffocating Roots (L3): medium damage over time to all enemies in a large area; 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var grove = await _qa_building_at_level(11, 300, 2)
+	# Goblins far from the base, the goblin hall and any player unit, so nothing else moves or hurts them.
+	var spot := _spot_clear_of_enemies(tc.global_position, 500, 1000, 500.0)
+	var in1 = _qa_goblin(spot)
+	var in2 = _qa_goblin(spot + Vector2(50, 20))
+	var out = _qa_goblin(spot + Vector2(0, 320))
+	await tap_world(grove.global_position)
+	await frames(4)
+	var b := find_button("Tangling Roots")
+	var sb := find_button("Suffocating Roots")
+	check(b != null and not b.disabled, "REQ-GROVE-02", "Tangling Roots castable at Grove L2")
+	check(sb != null and sb.disabled and sb.text.contains("needs Lv3"), "REQ-GROVE-03", "Suffocating Roots locked at L2 (%s)" % (sb.text if sb else "missing"))
+	Engine.time_scale = 1.0
+	check(await tap_button("Tangling Roots"), "REQ-GROVE-02", "tap Tangling Roots")
+	await frames(2)
+	check(sm.aiming == "tangling_roots" and is_instance_valid(sm.aim_circle), "REQ-GROVE-02", "Tangling Roots aims with a circle")
+	# Live goblins wander: put them in place right before the tap.
+	for pair in [[in1, spot], [in2, spot + Vector2(50, 20)], [out, spot + Vector2(0, 320)]]:
+		pair[0].global_position = pair[1]
+		pair[0].waypoints.clear()
+	await tap_world(spot + Vector2(25, 10))
+	var t_cast: float = gm.game_time
+	var p1: Vector2 = in1.global_position
+	var p2: Vector2 = in2.global_position
+	check(in1.is_rooted and in2.is_rooted and not out.is_rooted, "REQ-GROVE-02", "goblins in the area are rooted, one outside isn't")
+	check(absf(sm.cooldown_left("tangling_roots") - 180.0) < 2.0, "REQ-GROVE-02", "Tangling Roots cooldown is 3 min (%.1f s)" % sm.cooldown_left("tangling_roots"))
+	await snap("spell_tangling_roots")
+	Engine.time_scale = speed
+	await wait_game_since(t_cast, 4.0)
+	check(in1.global_position.distance_to(p1) < 1.0 and in2.global_position.distance_to(p2) < 1.0 and in1.is_rooted, "REQ-GROVE-02",
+		"rooted goblins haven't moved %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 5.0)
+	await wait_until(func(): return not in1.is_rooted and not in2.is_rooted, 2.0)
+	check(not in1.is_rooted and not in2.is_rooted, "REQ-GROVE-02", "after 5 s they can move again")
+
+	# Suffocating Roots at L3: 250 px, 5 damage a second for 8 s (40 in all).
+	grove._finish_upgrade()
+	for pair in [[in1, spot + Vector2(200, 0)], [in2, spot + Vector2(50, 20)], [out, spot + Vector2(0, 330)]]:
+		pair[0].set_process(false)  # hold still: the test measures damage by position
+		pair[0].global_position = pair[1]
+		pair[0].health = pair[0].max_health
+	await tap_world(grove.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Suffocating Roots"), "REQ-GROVE-03", "tap Suffocating Roots at Grove L3")
+	await tap_world(spot)
+	var t_zone: float = gm.game_time
+	check(sm.zones.size() == 1 and absf(sm.cooldown_left("suffocating_roots") - 300.0) < 2.0, "REQ-GROVE-03",
+		"a root area is placed; 5 min cooldown (%.1f s)" % sm.cooldown_left("suffocating_roots"))
+	await snap("spell_suffocating_roots")
+	Engine.time_scale = speed
+	await wait_game_since(t_zone, 4.5)
+	var mid: float = in1.max_health - in1.health
+	check(mid > 0.0 and mid < 40.0, "REQ-GROVE-03", "damage comes over time (%.0f after 4.5 s)" % mid)
+	await wait_game_since(t_zone, 9.0)
+	var d_in1: float = in1.max_health - in1.health
+	var d_in2: float = in2.max_health - in2.health
+	var d_out: float = out.max_health - out.health
+	check(absf(d_in1 - 40.0) < 0.1 and absf(d_in2 - 40.0) < 0.1 and d_out == 0.0 and sm.zones.is_empty(), "REQ-GROVE-03",
+		"every goblin in the 250 px area took 40 over 8 s (%.0f, %.0f), one outside none (%.0f); the area is gone" % [d_in1, d_in2, d_out])
+
+	# A running root area survives save / load.
+	sm.cooldowns.erase("suffocating_roots")
+	await tap_world(grove.global_position)
+	await tap_button("Suffocating Roots")
+	await tap_world(spot)
+	var ticks: int = sm.zones[0]["ticks"] if not sm.zones.is_empty() else -1
+	Engine.time_scale = 1.0
+	var sname := "qa_save_grove"
+	SaveGame.remove(sname)
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved with a root area running (%d ticks left)" % ticks)
+	var old_scene = get_tree().current_scene
+	if SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene):
+		var z: Array = gm.spell_manager.zones
+		# Loading runs a few frames (a tick may pass); the area itself must be back where it was.
+		check(z.size() == 1 and int(z[0]["ticks"]) >= ticks - 1 and int(z[0]["ticks"]) <= ticks and z[0]["pos"].distance_to(spot) < 1.0,
+			"REQ-FLOW-09", "the root area is back after loading (%s)" % [z.map(func(x): return [x["ticks"], x["pos"]])])
+	else:
+		check(false, "REQ-FLOW-09", "load '%s'" % sname)
+	SaveGame.remove(sname)
+	Engine.time_scale = speed
+
+## HP a heal of `amount` gives `c` from half health.
+func _heal_gain(c: Node, amount: float) -> float:
+	c.health = c.max_health * 0.5
+	var h0: float = c.health
+	gm.combat_manager.resolve_heal(null, c, amount)
+	return c.health - h0
+
+func scenario_spell_sanctum():
+	## REQ-SANC-02: Cosmic Prayer (Sanctum L2): all champions get +50% healing received for 10 s; 3 min cooldown.
+	## REQ-SANC-03: Divine Intervention (L3): for 10 s, the first champion that would die is restored to 25% HP
+	## (one champion per cast); 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var sanc = await _qa_building_at_level(12, 300, 2)
+	var k1 = _qa_champion(_spot_clear_of_enemies(tc.global_position, 400, 900, 450.0))
+	var k2 = _qa_champion(k1.global_position + Vector2(40, 0))
+	for c in [k1, k2]:
+		c.set_stance("Hold")
+	await tap_world(sanc.global_position)
+	await frames(4)
+	var b := find_button("Cosmic Prayer")
+	var db := find_button("Divine Intervention")
+	check(b != null and not b.disabled, "REQ-SANC-02", "Cosmic Prayer castable at Sanctum L2")
+	check(db != null and db.disabled and db.text.contains("needs Lv3"), "REQ-SANC-03", "Divine Intervention locked at L2 (%s)" % (db.text if db else "missing"))
+	var g0 := _heal_gain(k1, 20.0)
+	Engine.time_scale = 1.0
+	check(await tap_button("Cosmic Prayer"), "REQ-SANC-02", "tap Cosmic Prayer")
+	var t_cast: float = gm.game_time
+	var g1 := _heal_gain(k1, 20.0)
+	var g2 := _heal_gain(k2, 20.0)
+	check(absf(g0 - 20.0) < 0.01 and absf(g1 - 30.0) < 0.01 and absf(g2 - 30.0) < 0.01, "REQ-SANC-02",
+		"a 20 HP heal gives %.0f before and %.0f / %.0f during Cosmic Prayer (+50%%)" % [g0, g1, g2])
+	check(absf(sm.cooldown_left("cosmic_prayer") - 180.0) < 2.0, "REQ-SANC-02", "Cosmic Prayer cooldown is 3 min (%.1f s)" % sm.cooldown_left("cosmic_prayer"))
+	Engine.time_scale = speed
+	await wait_game_since(t_cast, 8.0)
+	check(absf(_heal_gain(k1, 20.0) - 30.0) < 0.01, "REQ-SANC-02", "still +50%% %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 10.0)
+	await wait_until(func(): return sm.effect_left("cosmic_prayer") == 0.0, 2.0)
+	check(absf(_heal_gain(k1, 20.0) - 20.0) < 0.01, "REQ-SANC-02", "after 10 s healing is normal again")
+	k1.health = k1.max_health
+	k2.health = k2.max_health
+
+	# Divine Intervention at L3.
+	sanc._finish_upgrade()
+	await tap_world(sanc.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Divine Intervention"), "REQ-SANC-03", "tap Divine Intervention at Sanctum L3")
+	var t_di: float = gm.game_time
+	check(absf(sm.effect_left("divine_intervention") - 10.0) < 1.0 and absf(sm.cooldown_left("divine_intervention") - 300.0) < 2.0, "REQ-SANC-03",
+		"active for 10 s (%.1f); 5 min cooldown (%.1f)" % [sm.effect_left("divine_intervention"), sm.cooldown_left("divine_intervention")])
+	k1.health = 5.0
+	k1.take_damage(500.0, null)
+	check(k1.state != Champion.State.DEAD and absf(k1.health - k1.max_health * 0.25) < 0.01, "REQ-SANC-03",
+		"a champion that would die is restored to 25%% HP (%.0f / %.0f)" % [k1.health, k1.max_health])
+	check(sm.effect_left("divine_intervention") == 0.0, "REQ-SANC-03", "that uses up the cast (one champion per cast)")
+	await snap("spell_divine_intervention")
+	k2.take_damage(k2.health + 500.0, null)
+	check(k2.state == Champion.State.DEAD, "REQ-SANC-03", "the next champion that takes a lethal hit dies")
+	# Unused, it ends after 10 s.
+	sm.cooldowns.erase("divine_intervention")
+	check(sm.activate("divine_intervention"), "REQ-SANC-03", "cast again")
+	var t_di2: float = gm.game_time
+	Engine.time_scale = speed
+	await wait_game_since(t_di2, 10.0)
+	await wait_until(func(): return sm.effect_left("divine_intervention") == 0.0, 2.0)
+	k1.take_damage(k1.health + 500.0, null)
+	check(k1.state == Champion.State.DEAD, "REQ-SANC-03", "after 10 s unused it has ended: a lethal hit kills (%.1f s after the cast)" % (gm.game_time - t_di2))
 
 func scenario_spell_save_load():
 	## D-030 / REQ-FLOW-08/09: running spell cooldowns are saved and restored.
@@ -3786,8 +4186,12 @@ func scenario_spell_icons():
 	var sm = gm.spell_manager
 	for id in SpellManager.SPELLS:
 		check(ResourceLoader.exists("res://assets/ui/spell_icons/%s.png" % id), "REQ-WIZ-03", "spell '%s' has an icon file (D-033)" % id)
+	# Every military building at L3, so all spells are unlocked and the list is taller than a 720 px screen.
 	var wiz = await _qa_building_at_level(9, 260, 3)
-	var bar = await _qa_building_at_level(7, 420, 2)
+	var d := 340.0
+	for btype in [7, 8, 10, 11, 12]:
+		await _qa_building_at_level(btype, d, 3)
+		d += 80.0
 	await tap_world(wiz.global_position)
 	await frames(4)
 	var pb := find_button("Mana Surge")
@@ -3802,11 +4206,14 @@ func scenario_spell_icons():
 	await frames(3)
 	var listed: Array = sm.unlocked_spells()
 	var with_icon := 0
-	for id in listed:
-		var lb := _list_button(SpellManager.spell_name(id))
-		if lb and _spell_icon_tex(lb) != null:
+	for b in ui.spells_list.get_children():
+		if b is Button and _spell_icon_tex(b) != null:
 			with_icon += 1
-	check(listed.size() >= 3 and with_icon == listed.size(), "REQ-WIZ-03", "every listed spell has its icon (%d/%d)" % [with_icon, listed.size()])
+	check(listed.size() == SpellManager.SPELLS.size() and with_icon == listed.size(), "REQ-WIZ-03",
+		"all %d spells are listed, each with its icon (%d with icons)" % [SpellManager.SPELLS.size(), with_icon])
+	var inv := _list_button("Invisibility")
+	check(inv != null and inv.disabled and _spell_icon_tex(inv) != null and _spell_icon_tex(inv) != load("res://assets/ui/spell_icons/invisibility.png"),
+		"REQ-WIZ-03", "Invisibility with no champion selected is greyed, icon too (D-030)")
 	var t_ready := _spell_icon_tex(_list_button("Mana Surge"))
 	_check_touch_targets("Spells list with icons")
 	await snap("spell_icons_list")
@@ -3824,30 +4231,39 @@ func scenario_spell_icons():
 		"the seconds left show on the icon (%s)" % (secs.text if secs else "missing"))
 	await snap("spell_icons_cooldown")
 
-	# Scrolling: cap the list's height so these few spells overflow it (a full list does on a phone).
-	ui.spells_list_max_h = 140.0
-	await frames(4)
+	# Scrolling: 12 rows don't fit under the HUD at 720 px, so the list scrolls.
 	var sc: ScrollContainer = ui.spells_scroll
 	var bar_v := sc.get_v_scroll_bar()
-	check(bar_v.max_value - bar_v.page > 10.0, "REQ-CORE-02", "a list taller than its space scrolls (%d of %d px shown)" % [bar_v.page, bar_v.max_value])
 	var r := sc.get_global_rect()
+	check(bar_v.max_value - bar_v.page > 10.0 and ui.spells_panel.get_global_rect().end.y <= get_viewport().get_visible_rect().size.y,
+		"REQ-CORE-02", "the full list scrolls and the panel stays on screen (%d of %d px shown)" % [bar_v.page, bar_v.max_value])
+	var last := _list_button("Divine Intervention")
+	check(last != null and _scrolled_out(last), "REQ-CORE-02", "the last spell starts below the fold")
 	var from := Vector2(r.get_center().x, r.end.y - 20)
-	var casts0: int = sm.casts.values().reduce(func(a, v): return a + v, 0)
+	var casts0: int = sm.casts.values().reduce(func(acc, v): return acc + v, 0)
 	var aim0: bool = sm.is_aiming()
-	await swipe(from, from - Vector2(0, 100))
+	await swipe(from, from - Vector2(0, 150))
 	await frames(3)
-	var casts1: int = sm.casts.values().reduce(func(a, v): return a + v, 0)
-	check(sc.scroll_vertical > 30, "REQ-CORE-02", "dragging a finger up the list scrolls it (%d px)" % sc.scroll_vertical)
+	var casts1: int = sm.casts.values().reduce(func(acc, v): return acc + v, 0)
+	check(sc.scroll_vertical > 60, "REQ-CORE-02", "dragging a finger up the list scrolls it (%d px)" % sc.scroll_vertical)
 	check(casts1 == casts0 and sm.is_aiming() == aim0 and _spells_panel_open(), "REQ-CORE-02", "the drag cast nothing and the list stays open")
+	for i in 4:  # keep dragging to the bottom
+		await swipe(from, Vector2(from.x, r.position.y + 20))
+	await frames(3)
+	last = _list_button("Divine Intervention")
+	check(last != null and not _scrolled_out(last), "REQ-CORE-02", "the last spell can be scrolled into view (scroll %d)" % sc.scroll_vertical)
+	check(sm.casts.values().reduce(func(acc, v): return acc + v, 0) == casts0 and not sm.is_aiming(), "REQ-CORE-02", "still nothing cast after several drags")
 	await snap("spell_icons_scrolled")
 	# A plain tap on a row that scrolled into view still casts it.
-	var rb := _list_button("Rally")
-	var rr: Rect2 = rb.get_global_rect() if rb else Rect2()
-	check(rb != null and r.grow(1.0).encloses(rr), "REQ-CORE-02", "Rally scrolled into view")
-	if rb:
-		await tap_screen(rr.get_center())
+	var target: Button = null
+	for b in ui.spells_list.get_children():
+		if b is Button and not b.disabled and not _scrolled_out(b):
+			target = b
+	var tid: String = target.get_meta("spell_id") if target else ""
+	if target:
+		await tap_screen(target.get_global_rect().get_center())
 		await frames(2)
-	check(sm.is_aiming() and sm.aiming == "rally", "REQ-BARR-03", "a tap after scrolling casts the spell (Rally aims)")
+	check(target != null and (sm.aiming == tid or int(sm.casts.get(tid, 0)) > 0), "REQ-CORE-02",
+		"a tap after scrolling casts the spell under the finger (%s)" % tid)
 	sm.cancel_aim()
-	ui.spells_list_max_h = 0.0
 	await frames(2)

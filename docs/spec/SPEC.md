@@ -94,20 +94,20 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 | REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s; 5 min cooldown. *(D-030: how spells are cast; Paladins and Treants count as magic, #104)* | ✅ |
 | REQ-WIZ-03 | Wizard's Tower | L2 spell **Mana Surge**: instantly resets all champions' ability cooldowns; 3 min cooldown. *(D-030)* | ✅ |
 | REQ-ARCH-01 | Archery Range | Creates Archers. | ✅ |
-| REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. | ❌ |
-| REQ-ARCH-03 | Archery Range | L3 spell **Farther Sight**: larger area, anywhere on the map; 5 min cooldown. | ❌ |
+| REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. *(D-030)* | ✅ |
+| REQ-ARCH-03 | Archery Range | L3 spell **Farther Sight**: larger area, anywhere on the map; 5 min cooldown. *(D-030)* | ✅ |
 | REQ-BARR-01 | Barracks | L1: Knights. L2: also Paladins, **only if a Sanctum has been built**. *(D-008)* | ✅ |
-| REQ-BARR-02 | Barracks | L3 spell **Unyielding**: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown. | ❌ |
-| REQ-BARR-03 | Barracks | L2 spell **Rally**: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown. *(D-030)* | 🟡 |
+| REQ-BARR-02 | Barracks | L3 spell **Unyielding**: +50% defense for Plate-armor wearers for 30 s; 5 min cooldown. *(D-030; Plate blocks 45% instead of 30% for every Plate champion, owner #104: 8A 9A)* | ✅ |
+| REQ-BARR-03 | Barracks | L2 spell **Rally**: champions in a tapped area get +30% attack speed and movement speed for 10 s; 3 min cooldown. *(D-030)* | ✅ |
 | REQ-THIEF-01 | Thieves Den | Creates Rogues. | ✅ |
-| REQ-THIEF-02 | Thieves Den | L2 spell **Invisibility**: selected champion cannot be attacked for 10 s; 3 min cooldown. | ❌ |
-| REQ-THIEF-03 | Thieves Den | L3 spell **Smoke Bomb**: all champions in a small area untargetable. Lasts **6 s**, cooldown **5 min** *(D-011)*. | ❌ |
+| REQ-THIEF-02 | Thieves Den | L2 spell **Invisibility**: selected champion cannot be attacked for 10 s; 3 min cooldown. *(D-030: the selected champion)* | ✅ |
+| REQ-THIEF-03 | Thieves Den | L3 spell **Smoke Bomb**: all champions in a small area untargetable. Lasts **6 s**, cooldown **5 min** *(D-011)*. *(D-030)* | ✅ |
 | REQ-GROVE-01 | Grove | Creates Treants. | ✅ |
-| REQ-GROVE-02 | Grove | L2 spell **Tangling Roots**: lock all enemies in a small area in place for 5 s; 3 min cooldown. | ❌ |
-| REQ-GROVE-03 | Grove | L3 spell **Suffocating Roots**: medium AoE damage over time to all enemies in a large area; 5 min cooldown. | ❌ |
+| REQ-GROVE-02 | Grove | L2 spell **Tangling Roots**: lock all enemies in a small area in place for 5 s; 3 min cooldown. *(D-030)* | ✅ |
+| REQ-GROVE-03 | Grove | L3 spell **Suffocating Roots**: medium AoE damage over time to all enemies in a large area; 5 min cooldown. *(D-030)* | ✅ |
 | REQ-SANC-01 | Sanctum | Creates Priests. | ✅ |
-| REQ-SANC-02 | Sanctum | L2 spell **Cosmic Prayer**: all champions get +50% healing received for 10 s; 3 min cooldown. | ❌ |
-| REQ-SANC-03 | Sanctum | L3 spell **Divine Intervention**: for 10 s, the first champion that would die is restored to 25% HP (one champion per cast); 5 min cooldown. | ❌ |
+| REQ-SANC-02 | Sanctum | L2 spell **Cosmic Prayer**: all champions get +50% healing received for 10 s; 3 min cooldown. *(D-030)* | ✅ |
+| REQ-SANC-03 | Sanctum | L3 spell **Divine Intervention**: for 10 s, the first champion that would die is restored to 25% HP (one champion per cast); 5 min cooldown. *(D-030)* | ✅ |
 
 ## 9. Champions
 ### 9.1 Classes

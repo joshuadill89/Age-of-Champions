@@ -138,6 +138,17 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-032: Goblin base distance (owner, 2026-12-15, in chat, [#101](https://github.com/joshuadill89/Age-of-Champions/issues/101))
 - **Decision:** Option B. The goblin base spawns only on the **east/west diagonals**, about **830 px** from the Town Center in every game. The Goblin Hall, its guards and the boss start outside the Town Center's arrow range (D-023, D-024).
 
+### D-033: Spell details and icons (owner, 2026-12-15, in chat, [#104](https://github.com/joshuadill89/Age-of-Champions/issues/104))
+- **Decision:** extends D-030.
+  - **Arcane Might:** Paladins and Treants count as magic users.
+  - **Kept from #110:** Rally radius 160 px; one shared cooldown per spell, not per building; the Spells button is always shown.
+  - **Far Sight / Farther Sight:** radius 200 px / 350 px (5A). Both last 10 s (6A). Far Sight's reach is about 853 px from the Town Center, and only the tapped centre has to be inside it (7A).
+  - **Unyielding:** Plate blocks 45% of each hit instead of 30% (8A). It applies to every Plate champion for the full 30 s, including ones trained while it's active (9A).
+  - **Icons:** every spell button shows its approved pixel-art icon (`docs/art/spell_icons/`). The Spells list scrolls; rows have the icon on the left and the name beside it, and a cooling-down spell is greyed with the seconds shown.
+
+### D-034: Starting gold and stone must be visible (owner, 2026-12-15, in chat, [#119](https://github.com/joshuadill89/Age-of-Champions/issues/119))
+- **Decision:** Option A. "Close to the starting base" (REQ-RES-05/06) means **visible at game start**, inside the starting revealed area. When a guaranteed gold or stone spot is blocked, the map generator uses the nearest walkable tile inside that area instead.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
