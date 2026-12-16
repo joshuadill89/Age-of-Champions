@@ -37,7 +37,7 @@ Status column (full re-audit 2026-12-16, evidence per row in [`AUDIT.md`](AUDIT.
 | REQ-START-01 | Player starts with 1 Town Center. | ✅ |
 | REQ-START-02 | Player starts with 2 villagers. | ✅ |
 | REQ-START-03 | Player starts with 20 of each resource (food, wood, gold, stone). See D-001. | ✅ |
-| REQ-START-04 | Starting villager population cap is 5. | ✅ |
+| REQ-START-04 | Starting population cap is 5; villagers and champions share one population cap *(D-038)*. | ✅ |
 
 ## 4. Resources
 | ID | Requirement | Status |
@@ -45,7 +45,7 @@ Status column (full re-audit 2026-12-16, evidence per row in [`AUDIT.md`](AUDIT.
 | REQ-RES-01 | Four resources: Food, Wood, Gold, Stone. | ✅ |
 | REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019)*. Animals have **25 HP**; villagers deal **5 damage/s** when hunting, only against animals (they can't attack goblins); an attacked animal does nothing and dies *(D-022)*. | ✅ |
 | REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ✅ |
-| REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**. *(Audit: 3 starter forests 8–12 tiles out; how close is "close": #138.)* | 🟡 |
+| REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**: at least 1 forest visible at game start (inside the starting revealed area) and a second within about 12 tiles *(D-039)*. *(Not built yet: #147.)* | 🟡 |
 | REQ-RES-05 | Gold comes from gold deposits of varying sizes, **at least one close to the starting base**. *(D-034 fallback not built yet: #119, PR #130.)* | 🟡 |
 | REQ-RES-06 | Stone comes from stone deposits of varying sizes, **at least one close to the starting base**. *(D-034: on some seeds no stone is visible at start: #119, PR #130.)* | 🟡 |
 
@@ -55,7 +55,7 @@ Status column (full re-audit 2026-12-16, evidence per row in [`AUDIT.md`](AUDIT.
 | REQ-VIL-01 | Villager costs 20 food; trained at the Town Center. | ✅ |
 | REQ-VIL-02 | Villagers gather resources. | ✅ |
 | REQ-VIL-03 | Villagers build and repair buildings. Repair: tap a damaged building with villagers selected; costs half the build cost for a full repair (pro rata); construction speed; allowed under attack *(D-029)*; out of resources stops the repair, Town Center full repair 50 wood + 50 stone *(D-031)*. | ✅ |
-| REQ-VIL-04 | Villagers garrison inside the Town Center when it is under attack or when commanded; on touch, the command is a **Garrison** button shown while villagers are selected (D-018). *(Audit: Garrison button done; automatic garrison under attack not built: #135.)* | 🟡 |
+| REQ-VIL-04 | Villagers garrison inside the Town Center when it is under attack or when commanded; on touch, the command is a **Garrison** button shown while villagers are selected (D-018). Automatic: on any enemy damage to the Town Center, villagers within its arrow range (250 px) run inside, up to the garrison max of 10 (the rest keep working); they come out once it hasn't been hit for about 10 s and resume their task *(D-036)*. *(Audit: Garrison button done; automatic garrison not built: #144.)* | 🟡 |
 
 ## 6. Buildings: general
 | ID | Requirement | Status |
@@ -73,10 +73,10 @@ Status column (full re-audit 2026-12-16, evidence per row in [`AUDIT.md`](AUDIT.
 | REQ-TC-01 | Town Center | Not buildable: exactly one, at game start. | ✅ |
 | REQ-TC-02 | Town Center | Trains villagers. | ✅ |
 | REQ-TC-03 | Town Center | Drop-off point for all resources. | ✅ |
-| REQ-TC-04 | Town Center | 3 levels. L2: 200 of each resource **and** ≥4 champions. L3: 500 of each resource **and** ≥10 champions. | ✅ |
+| REQ-TC-04 | Town Center | 3 levels. L2: 200 of each resource **and** ≥4 champions. L3: 500 of each resource **and** ≥10 champions. Only living champions count *(D-038)*. | ✅ |
 | REQ-TC-05 | Town Center | Shoots arrows at enemies; damage increases with garrisoned villagers (max garrison 10) and with TC level. *(D-023)* | ✅ |
 | REQ-TC-06 | Town Center | HP increases with level. *(D-023)* | ✅ |
-| REQ-HOUSE-01 | House | Costs 20 wood; +5 villager population cap. | ✅ |
+| REQ-HOUSE-01 | House | Costs 20 wood; +5 population cap *(D-038: shared by villagers and champions)*. | ✅ |
 | REQ-LUMB-01 | Lumber Mill | Costs 30 wood; wood drop-off; 3 levels (REQ-BLD-05). | ✅ |
 | REQ-GRAN-01 | Granary | Costs 20 stone + 20 wood; food drop-off; 3 levels (REQ-BLD-05). | ✅ |
 | REQ-MINE-01 | Mine | Costs 30 stone; stone and gold drop-off; 3 levels (REQ-BLD-05). | ✅ |
@@ -136,20 +136,20 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | REQ-CMB-05 | Champions have a class-appropriate base attack when no ability is ready; it does significantly less damage than abilities. | ✅ |
 | REQ-CMB-06 | Champions and enemies crit 5% of hits by default (double damage); abilities/items/upgrades can raise this. | ✅ |
 | REQ-CMB-07 | Attacks miss 5% of the time by default; upgrades/items/abilities can lower this. | ✅ |
-| REQ-CMB-08 | A dead champion leaves a small grave with a headstone, removed if a Priest resurrects them. | ✅ |
+| REQ-CMB-08 | A dead champion leaves a small grave with a headstone, removed if a Priest resurrects them. A champion revived by Cosmic Rebirth keeps its Role, Role levels and XP; the grave stores them and they are saved *(D-038)*. *(Keeping Role levels not built yet: #146.)* | 🟡 |
 | REQ-CMB-09 | Leveling up only levels the Role used to earn the XP. | ✅ |
 
 ### 9.4 Roles
 | ID | Requirement | Status |
 |---|---|---|
-| REQ-ROLE-TANK | Tank: takes aggro and most of the party's damage; more health and armor. *(Audit: HP by Role done; no passive aggro, no Role armor: #136.)* | 🟡 |
-| REQ-ROLE-DPS | DPS: heavier damage, stays out of harm's way where possible; attacks what the tank has aggroed or what's attacking it; less health/armor. *(Audit: follows the Tank's target and fights back; no "stay safe" behaviour, no Role armor: #136.)* | 🟡 |
-| REQ-ROLE-HEALER | Healer: heals the party, prioritising the Tank, then DPS, then itself; less health/armor; minor heal available while abilities cool down. *(Audit: minor heal and lower HP done; heal priority ignores Role: #132; Role armor: #136.)* | 🟡 |
+| REQ-ROLE-TANK | Tank: takes aggro and most of the party's damage; more health and armor. Passive threat: a goblin choosing between player units in its aggro radius prefers a Tank, and a Tank that hits a goblin takes it off other units; Role armor +10 points *(D-037)*. *(Audit: HP by Role done; threat and Role armor not built: #145.)* | 🟡 |
+| REQ-ROLE-DPS | DPS: heavier damage, stays out of harm's way where possible; attacks what the tank has aggroed or what's attacking it; less health/armor. Ranged DPS step back to about their attack range when a goblin gets within about 60 px (not on Hold); melee DPS attack what the Tank holds and don't pull extra goblins; Role armor +0 *(D-037)*. *(Audit: follows the Tank's target and fights back; step-back not built: #145.)* | 🟡 |
+| REQ-ROLE-HEALER | Healer: heals the party, prioritising the Tank, then DPS, then itself; less health/armor; minor heal available while abilities cool down. Party = champions only, in the order Tank → DPS → other Healers → itself; villagers only when no champion needs healing; Role armor −5 points, minimum 0 *(D-037)*. *(Audit: minor heal and lower HP done; heal priority ignores Role: #132; Role armor: #145.)* | 🟡 |
 
 ### 9.5 Stances
 | ID | Requirement | Status |
 |---|---|---|
-| REQ-STANCE-AGG | Aggressive: attack enemies within range (ranged) or aggro distance (melee). Not available to the Healer Role. *(Audit: ranged champions acquire at 2.5× range: #134; melee aggro distance: #136.)* | 🟡 |
+| REQ-STANCE-AGG | Aggressive: attack enemies within range (ranged) or aggro distance (melee). Not available to the Healer Role. Melee aggro distance: 2.5× attack range for DPS, 3× for Tanks *(D-037)*. *(Audit: ranged champions acquire at 2.5× range: #134.)* | 🟡 |
 | REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. Defensive is the default stance for champions *(D-027)*. | ✅ |
 | REQ-STANCE-HOLD | Hold: stay fixed in position. | ✅ |
 
