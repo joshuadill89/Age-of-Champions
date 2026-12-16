@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "cosmic_rebirth", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1182,6 +1182,66 @@ func scenario_healer_priority():
 	await frames(3)
 	check(priest.current_target == dps, "REQ-ROLE-HEALER", "a hurt Tank beyond 170 px is skipped for a hurt DPS in range (picked %s)" % (priest.current_target.name if is_instance_valid(priest.current_target) else "nobody"))
 	await snap("healer_priority")
+
+func scenario_cosmic_rebirth():
+	## #133: Cosmic Rebirth (level-10 Healer Priest) revives a dead champion at 50 % HP next to the Priest
+	## (REQ-ABL-PRIEST-HEALER-L10), removes its grave (REQ-CMB-08) and takes its population slot again.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 380)
+	gm.update_population_cap(5)
+	var priest = _qa_champion(spot, Champion.ChampionClass.PRIEST)
+	priest.set_role("Healer")
+	priest.role_levels["Healer"] = 10
+	priest._refresh_abilities()
+	priest.set_process(false)  # it stays where it is; the ability is cast below
+	var rebirth = null
+	for ab in priest.abilities:
+		if ab.effect_type == Ability.EffectType.REVIVE:
+			rebirth = ab
+	if not check(rebirth != null, "REQ-ABL-PRIEST-HEALER-L10", "a level-10 Healer Priest has Cosmic Rebirth"):
+		return
+	# A Knight dies about 200 px away (within the 300 px reach, well outside 60 px of the Priest).
+	var far := walkable_spot(spot, 180, 260)
+	var knight = _qa_champion(far, Champion.ChampionClass.KNIGHT)
+	knight.unit_name = "QA Fallen"
+	await frames(3)
+	check(gm.population == _qa_living_units(), "REQ-ABL-PRIEST-HEALER-L10", "population %d = living villagers + champions %d before the death" % [gm.population, _qa_living_units()])
+	knight.die()
+	await frames(3)
+	var grave: Node = null
+	for g in get_tree().get_nodes_in_group("graves"):
+		if is_instance_valid(g) and not g.is_queued_for_deletion() and g.get_meta("saved_name", "") == "QA Fallen":
+			grave = g
+	if not check(grave != null, "REQ-CMB-08", "the dead Knight leaves a grave"):
+		return
+	var pop_dead: int = gm.population
+	priest._use_ability(rebirth, null)
+	await frames(3)
+	var revived: Node = null
+	for c in get_tree().get_nodes_in_group("champions"):
+		if is_instance_valid(c) and c != priest and c.get("unit_name") == "QA Fallen":
+			revived = c
+	if not check(revived != null, "REQ-ABL-PRIEST-HEALER-L10", "Cosmic Rebirth revives the dead Knight"):
+		return
+	var d: float = revived.global_position.distance_to(priest.global_position)
+	check(d <= 60.0, "REQ-ABL-PRIEST-HEALER-L10", "the revived champion appears next to the Priest (%.0f px away; its grave was %.0f px away)" % [d, far.distance_to(priest.global_position)])
+	var mg = gm.map_generator
+	check(mg.is_walkable(mg.world_to_tile(revived.global_position)), "REQ-ABL-PRIEST-HEALER-L10", "on a walkable tile")
+	check(absf(revived.health - revived.max_health * 0.5) < 0.5, "REQ-ABL-PRIEST-HEALER-L10", "at 50 %% HP (%.0f / %.0f)" % [revived.health, revived.max_health])
+	check(not is_instance_valid(grave) or grave.is_queued_for_deletion(), "REQ-CMB-08", "its grave is removed")
+	check(gm.population == pop_dead + 1, "REQ-ABL-PRIEST-HEALER-L10", "population goes up by 1 on revive (%d -> %d)" % [pop_dead, gm.population])
+	check(gm.population == _qa_living_units(), "REQ-ABL-PRIEST-HEALER-L10", "population %d = living villagers + champions %d after the revive" % [gm.population, _qa_living_units()])
+	camera.position = priest.global_position
+	await snap("cosmic_rebirth")
+
+## Living villagers and champions in the current game (QA counts the population against this).
+func _qa_living_units() -> int:
+	var n := 0
+	for grp in ["villagers", "champions"]:
+		for u in get_tree().get_nodes_in_group(grp):
+			if is_instance_valid(u) and not u.is_queued_for_deletion() and main.is_ancestor_of(u):
+				n += 1
+	return n
 
 func scenario_goblin_raid_attacks():
 	## Owner playtest: raiding goblins walked around the Town Center without
