@@ -444,13 +444,12 @@ func _use_ability(ab: Object, primary_target: Node):
 			is_invincible = true
 			buffs.append({"type": "invincible", "value": 0.0, "duration": ab.duration})
 		Ability.EffectType.UNTARGETABLE:
-			is_untargetable = true
-			buffs.append({"type": "untargetable", "value": 0.0, "duration": ab.duration})
+			add_timed_buff("untargetable", 0.0, ab.duration)
 		Ability.EffectType.STEAL_HEALTH:
 			if is_instance_valid(primary_target):
 				var stolen = combat_manager.resolve_attack(self, primary_target, val, 0.0)
 				if stolen > 0:
-					receive_heal(stolen * 0.5)
+					receive_heal(stolen * 0.5 * (combat_manager.heal_received_mult(self) if combat_manager else 1.0))
 		Ability.EffectType.REVIVE:
 			_attempt_revive()
 		Ability.EffectType.INTERRUPT:
@@ -584,7 +583,7 @@ func _remove_buff(b: Dictionary):
 		"crit":         crit_bonus  = max(0.0, crit_bonus - b.value)
 		"reflect":      is_reflecting = 0.0
 		"invincible":   is_invincible = false
-		"untargetable": is_untargetable = false
+		"untargetable": _refresh_untargetable()  # another untargetable buff may still run
 		"move_speed":   _recompute_move_speed()
 
 func _remove_debuff(d: Dictionary):
@@ -611,6 +610,12 @@ func add_timed_buff(type: String, value: float, duration: float):
 	match type:
 		"attack_speed": attack_speed_mult += value
 		"move_speed":   _recompute_move_speed()
+		"untargetable": _refresh_untargetable()
+
+## Untargetable while any untargetable buff runs (Smoke Weave, Invisibility, Smoke Bomb); drawn see-through.
+func _refresh_untargetable():
+	is_untargetable = buffs.any(func(b): return b.type == "untargetable")
+	modulate.a = 0.5 if is_untargetable else 1.0
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Damage / Healing
@@ -640,6 +645,10 @@ func take_damage(amount: float, attacker):
 		if stance == "Aggressive" or (stance == "Defensive" and (current_target == null or not is_instance_valid(current_target))):
 			current_target = attacker
 	if health <= 0:
+		# Divine Intervention (REQ-SANC-03): the first champion that would die is restored instead.
+		var sm = game_manager.get("spell_manager") if game_manager else null
+		if sm and sm.try_divine_intervention(self):
+			return
 		die()
 
 func receive_heal(amount: float):
@@ -875,6 +884,12 @@ func set_stance(new_stance: String):
 	if current_role == "Healer" and new_stance == "Aggressive":
 		return
 	stance = new_stance
+
+## Arcane Might (REQ-WIZ-02): Mage, Priest and Warlock deal Magic damage; Paladin and Treant are
+## "Melee & Magic" in the spec (SPEC §9.1) and count as magic too (owner, #104). Their damage_type stays
+## Melee for armor.
+func deals_magic_damage() -> bool:
+	return damage_type == "Magic" or champion_class in [ChampionClass.PALADIN, ChampionClass.TREANT]
 
 func get_current_level() -> int:
 	return role_levels.get(current_role, 1)

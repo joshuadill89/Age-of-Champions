@@ -273,6 +273,8 @@ func _update_fog_of_war():
 		if is_instance_valid(building):
 			var vr = building.get("vision_radius") if building.get("vision_radius") != null else 200.0
 			vision_sources.append({"pos": building.global_position, "radius": vr})
+	if spell_manager:
+		vision_sources.append_array(spell_manager.vision_sources())  # Far Sight / Farther Sight (REQ-ARCH-02/03)
 	fog_of_war.update_vision(vision_sources)
 	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
 	for e in get_tree().get_nodes_in_group("enemy_units"):

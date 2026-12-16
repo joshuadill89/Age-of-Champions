@@ -330,7 +330,7 @@ func apply_stun(duration: float):
 
 func apply_root(duration: float):
 	is_rooted = true
-	root_timer = duration
+	root_timer = maxf(root_timer, duration) if root_timer > 0.0 else duration  # a shorter root doesn't cut a longer one
 	waypoints.clear()
 
 func apply_slow(amount: float, duration: float):
@@ -416,13 +416,14 @@ func _move_to_pos(world_pos: Vector2):
 # ─────────────────────────────────────────────────────────────────────────
 func _target_valid() -> bool:
 	return current_target != null and is_instance_valid(current_target) and \
-		   (current_target.is_in_group("player_units") or current_target.is_in_group("player_buildings"))
+		   (current_target.is_in_group("player_units") or current_target.is_in_group("player_buildings")) and \
+		   current_target.get("is_untargetable") != true  # Invisibility / Smoke Bomb (REQ-THIEF-02/03)
 
 func _find_nearest_player(max_dist: float) -> Node:
 	var closest: Node = null
 	var closest_dist  = max_dist
 	for unit in get_tree().get_nodes_in_group("player_units"):
-		if not is_instance_valid(unit): continue
+		if not is_instance_valid(unit) or unit.get("is_untargetable") == true: continue
 		var d = global_position.distance_to(unit.global_position)
 		if d < closest_dist: closest_dist = d; closest = unit
 	# Also check buildings

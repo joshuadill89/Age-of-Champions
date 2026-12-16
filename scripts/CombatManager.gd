@@ -50,7 +50,7 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 
 	# Crit check
 	var is_crit = randf() < (BASE_CRIT_CHANCE + crit_bonus)
-	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0)
+	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0) * spell_damage_mult(attacker)
 
 	# Apply armor reduction if target has armor_type
 	damage = _apply_armor(damage, attacker, target)
@@ -68,6 +68,21 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 		attacker.grant_xp(XP_HIT)
 
 	return damage
+
+## Building spells: Arcane Might (REQ-WIZ-02) raises the magic damage of the player's champions.
+func spell_damage_mult(attacker: Node) -> float:
+	if attacker == null or not is_instance_valid(attacker) or not attacker.is_in_group("champions") \
+			or not attacker.deals_magic_damage():
+		return 1.0
+	var sm = get_parent().get("spell_manager") if get_parent() else null
+	return sm.magic_damage_mult() if sm else 1.0
+
+## Building spells: Cosmic Prayer (REQ-SANC-02) raises the healing the player's champions receive.
+func heal_received_mult(target: Node) -> float:
+	if target == null or not is_instance_valid(target) or not target.is_in_group("champions"):
+		return 1.0
+	var sm = get_parent().get("spell_manager") if get_parent() else null
+	return sm.healing_mult() if sm else 1.0
 
 ## resolve_kill_xp: called when a unit lands the killing blow.
 func resolve_kill_xp(killer: Node, killed: Node):
@@ -88,6 +103,7 @@ func resolve_heal(healer: Node, target: Node, base_heal: float) -> float:
 		return 0.0
 	var max_hp = target.get("max_health") if target.get("max_health") != null else 100.0
 	var cur_hp  = target.get("health")    if target.get("health") != null else max_hp
+	base_heal *= heal_received_mult(target)
 	var actual = min(base_heal, max_hp - cur_hp)
 	if actual <= 0:
 		return 0.0
@@ -125,6 +141,11 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 		"Leather": reduction = 0.15
 		"Cloth":   reduction = 0.05
 		"Bark":    reduction = 0.35  # Treant
+	# Unyielding (REQ-BARR-02): the player's Plate champions block 50% more while it lasts.
+	if armor == "Plate" and target.is_in_group("champions"):
+		var sm = get_parent().get("spell_manager") if get_parent() else null
+		if sm:
+			reduction *= sm.plate_defense_mult()
 	# Magic damage ignores armor by 30%
 	var dmg_type: String = "Melee"
 	if attacker != null and is_instance_valid(attacker):
@@ -134,6 +155,15 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 	if dmg_type == "Magic":
 		reduction *= 0.7
 	return damage * (1.0 - reduction)
+
+## Building spells (Suffocating Roots, REQ-GROVE-03): fixed damage to an enemy, no miss/crit/armor, with the
+## usual red damage number (D-009).
+func spell_damage(target: Node, damage: float):
+	if not is_instance_valid(target) or target.is_queued_for_deletion() or not target.is_in_group("enemy_units"):
+		return
+	var pos: Vector2 = target.global_position
+	target.take_damage(damage, null)
+	_spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
 
 ## REQ-TC-05, REQ-TOWER-01 (D-023): a Town Center / Guard Tower arrow lands. Fixed damage (no miss, crit
 ## or armor), enemies only; the damage number shows as usual (D-009).

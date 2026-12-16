@@ -6,21 +6,51 @@ class_name SpellManager
 ## is running carries on when the building is destroyed, and comes back with the spell once it is rebuilt and
 ## upgraded again (D-030). Cooldowns count game time and are saved with the game.
 
-enum Target { INSTANT, AREA }
+enum Target { INSTANT, AREA, CHAMPION }  # CHAMPION: the one selected champion (D-030, Invisibility)
 
 ## id -> definition. `req` is the spec requirement; `radius` only for AREA spells.
 const SPELLS := {
 	"mana_surge": {"name": "Mana Surge", "building": Building.BuildingType.WIZARDS_TOWER, "level": 2,
 		"cooldown": 180.0, "target": Target.INSTANT, "req": "REQ-WIZ-03"},
-	# Rally radius is not set by the spec or D-030; 160 px (about a small squad) until the owner decides.
+	"arcane_might": {"name": "Arcane Might", "building": Building.BuildingType.WIZARDS_TOWER, "level": 3,
+		"cooldown": 300.0, "target": Target.INSTANT, "duration": 30.0, "bonus": 0.5, "req": "REQ-WIZ-02"},
+	# Far Sight 200 px, Farther Sight 350 px, both 10 s; only the tapped centre must be within reach (owner, #104: 5A 6A 7A).
+	# Far Sight's limit (D-030): within about a third of the map of the Town Center.
+	"far_sight": {"name": "Far Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 2,
+		"cooldown": 180.0, "target": Target.AREA, "radius": 200.0, "duration": 10.0, "limit_tc": true,
+		"req": "REQ-ARCH-02"},
+	"invisibility": {"name": "Invisibility", "building": Building.BuildingType.THIEVES_DEN, "level": 2,
+		"cooldown": 180.0, "target": Target.CHAMPION, "duration": 10.0, "req": "REQ-THIEF-02"},
+	# Smoke Bomb 120 px, 6 s / 5 min (D-011; owner #104: 10A). Invisibility needs exactly one selected champion (11A).
+	"smoke_bomb": {"name": "Smoke Bomb", "building": Building.BuildingType.THIEVES_DEN, "level": 3,
+		"cooldown": 300.0, "target": Target.AREA, "radius": 120.0, "duration": 6.0, "req": "REQ-THIEF-03"},
+	# Grove (owner #104: 12A 13A): Tangling Roots 120 px, 5 s (spec);
+	# Suffocating Roots 250 px, 5 damage per second for 8 s (40 in total).
+	"tangling_roots": {"name": "Tangling Roots", "building": Building.BuildingType.GROVE, "level": 2,
+		"cooldown": 180.0, "target": Target.AREA, "radius": 120.0, "duration": 5.0, "req": "REQ-GROVE-02"},
+	"suffocating_roots": {"name": "Suffocating Roots", "building": Building.BuildingType.GROVE, "level": 3,
+		"cooldown": 300.0, "target": Target.AREA, "radius": 250.0, "duration": 8.0, "dps": 5.0, "req": "REQ-GROVE-03"},
+	"cosmic_prayer": {"name": "Cosmic Prayer", "building": Building.BuildingType.SANCTUM, "level": 2,
+		"cooldown": 180.0, "target": Target.INSTANT, "duration": 10.0, "bonus": 0.5, "req": "REQ-SANC-02"},
+	"divine_intervention": {"name": "Divine Intervention", "building": Building.BuildingType.SANCTUM, "level": 3,
+		"cooldown": 300.0, "target": Target.INSTANT, "duration": 10.0, "restore": 0.25, "req": "REQ-SANC-03"},
+	"farther_sight": {"name": "Farther Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 3,
+		"cooldown": 300.0, "target": Target.AREA, "radius": 350.0, "duration": 10.0, "req": "REQ-ARCH-03"},
+	# Rally radius 160 px (owner, #104).
+	# "+50% defense" = Plate armor's damage reduction x1.5 (30% -> 45%) for every Plate champion (owner, #104: 8A 9A).
+	"unyielding": {"name": "Unyielding", "building": Building.BuildingType.BARRACKS, "level": 3,
+		"cooldown": 300.0, "target": Target.INSTANT, "duration": 30.0, "bonus": 0.5, "req": "REQ-BARR-02"},
 	"rally": {"name": "Rally", "building": Building.BuildingType.BARRACKS, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 160.0, "duration": 10.0, "bonus": 0.3,
 		"req": "REQ-BARR-03"},
 }
 ## Display order in the Spells list and building panels.
-const ORDER := ["mana_surge", "rally"]
+const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally", "unyielding", "invisibility", "smoke_bomb", "tangling_roots", "suffocating_roots", "cosmic_prayer", "divine_intervention"]
 
 const AIM_COLOR := Color(1.0, 0.85, 0.3)
+const LIMIT_COLOR := Color(0.55, 0.85, 1.0)
+## D-030: Far Sight reaches about a third of the map from the Town Center (map width in world px / 3).
+const FAR_SIGHT_LIMIT := 40 * 64.0 / 3.0
 
 var game_manager: Node = null
 var cooldowns: Dictionary = {}   # spell id -> seconds left (only spells cooling down)
@@ -28,9 +58,14 @@ var aiming: String = ""          # AREA spell waiting for a tap on the map, or "
 var aim_point: Vector2 = Vector2.INF  # where the finger last touched while aiming (INF: screen centre)
 var aim_circle: Node2D = null
 var casts: Dictionary = {}       # spell id -> times cast this game (QA)
+var effects: Dictionary = {}     # spell id -> seconds left of a spell's game-wide effect (Arcane Might)
+var reveals: Array = []          # Far Sight / Farther Sight: [{pos: Vector2, radius, left}] fog-free areas
+var limit_circle: Node2D = null  # Far Sight's reach, shown while aiming
+var zones: Array = []            # Suffocating Roots: [{pos: Vector2, radius, ticks, tick, ring}] damage areas
 
 signal aiming_changed(spell_id: String)
 signal spell_cast(spell_id: String, where: Vector2)
+signal aim_refused(spell_id: String, reason: String)
 
 func _ready():
 	game_manager = get_parent()
@@ -42,6 +77,15 @@ func _process(delta: float):
 		cooldowns[id] -= delta
 		if cooldowns[id] <= 0.0:
 			cooldowns.erase(id)
+	for id in effects.keys():
+		effects[id] -= delta
+		if effects[id] <= 0.0:
+			effects.erase(id)
+	_tick_zones(delta)
+	for i in range(reveals.size() - 1, -1, -1):
+		reveals[i]["left"] -= delta
+		if reveals[i]["left"] <= 0.0:
+			reveals.remove_at(i)
 	if aiming != "":
 		if not is_unlocked(aiming):
 			cancel_aim()  # the building fell while aiming
@@ -73,6 +117,31 @@ func unlocked_spells() -> Array:
 func cooldown_left(id: String) -> float:
 	return maxf(float(cooldowns.get(id, 0.0)), 0.0)
 
+func effect_left(id: String) -> float:
+	return maxf(float(effects.get(id, 0.0)), 0.0)
+
+## REQ-WIZ-02: damage multiplier for magic damage while Arcane Might is active.
+func magic_damage_mult() -> float:
+	return 1.0 + float(SPELLS["arcane_might"]["bonus"]) if effect_left("arcane_might") > 0.0 else 1.0
+
+## REQ-BARR-02: multiplier for Plate armor's damage reduction while Unyielding is active.
+func plate_defense_mult() -> float:
+	return 1.0 + float(SPELLS["unyielding"]["bonus"]) if effect_left("unyielding") > 0.0 else 1.0
+
+## REQ-SANC-02: multiplier for healing the player's champions receive while Cosmic Prayer is active.
+func healing_mult() -> float:
+	return 1.0 + float(SPELLS["cosmic_prayer"]["bonus"]) if effect_left("cosmic_prayer") > 0.0 else 1.0
+
+## REQ-SANC-03: called when a champion would die. While Divine Intervention is active, the first one is
+## restored to 25% HP instead, which uses up the cast. Returns true when it saved the champion.
+func try_divine_intervention(c: Node) -> bool:
+	if effect_left("divine_intervention") <= 0.0:
+		return false
+	effects.erase("divine_intervention")
+	c.health = c.max_health * float(SPELLS["divine_intervention"]["restore"])
+	_pulse(c.global_position, 50.0, Color(1.0, 0.95, 0.6))
+	return true
+
 func needs_aim(id: String) -> bool:
 	return SPELLS.has(id) and SPELLS[id]["target"] == Target.AREA
 
@@ -86,7 +155,17 @@ func block_reason(id: String) -> String:
 		return "Cooling down"
 	if game_manager and (game_manager.game_won or game_manager.game_lost):
 		return "Game over"
+	if SPELLS[id]["target"] == Target.CHAMPION and selected_champion() == null:
+		return "Select a champion"
 	return ""
+
+## D-030 (Invisibility): the champion the player has selected, when exactly one is selected and alive.
+func selected_champion() -> Node:
+	if game_manager == null:
+		return null
+	var champs: Array = game_manager.get_selected_units().filter(
+		func(u): return u != null and u.is_in_group("champions") and _alive_champion(u))
+	return champs[0] if champs.size() == 1 else null
 
 ## Button text: the name, plus the seconds left while cooling down (D-030).
 func button_text(id: String) -> String:
@@ -115,6 +194,8 @@ func begin_aim(id: String):
 	aiming = id
 	aim_point = Vector2.INF
 	_show_aim_circle(float(SPELLS[id]["radius"]))
+	if SPELLS[id].get("limit_tc", false):
+		_show_limit_circle()
 	aiming_changed.emit(aiming)
 
 func cancel_aim():
@@ -124,6 +205,9 @@ func cancel_aim():
 	if is_instance_valid(aim_circle):
 		aim_circle.queue_free()
 	aim_circle = null
+	if is_instance_valid(limit_circle):
+		limit_circle.queue_free()
+	limit_circle = null
 	aiming_changed.emit("")
 
 func is_aiming() -> bool:
@@ -140,8 +224,30 @@ func aim_tap(world_pos: Vector2) -> bool:
 	if aiming == "":
 		return false
 	var id := aiming
+	var reason := target_problem(id, world_pos)
+	if reason != "":
+		aim_refused.emit(id, reason)  # keep aiming: the player taps again or Cancels
+		return false
 	cancel_aim()
 	return cast(id, world_pos)
+
+## Why `id` can't land at `where`, or "" when it can (Far Sight's Town Center limit, D-030).
+func target_problem(id: String, where: Vector2) -> String:
+	if SPELLS.has(id) and SPELLS[id].get("limit_tc", false):
+		var tc := _town_center()
+		if tc == null or tc.global_position.distance_to(where) > FAR_SIGHT_LIMIT:
+			return "tap inside the blue circle"
+	return ""
+
+func _town_center() -> Node2D:
+	for tc in get_tree().get_nodes_in_group("town_centers"):
+		if is_instance_valid(tc) and not tc.is_queued_for_deletion():
+			return tc
+	return null
+
+## Fog-free areas from Far Sight / Farther Sight, as vision sources for GameManager._update_fog_of_war.
+func vision_sources() -> Array:
+	return reveals.map(func(r): return {"pos": r["pos"], "radius": r["radius"]})
 
 func cast(id: String, where: Vector2) -> bool:
 	if block_reason(id) != "":
@@ -150,7 +256,15 @@ func cast(id: String, where: Vector2) -> bool:
 		return false
 	match id:
 		"mana_surge": _cast_mana_surge()
+		"arcane_might": _cast_arcane_might()
+		"unyielding": _cast_unyielding()
+		"invisibility": _cast_invisibility()
+		"smoke_bomb": _cast_smoke_bomb(where)
+		"tangling_roots": _cast_tangling_roots(where)
+		"cosmic_prayer", "divine_intervention": _cast_sanctum(id)
+		"suffocating_roots": _add_zone(where, int(SPELLS["suffocating_roots"]["duration"]), 1.0)
 		"rally": _cast_rally(where)
+		"far_sight", "farther_sight": _cast_sight(id, where)
 		_: return false
 	cooldowns[id] = float(SPELLS[id]["cooldown"])
 	casts[id] = int(casts.get(id, 0)) + 1
@@ -170,6 +284,88 @@ func _cast_mana_surge():
 			ab.is_ready = true
 		_pulse(c.global_position, 40.0, Color(0.45, 0.6, 1.0))
 
+## REQ-WIZ-02: +50% magic damage for all magic champions (Mage, Priest, Warlock, Paladin, Treant) for 30 s (CombatManager applies magic_damage_mult()).
+func _cast_arcane_might():
+	effects["arcane_might"] = float(SPELLS["arcane_might"]["duration"])
+	for c in get_tree().get_nodes_in_group("champions"):
+		if _alive_champion(c) and c.deals_magic_damage():
+			_pulse(c.global_position, 40.0, Color(0.75, 0.4, 1.0))
+
+## REQ-ARCH-02 / REQ-ARCH-03: remove the fog from the area for 10 s.
+func _cast_sight(id: String, where: Vector2):
+	var def: Dictionary = SPELLS[id]
+	reveals.append({"pos": where, "radius": float(def["radius"]), "left": float(def["duration"])})
+	_pulse(where, def["radius"], LIMIT_COLOR)
+
+## REQ-BARR-02: +50% defense for Plate-armor wearers for 30 s (CombatManager applies plate_defense_mult()).
+func _cast_unyielding():
+	effects["unyielding"] = float(SPELLS["unyielding"]["duration"])
+	for c in get_tree().get_nodes_in_group("champions"):
+		if _alive_champion(c) and c.get("armor_type") == "Plate":
+			_pulse(c.global_position, 40.0, Color(0.85, 0.85, 0.95))
+
+## REQ-THIEF-02: the selected champion cannot be attacked for 10 s.
+func _cast_invisibility():
+	var c := selected_champion()
+	c.add_timed_buff("untargetable", 0.0, float(SPELLS["invisibility"]["duration"]))
+	_pulse(c.global_position, 40.0, Color(0.6, 0.6, 0.7))
+
+## REQ-THIEF-03: all champions in a small area cannot be attacked for 6 s.
+func _cast_smoke_bomb(where: Vector2):
+	var def: Dictionary = SPELLS["smoke_bomb"]
+	for c in get_tree().get_nodes_in_group("champions"):
+		if _alive_champion(c) and c.global_position.distance_to(where) <= float(def["radius"]):
+			c.add_timed_buff("untargetable", 0.0, float(def["duration"]))
+	_pulse(where, def["radius"], Color(0.55, 0.55, 0.6))
+
+## REQ-SANC-02 / REQ-SANC-03: game-wide effects for 10 s (Divine Intervention ends early once it saves someone).
+func _cast_sanctum(id: String):
+	effects[id] = float(SPELLS[id]["duration"])
+	for c in get_tree().get_nodes_in_group("champions"):
+		if _alive_champion(c):
+			_pulse(c.global_position, 40.0, Color(1.0, 0.95, 0.6))
+
+static func _alive_enemy(e) -> bool:
+	return is_instance_valid(e) and not e.is_queued_for_deletion() and e.get("state") != Enemy.State.DEAD
+
+## REQ-GROVE-02: lock all enemies in a small area in place for 5 s.
+func _cast_tangling_roots(where: Vector2):
+	var def: Dictionary = SPELLS["tangling_roots"]
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if _alive_enemy(e) and e.global_position.distance_to(where) <= float(def["radius"]):
+			e.apply_root(float(def["duration"]))
+	_pulse(where, def["radius"], Color(0.55, 0.4, 0.2))
+
+## REQ-GROVE-03: medium damage over time to all enemies in a large area. The area stays for its duration and
+## hurts every enemy inside it once per second.
+func _add_zone(where: Vector2, ticks: int, next_tick: float):
+	var def: Dictionary = SPELLS["suffocating_roots"]
+	var ring := Ring.new()
+	ring.radius = float(def["radius"])
+	ring.color = Color(0.3, 0.5, 0.15)
+	ring.fill = 0.2
+	ring.z_index = 899
+	_world_layer().add_child(ring)
+	ring.global_position = where
+	zones.append({"pos": where, "radius": float(def["radius"]), "ticks": ticks, "tick": next_tick, "ring": ring})
+
+func _tick_zones(delta: float):
+	var dps := float(SPELLS["suffocating_roots"]["dps"])
+	var cm = game_manager.get("combat_manager") if game_manager else null
+	for i in range(zones.size() - 1, -1, -1):
+		var z: Dictionary = zones[i]
+		z["tick"] -= delta
+		while z["tick"] <= 0.0 and z["ticks"] > 0:  # one hit per second, `duration` hits in all
+			z["tick"] += 1.0
+			z["ticks"] -= 1
+			for e in get_tree().get_nodes_in_group("enemy_units"):
+				if _alive_enemy(e) and e.global_position.distance_to(z["pos"]) <= z["radius"] and cm:
+					cm.spell_damage(e, dps)
+		if z["ticks"] <= 0:
+			if is_instance_valid(z["ring"]):
+				z["ring"].queue_free()
+			zones.remove_at(i)
+
 ## REQ-BARR-03: champions in the tapped area get +30% attack speed and movement speed for 10 s.
 func _cast_rally(where: Vector2):
 	var def: Dictionary = SPELLS["rally"]
@@ -183,15 +379,36 @@ func _cast_rally(where: Vector2):
 # ─── Save / load (REQ-FLOW-08/09) ───
 
 func save_data() -> Dictionary:
-	return {"cooldowns": cooldowns.duplicate()}
+	return {"cooldowns": cooldowns.duplicate(), "effects": effects.duplicate(),
+		"reveals": reveals.map(func(r): return {"pos": [r["pos"].x, r["pos"].y], "radius": r["radius"], "left": r["left"]}),
+		"zones": zones.map(func(z): return {"pos": [z["pos"].x, z["pos"].y], "ticks": z["ticks"], "tick": z["tick"]})}
 
 func restore(d: Dictionary):
 	cooldowns.clear()
-	var cds = d.get("cooldowns", {})
-	if cds is Dictionary:
-		for id in cds:
-			if SPELLS.has(str(id)) and float(cds[id]) > 0.0:
-				cooldowns[str(id)] = float(cds[id])
+	effects.clear()
+	for key in ["cooldowns", "effects"]:
+		var src = d.get(key, {})
+		var dst: Dictionary = cooldowns if key == "cooldowns" else effects
+		if src is Dictionary:
+			for id in src:
+				if SPELLS.has(str(id)) and float(src[id]) > 0.0:
+					dst[str(id)] = float(src[id])
+	for z in zones:
+		if is_instance_valid(z["ring"]):
+			z["ring"].queue_free()
+	zones.clear()
+	var zs = d.get("zones", [])
+	if zs is Array:
+		for z in zs:
+			if z is Dictionary and z.get("pos") is Array and int(z.get("ticks", 0)) > 0:
+				_add_zone(Vector2(float(z["pos"][0]), float(z["pos"][1])), int(z["ticks"]), float(z.get("tick", 1.0)))
+	reveals.clear()
+	var rv = d.get("reveals", [])
+	if rv is Array:
+		for r in rv:
+			if r is Dictionary and r.get("pos") is Array and float(r.get("left", 0.0)) > 0.0:
+				reveals.append({"pos": Vector2(float(r["pos"][0]), float(r["pos"][1])),
+					"radius": float(r.get("radius", 200.0)), "left": float(r["left"])})
 
 # ─── Visuals (simple shapes) ───
 
@@ -216,6 +433,19 @@ func _show_aim_circle(radius: float):
 	aim_circle.z_index = 900  # above units and fog
 	_world_layer().add_child(aim_circle)
 	_update_aim_circle()
+
+func _show_limit_circle():
+	var tc := _town_center()
+	if tc == null:
+		return
+	limit_circle = Ring.new()
+	limit_circle.name = "SpellLimitCircle"
+	limit_circle.radius = FAR_SIGHT_LIMIT
+	limit_circle.color = LIMIT_COLOR
+	limit_circle.fill = 0.05
+	limit_circle.z_index = 899
+	_world_layer().add_child(limit_circle)
+	limit_circle.global_position = tc.global_position
 
 func _update_aim_circle():
 	if not is_instance_valid(aim_circle):
