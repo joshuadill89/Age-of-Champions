@@ -480,15 +480,28 @@ func _attempt_revive():
 		if grave.global_position.distance_to(global_position) < 300:
 			var ce = grave.get_meta("champ_class_enum") if grave.has_meta("champ_class_enum") else -1
 			var sname = grave.get_meta("saved_name") if grave.has_meta("saved_name") else "Champion"
-			var grave_pos = grave.global_position
 			grave.queue_free()
 			var c = Champion.new()
 			if ce >= 0: c.champion_class = ce
 			c.unit_name = sname
 			get_parent().add_child(c)
-			c.global_position = grave_pos + Vector2(50, 0)
+			# REQ-ABL-PRIEST-HEALER-L10: the revived champion appears next to the Priest, not at its grave.
+			c.global_position = _revive_spot()
 			c.health = c.max_health * 0.5
+			# die() freed its population slot; take it again, as training does (GameUI._train_champion).
+			if game_manager and game_manager.has_method("update_population"):
+				game_manager.update_population(1)
 			break
+
+## A walkable spot about 40 px from this Priest (its own spot if none of the 8 around it is walkable).
+func _revive_spot() -> Vector2:
+	var map_gen = _get_map_gen()
+	if map_gen:
+		for a in range(0, 360, 45):
+			var p: Vector2 = global_position + Vector2(40, 0).rotated(deg_to_rad(a))
+			if map_gen.is_walkable(map_gen.world_to_tile(p)):
+				return p
+	return global_position
 
 func _spawn_minion(ab: Object):
 	var minion = Node2D.new()
@@ -709,21 +722,38 @@ func _find_tanked_enemy() -> Node:
 				return t
 	return null
 
+## Whom the Healer heals (REQ-ROLE-HEALER, D-037): a hurt champion in the order
+## Tank -> DPS -> other Healers -> itself; villagers only when no champion needs
+## healing. Within a group the lowest HP fraction wins. Allies count as hurt
+## below 95 %, the Healer itself below 80 %; only units within `max_dist`.
 func _find_lowest_ally(max_dist: float) -> Node:
-	var lowest: Node = null
-	var lowest_frac = 0.95  # Only heal if below 95%
+	const RANK_SELF := 3
+	const RANK_VILLAGER := 4
+	var best: Node = null
+	var best_rank := RANK_VILLAGER + 1
+	var best_frac := 1.0
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		if not is_instance_valid(unit): continue
 		var hp = unit.get("health") if unit.get("health") != null else 0.0
 		var mhp = unit.get("max_health") if unit.get("max_health") != null else 1.0
 		if mhp <= 0: continue
 		var frac = hp / mhp
-		if frac < lowest_frac and global_position.distance_to(unit.global_position) <= max_dist:
-			lowest_frac = frac; lowest = unit
-	# Self heal as fallback
-	if lowest == null and health / max_health < 0.8:
-		return self
-	return lowest
+		var rank: int
+		if unit == self:
+			if frac >= 0.8: continue
+			rank = RANK_SELF
+		else:
+			if frac >= 0.95 or global_position.distance_to(unit.global_position) > max_dist: continue
+			if unit.is_in_group("champions"):
+				match unit.get("current_role"):
+					"Tank": rank = 0
+					"DPS": rank = 1
+					_: rank = 2  # another Healer
+			else:
+				rank = RANK_VILLAGER
+		if rank < best_rank or (rank == best_rank and frac < best_frac):
+			best = unit; best_rank = rank; best_frac = frac
+	return best
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Movement

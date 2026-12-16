@@ -149,6 +149,36 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-034: Starting gold and stone must be visible (owner, 2026-12-15, in chat, [#119](https://github.com/joshuadill89/Age-of-Champions/issues/119))
 - **Decision:** Option A. "Close to the starting base" (REQ-RES-05/06) means **visible at game start**, inside the starting revealed area. When a guaranteed gold or stone spot is blocked, the map generator uses the nearest walkable tile inside that area instead.
 
+### D-035: More spell details (owner, 2026-12-15, in chat, [#104](https://github.com/joshuadill89/Age-of-Champions/issues/104))
+- **Decision:** extends D-030/D-033 (answers 10A-13A). Smoke Bomb radius 120 px. Invisibility needs exactly one selected champion. Tangling Roots radius 120 px. Suffocating Roots radius 250 px, lasts 8 s, 5 damage per second.
+
+### D-036: Villagers garrison automatically when the Town Center is attacked (owner, 2026-12-16, in chat, [#135](https://github.com/joshuadill89/Age-of-Champions/issues/135))
+- **Decision:** 1B 2A 3A 4A (REQ-VIL-04).
+  - **Who:** villagers within the Town Center's arrow range (250 px) run inside. Faraway gatherers keep working.
+  - **Coming out:** automatically, once the Town Center hasn't been hit for about 10 s. They go back to what they were doing.
+  - **Garrison full (10):** the rest keep doing what they were doing.
+  - **Under attack:** any enemy damage to the Town Center.
+
+### D-037: Role behaviour (owner, 2026-12-16, in chat, [#136](https://github.com/joshuadill89/Age-of-Champions/issues/136))
+- **Decision:** 1A 2A 3A 4A 5A (REQ-ROLE-*, REQ-STANCE-AGG).
+  - **Tank aggro:** passive threat. A goblin choosing between player units within its aggro radius prefers a Tank-Role champion, and a Tank that hits a goblin takes it off other units. Taunt abilities stay on top of this.
+  - **Role armor:** a flat modifier on the armor reduction: Tank +10 points, DPS +0, Healer −5 points (minimum 0).
+  - **DPS safety:** ranged DPS step back to about their attack range when a goblin gets within about 60 px, unless on Hold. Melee DPS attack what the Tank holds when a Tank is present and don't pull extra goblins.
+  - **Melee aggro distance (Aggressive):** keep today's values: 2.5× attack range for DPS, 3× for Tanks.
+  - **Healer's party:** champions only, in the order Tank → DPS → other Healers → itself. Villagers are healed only when no champion needs healing.
+
+### D-038: Counting champions (owner, 2026-12-16, in chat, [#137](https://github.com/joshuadill89/Age-of-Champions/issues/137))
+- **Decision:** 1A 2A 3A.
+  - **Town Center L2/L3 requirement (REQ-TC-04):** counts living champions only.
+  - **Population cap:** villagers and champions share one population cap (REQ-START-04 reads "population cap").
+  - **Cosmic Rebirth:** a revived champion keeps its Role, Role levels and XP. The grave stores them (and they are saved).
+
+### D-039: Starter forests (owner, 2026-12-16, in chat, [#138](https://github.com/joshuadill89/Age-of-Champions/issues/138))
+- **Decision:** Option B (REQ-RES-04). At least 1 forest is visible at game start (inside the starting revealed area), and a second is within about 12 tiles.
+
+### D-040: Build artifact retention (owner, 2026-12-16, in chat)
+- **Decision:** CI always keeps the 50 most recent build artifacts (APKs, QA reports) and may delete anything older. The `prune-artifacts` job in `.github/workflows/android.yml` does this after each main build.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

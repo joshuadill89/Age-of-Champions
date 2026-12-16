@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -293,7 +293,21 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 	ev.relative = rel
 	Input.parse_input_event(ev)
 
+## Puts the camera's view where `camera.position` says it is before a synthetic touch (#141). Camera2D smooths
+## toward its position, and the GUI hit-tests world-space Controls (health bars) against the view on screen,
+## while Main.gd maps a tap with `camera.position`. Tapping before the view arrives can land on whatever is
+## still on screen there (a villager's health bar swallowed the tap). A player taps once the view has settled.
+## Snap instead of waiting: at a low frame rate with --qa-speed, smoothing (5 x delta >= 1) overshoots and may
+## never settle, and waiting would let game time pass before the tap.
+func settle_camera():
+	if not is_instance_valid(camera) or not camera.is_inside_tree():
+		return
+	if camera.get_screen_center_position().distance_to(camera.get_target_position()) > 0.5:
+		camera.reset_smoothing()
+		camera.force_update_scroll()  # reset_smoothing() alone applies the old view until the next frame
+
 func tap_screen(pos: Vector2):
+	settle_camera()
 	# A real tap lasts ~0.1 s whatever the frame rate. Deliver press and release right away with a real
 	# 80 ms gap; waiting whole frames made taps "long presses" on slow CI runners (Main.gd: >= 0.28 s).
 	var t0 := Time.get_ticks_msec()
@@ -313,6 +327,7 @@ func tap_world(world: Vector2):
 	await tap_screen(world_to_screen(world))
 
 func swipe(from: Vector2, to: Vector2, steps := 8):
+	settle_camera()
 	touch(from, true)
 	await frames(1)
 	var prev := from
@@ -327,6 +342,7 @@ func swipe(from: Vector2, to: Vector2, steps := 8):
 func pinch(center: Vector2, start_gap: float, end_gap: float, steps := 8):
 	var a0 := center - Vector2(start_gap / 2, 0)
 	var b0 := center + Vector2(start_gap / 2, 0)
+	settle_camera()
 	touch(a0, true, 0)
 	touch(b0, true, 1)
 	await frames(1)
@@ -1106,6 +1122,126 @@ func scenario_other_stances_unchanged():
 			if is_instance_valid(n):
 				n.queue_free()
 		await frames(5)
+
+func scenario_healer_priority():
+	## #132, D-037: the Healer heals hurt champions in the order Tank -> DPS ->
+	## other Healers -> itself, and villagers only when no champion needs healing
+	## (REQ-ROLE-HEALER). Within 170 px; allies count as hurt below 95 %, the
+	## Healer itself below 80 %.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 380)
+	gm.update_population_cap(5)  # room for the 4 test champions
+	var priest = _qa_champion(spot, Champion.ChampionClass.PRIEST)
+	priest.set_role("Healer")
+	var tank = _qa_champion(spot + Vector2(60, 0))
+	tank.set_role("Tank")
+	var dps = _qa_champion(spot + Vector2(-60, 0), Champion.ChampionClass.ARCHER)
+	dps.set_role("DPS")
+	var other = _qa_champion(spot + Vector2(0, 50), Champion.ChampionClass.PRIEST)
+	other.set_role("Healer")
+	var vil: Node = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v.is_inside_tree() and main.is_ancestor_of(v):
+			vil = v; break
+	if not check(vil != null, "REQ-ROLE-HEALER", "a starting villager exists"):
+		return
+	vil.global_position = spot + Vector2(0, -50)
+	# Only the tested Healer acts: the others stand still and don't heal.
+	for n in [tank, dps, other, vil]:
+		n.set_process(false)
+	for c in [priest, tank, dps, other]:
+		c.max_health = 1000.0
+	vil.max_health = 1000.0
+	var set_hp := func(fr: Dictionary):
+		for n in fr:
+			n.health = n.max_health * float(fr[n])
+	# Each case: HP fractions, the expected first target, its label.
+	var cases := [
+		[{tank: 0.70, dps: 0.40, other: 0.30, priest: 0.50, vil: 0.20}, tank, "the Tank (70 %) before a DPS at 40 %, another Healer, itself and a villager"],
+		[{tank: 1.00, dps: 0.60, other: 0.30, priest: 0.50, vil: 0.20}, dps, "the DPS with no hurt Tank"],
+		[{tank: 1.00, dps: 1.00, other: 0.60, priest: 0.50, vil: 0.20}, other, "another Healer once Tank and DPS are fine"],
+		[{tank: 1.00, dps: 1.00, other: 1.00, priest: 0.50, vil: 0.20}, priest, "itself once no other champion is hurt"],
+		[{tank: 1.00, dps: 1.00, other: 1.00, priest: 0.90, vil: 0.20}, vil, "a villager only when no champion needs healing"],
+	]
+	for c in cases:
+		set_hp.call(c[0])
+		priest.current_target = null
+		priest.ai_search_timer = 0.0
+		var target: Node = c[1]
+		var hp0: float = target.health
+		await frames(3)
+		check(priest.current_target == target, "REQ-ROLE-HEALER",
+			"D-037: the Healer heals %s (picked %s)" % [c[2], priest.current_target.name if is_instance_valid(priest.current_target) else "nobody"])
+		var ok := await wait_until(func(): return target.health > hp0, 5.0)
+		check(ok, "REQ-ROLE-HEALER", "that unit's HP rises (%.0f -> %.0f)" % [hp0, target.health])
+	# The Tank out of range (> 170 px) is skipped for the hurt DPS in range.
+	tank.global_position = spot + Vector2(260, 0)
+	set_hp.call({tank: 0.50, dps: 0.60, other: 1.00, priest: 1.00, vil: 1.00})
+	priest.current_target = null
+	priest.ai_search_timer = 0.0
+	await frames(3)
+	check(priest.current_target == dps, "REQ-ROLE-HEALER", "a hurt Tank beyond 170 px is skipped for a hurt DPS in range (picked %s)" % (priest.current_target.name if is_instance_valid(priest.current_target) else "nobody"))
+	await snap("healer_priority")
+
+func scenario_cosmic_rebirth():
+	## #133: Cosmic Rebirth (level-10 Healer Priest) revives a dead champion at 50 % HP next to the Priest
+	## (REQ-ABL-PRIEST-HEALER-L10), removes its grave (REQ-CMB-08) and takes its population slot again.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 380)
+	gm.update_population_cap(5)
+	var priest = _qa_champion(spot, Champion.ChampionClass.PRIEST)
+	priest.set_role("Healer")
+	priest.role_levels["Healer"] = 10
+	priest._refresh_abilities()
+	priest.set_process(false)  # it stays where it is; the ability is cast below
+	var rebirth = null
+	for ab in priest.abilities:
+		if ab.effect_type == Ability.EffectType.REVIVE:
+			rebirth = ab
+	if not check(rebirth != null, "REQ-ABL-PRIEST-HEALER-L10", "a level-10 Healer Priest has Cosmic Rebirth"):
+		return
+	# A Knight dies about 200 px away (within the 300 px reach, well outside 60 px of the Priest).
+	var far := walkable_spot(spot, 180, 260)
+	var knight = _qa_champion(far, Champion.ChampionClass.KNIGHT)
+	knight.unit_name = "QA Fallen"
+	await frames(3)
+	check(gm.population == _qa_living_units(), "REQ-ABL-PRIEST-HEALER-L10", "population %d = living villagers + champions %d before the death" % [gm.population, _qa_living_units()])
+	knight.die()
+	await frames(3)
+	var grave: Node = null
+	for g in get_tree().get_nodes_in_group("graves"):
+		if is_instance_valid(g) and not g.is_queued_for_deletion() and g.get_meta("saved_name", "") == "QA Fallen":
+			grave = g
+	if not check(grave != null, "REQ-CMB-08", "the dead Knight leaves a grave"):
+		return
+	var pop_dead: int = gm.population
+	priest._use_ability(rebirth, null)
+	await frames(3)
+	var revived: Node = null
+	for c in get_tree().get_nodes_in_group("champions"):
+		if is_instance_valid(c) and c != priest and c.get("unit_name") == "QA Fallen":
+			revived = c
+	if not check(revived != null, "REQ-ABL-PRIEST-HEALER-L10", "Cosmic Rebirth revives the dead Knight"):
+		return
+	var d: float = revived.global_position.distance_to(priest.global_position)
+	check(d <= 60.0, "REQ-ABL-PRIEST-HEALER-L10", "the revived champion appears next to the Priest (%.0f px away; its grave was %.0f px away)" % [d, far.distance_to(priest.global_position)])
+	var mg = gm.map_generator
+	check(mg.is_walkable(mg.world_to_tile(revived.global_position)), "REQ-ABL-PRIEST-HEALER-L10", "on a walkable tile")
+	check(absf(revived.health - revived.max_health * 0.5) < 0.5, "REQ-ABL-PRIEST-HEALER-L10", "at 50 %% HP (%.0f / %.0f)" % [revived.health, revived.max_health])
+	check(not is_instance_valid(grave) or grave.is_queued_for_deletion(), "REQ-CMB-08", "its grave is removed")
+	check(gm.population == pop_dead + 1, "REQ-ABL-PRIEST-HEALER-L10", "population goes up by 1 on revive (%d -> %d)" % [pop_dead, gm.population])
+	check(gm.population == _qa_living_units(), "REQ-ABL-PRIEST-HEALER-L10", "population %d = living villagers + champions %d after the revive" % [gm.population, _qa_living_units()])
+	camera.position = priest.global_position
+	await snap("cosmic_rebirth")
+
+## Living villagers and champions in the current game (QA counts the population against this).
+func _qa_living_units() -> int:
+	var n := 0
+	for grp in ["villagers", "champions"]:
+		for u in get_tree().get_nodes_in_group(grp):
+			if is_instance_valid(u) and not u.is_queued_for_deletion() and main.is_ancestor_of(u):
+				n += 1
+	return n
 
 func scenario_goblin_raid_attacks():
 	## Owner playtest: raiding goblins walked around the Town Center without
@@ -3222,6 +3358,7 @@ func scenario_fog_gold_mine():
 	if edge:
 		camera.position = edge.global_position
 		camera.reset_smoothing()
+		camera.force_update_scroll()  # reset_smoothing() alone applies the old view until the next frame
 		await frames(3)
 		await snap("gold_mine_edge_of_vision")
 
@@ -3598,6 +3735,7 @@ func scenario_spell_rally():
 	await snap("spell_aiming")
 	# Finger down: the circle jumps under it; lifting it (a tap) casts there.
 	var sp := world_to_screen(target + Vector2(10, 10))
+	settle_camera()
 	var t0 := Time.get_ticks_msec()
 	touch(sp, true)
 	Input.flush_buffered_events()
@@ -4214,10 +4352,9 @@ func scenario_dropoff_buildings():
 		"food is delivered to the nearer Granary (went to %s, delivered %s, %.0f px away)" % [_bname(trip.target), trip.delivered, trip.dist])
 
 func scenario_start_resources():
-	## REQ-RES-05 / REQ-RES-06: at least one gold and one stone deposit close to the starting base. "Close" is read
-	## as "inside the area revealed at game start", which the player sees without exploring. REQ-RES-04: at least 2
-	## forests close to the base, read as 2 groups of 3+ trees within 15 tiles of the start (MapGenerator places its
-	## starter forests 8-12 tiles out). How close "close" is is not settled by the spec: #119 (needs-decision).
+	## REQ-RES-05 / REQ-RES-06 (D-034, #119): at least one gold and one stone deposit close to the starting base,
+	## where "close" means inside the area revealed at game start. REQ-RES-04: at least 2 forests close to the base,
+	## read as 2 groups of 3+ trees within 15 tiles of the start (MapGenerator places its starter forests 8-12 tiles out).
 	var mg = gm.map_generator
 	var start: Vector2i = mg.start_cell
 	var by_key := {"gold": [], "stone": [], "wood": []}
@@ -4235,7 +4372,7 @@ func scenario_start_resources():
 			if fog_explored(n.global_position):
 				seen += 1
 		check(seen >= 1, "REQ-RES-05" if k == "gold" else "REQ-RES-06",
-			"a %s deposit is inside the area revealed at game start (%d there; nearest %.1f tiles from the start)" % [k, seen, nearest])
+			"a %s deposit is inside the area revealed at game start (D-034; %d there; nearest %.1f tiles from the start)" % [k, seen, nearest])
 	# Forests: trees within 15 tiles, grouped when within 2 tiles of each other.
 	var trees: Array = []
 	for n in by_key["wood"]:

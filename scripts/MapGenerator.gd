@@ -9,6 +9,8 @@ const TILE_HEIGHT: float = 34.0
 const TILE_GRASS = 0
 const TILE_WATER = 1
 const TILE_CLIFF = 2
+## Radius in tiles of the area revealed around the start at game start (FogOfWar.reveal_starting_area).
+const START_REVEAL_RADIUS: int = 8
 
 var tile_map: TileMapLayer
 var decoration_layer: Node2D
@@ -409,8 +411,11 @@ func _place_deposits():
 	for dep in near:
 		var rx = clampi(dep[1], 2, MAP_WIDTH-3)
 		var ry = clampi(dep[2], 2, MAP_HEIGHT-3)
-		if walkable[rx][ry]:
-			_place_resource_deposit(rx, ry, dep[0])
+		var spot := Vector2i(rx, ry)
+		if not _deposit_tile_ok(spot):
+			spot = _nearest_start_deposit_tile(spot)  # D-034: stay inside the area revealed at game start
+		if spot.x >= 0:
+			_place_resource_deposit(spot.x, spot.y, dep[0])
 
 	# Scatter more deposits across the map
 	var types = ["gold","stone","stone","gold","stone","gold","stone","stone"]
@@ -510,6 +515,32 @@ func _place_animal(t: Vector2i) -> Node:
 	resource_nodes.append(node)
 	_animal_tiles.append(t)
 	return node
+
+func _deposit_tile_ok(t: Vector2i) -> bool:
+	return t.x >= 2 and t.x < MAP_WIDTH - 2 and t.y >= 2 and t.y < MAP_HEIGHT - 2 \
+		and walkable[t.x][t.y] and map_data[t.x][t.y] != TILE_WATER
+
+## D-034 (#119): when a guaranteed gold/stone spot near the start is blocked, use the walkable tile nearest to it
+## inside the area revealed at game start (START_REVEAL_RADIUS tiles). Tiles in the cleared start area (<= 5.5 tiles,
+## where the Town Center and villagers stand) are used only if nothing else is free. Uses no randomness, so the
+## rest of the map stays the same for a given seed. Returns (-1, -1) if no tile is free.
+func _nearest_start_deposit_tile(spot: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_key := INF
+	for dx in range(-START_REVEAL_RADIUS, START_REVEAL_RADIUS + 1):
+		for dy in range(-START_REVEAL_RADIUS, START_REVEAL_RADIUS + 1):
+			if dx * dx + dy * dy > START_REVEAL_RADIUS * START_REVEAL_RADIUS:
+				continue
+			var t := start_cell + Vector2i(dx, dy)
+			if not _deposit_tile_ok(t):
+				continue
+			var key := Vector2(t - spot).length()
+			if Vector2(dx, dy).length() <= 5.5:
+				key += 1000.0  # last resort: inside the cleared start area
+			if key < best_key:
+				best_key = key
+				best = t
+	return best
 
 func _place_resource_deposit(x: int, y: int, res_type: String):
 	if x < 0 or x >= MAP_WIDTH or y < 0 or y >= MAP_HEIGHT:
