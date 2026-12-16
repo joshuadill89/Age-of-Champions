@@ -449,7 +449,7 @@ func _use_ability(ab: Object, primary_target: Node):
 			if is_instance_valid(primary_target):
 				var stolen = combat_manager.resolve_attack(self, primary_target, val, 0.0)
 				if stolen > 0:
-					receive_heal(stolen * 0.5)
+					receive_heal(stolen * 0.5 * (combat_manager.heal_received_mult(self) if combat_manager else 1.0))
 		Ability.EffectType.REVIVE:
 			_attempt_revive()
 		Ability.EffectType.INTERRUPT:
@@ -645,6 +645,10 @@ func take_damage(amount: float, attacker):
 		if stance == "Aggressive" or (stance == "Defensive" and (current_target == null or not is_instance_valid(current_target))):
 			current_target = attacker
 	if health <= 0:
+		# Divine Intervention (REQ-SANC-03): the first champion that would die is restored instead.
+		var sm = game_manager.get("spell_manager") if game_manager else null
+		if sm and sm.try_divine_intervention(self):
+			return
 		die()
 
 func receive_heal(amount: float):

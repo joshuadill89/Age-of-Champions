@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3775,6 +3775,74 @@ func scenario_spell_grove():
 		check(false, "REQ-FLOW-09", "load '%s'" % sname)
 	SaveGame.remove(sname)
 	Engine.time_scale = speed
+
+## HP a heal of `amount` gives `c` from half health.
+func _heal_gain(c: Node, amount: float) -> float:
+	c.health = c.max_health * 0.5
+	var h0: float = c.health
+	gm.combat_manager.resolve_heal(null, c, amount)
+	return c.health - h0
+
+func scenario_spell_sanctum():
+	## REQ-SANC-02: Cosmic Prayer (Sanctum L2): all champions get +50% healing received for 10 s; 3 min cooldown.
+	## REQ-SANC-03: Divine Intervention (L3): for 10 s, the first champion that would die is restored to 25% HP
+	## (one champion per cast); 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var sanc = await _qa_building_at_level(12, 300, 2)
+	var k1 = _qa_champion(_spot_clear_of_enemies(tc.global_position, 400, 900, 450.0))
+	var k2 = _qa_champion(k1.global_position + Vector2(40, 0))
+	for c in [k1, k2]:
+		c.set_stance("Hold")
+	await tap_world(sanc.global_position)
+	await frames(4)
+	var b := find_button("Cosmic Prayer")
+	var db := find_button("Divine Intervention")
+	check(b != null and not b.disabled, "REQ-SANC-02", "Cosmic Prayer castable at Sanctum L2")
+	check(db != null and db.disabled and db.text.contains("needs Lv3"), "REQ-SANC-03", "Divine Intervention locked at L2 (%s)" % (db.text if db else "missing"))
+	var g0 := _heal_gain(k1, 20.0)
+	Engine.time_scale = 1.0
+	check(await tap_button("Cosmic Prayer"), "REQ-SANC-02", "tap Cosmic Prayer")
+	var t_cast: float = gm.game_time
+	var g1 := _heal_gain(k1, 20.0)
+	var g2 := _heal_gain(k2, 20.0)
+	check(absf(g0 - 20.0) < 0.01 and absf(g1 - 30.0) < 0.01 and absf(g2 - 30.0) < 0.01, "REQ-SANC-02",
+		"a 20 HP heal gives %.0f before and %.0f / %.0f during Cosmic Prayer (+50%%)" % [g0, g1, g2])
+	check(absf(sm.cooldown_left("cosmic_prayer") - 180.0) < 2.0, "REQ-SANC-02", "Cosmic Prayer cooldown is 3 min (%.1f s)" % sm.cooldown_left("cosmic_prayer"))
+	Engine.time_scale = speed
+	await wait_game_since(t_cast, 8.0)
+	check(absf(_heal_gain(k1, 20.0) - 30.0) < 0.01, "REQ-SANC-02", "still +50%% %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 10.0)
+	await wait_until(func(): return sm.effect_left("cosmic_prayer") == 0.0, 2.0)
+	check(absf(_heal_gain(k1, 20.0) - 20.0) < 0.01, "REQ-SANC-02", "after 10 s healing is normal again")
+	k1.health = k1.max_health
+	k2.health = k2.max_health
+
+	# Divine Intervention at L3.
+	sanc._finish_upgrade()
+	await tap_world(sanc.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Divine Intervention"), "REQ-SANC-03", "tap Divine Intervention at Sanctum L3")
+	var t_di: float = gm.game_time
+	check(absf(sm.effect_left("divine_intervention") - 10.0) < 1.0 and absf(sm.cooldown_left("divine_intervention") - 300.0) < 2.0, "REQ-SANC-03",
+		"active for 10 s (%.1f); 5 min cooldown (%.1f)" % [sm.effect_left("divine_intervention"), sm.cooldown_left("divine_intervention")])
+	k1.health = 5.0
+	k1.take_damage(500.0, null)
+	check(k1.state != Champion.State.DEAD and absf(k1.health - k1.max_health * 0.25) < 0.01, "REQ-SANC-03",
+		"a champion that would die is restored to 25%% HP (%.0f / %.0f)" % [k1.health, k1.max_health])
+	check(sm.effect_left("divine_intervention") == 0.0, "REQ-SANC-03", "that uses up the cast (one champion per cast)")
+	await snap("spell_divine_intervention")
+	k2.take_damage(k2.health + 500.0, null)
+	check(k2.state == Champion.State.DEAD, "REQ-SANC-03", "the next champion that takes a lethal hit dies")
+	# Unused, it ends after 10 s.
+	sm.cooldowns.erase("divine_intervention")
+	check(sm.activate("divine_intervention"), "REQ-SANC-03", "cast again")
+	var t_di2: float = gm.game_time
+	Engine.time_scale = speed
+	await wait_game_since(t_di2, 10.0)
+	await wait_until(func(): return sm.effect_left("divine_intervention") == 0.0, 2.0)
+	k1.take_damage(k1.health + 500.0, null)
+	check(k1.state == Champion.State.DEAD, "REQ-SANC-03", "after 10 s unused it has ended: a lethal hit kills (%.1f s after the cast)" % (gm.game_time - t_di2))
 
 func scenario_spell_save_load():
 	## D-030 / REQ-FLOW-08/09: running spell cooldowns are saved and restored.
