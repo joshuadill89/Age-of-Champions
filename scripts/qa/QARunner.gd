@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -514,6 +514,37 @@ func scenario_gather():
 	await snap("gather_cmd")
 	var ok := await wait_until(func(): return gm.get_resources()["wood"] > wood0, 90.0)
 	check(ok, "REQ-VIL-02", "villager gathers wood and drops it off (wood %d → %d)" % [wood0, gm.get_resources()["wood"]])
+
+## #121 (D-004, REQ-VIL-02): when a tree runs out mid-trip, the villager tops its load up to 5 from the
+## next tree (not 3 + 5 = 8), and the stockpile rises by exactly what it carried.
+func scenario_carry_tree_runs_out():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var tree := nearest_resource("wood", tc.global_position)
+	if not check(tree != null, "REQ-RES-04", "a tree exists to gather"):
+		return
+	tree.set("current_amount", 3)  # runs out after the first gather
+	var wood0: int = gm.get_resources()["wood"]
+	await tap_world(v.global_position)
+	check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it")
+	await tap_world(tree.global_position)
+	# Watch every frame, so the load just before the drop-off is seen.
+	var max_carry := 0
+	var carried := 0
+	var start: float = gm.game_time
+	var n := 0
+	while gm.game_time - start < 120.0 and n < 20000 and gm.get_resources()["wood"] == wood0:
+		n += 1
+		max_carry = maxi(max_carry, v.carry_amount)
+		if v.carry_amount > 0:
+			carried = v.carry_amount
+		await frames(1)
+	var delta: int = gm.get_resources()["wood"] - wood0
+	if not check(delta > 0, "REQ-VIL-02", "villager delivers wood after its tree ran out mid-trip (wood %d -> %d)" % [wood0, wood0 + delta]):
+		return
+	check(max_carry <= 5, "D-004", "a villager carries at most 5 per trip (carried up to %d)" % max_carry)
+	check(carried == 5, "D-004", "the next tree tops the load up to a full 5 (carried %d)" % carried)
+	check(delta == carried, "REQ-VIL-02", "the stockpile rises by what the villager carried (carried %d, stockpile +%d)" % [carried, delta])
 
 func scenario_reassign_gather():
 	## Owner report (v0.1.7, #25): a villager that is gathering can't be reassigned on touch when the new
@@ -1133,7 +1164,7 @@ func _check_touch_targets(where: String):
 	var tiny_font: Array[String] = []
 	var n := 0
 	for b in visible_buttons():
-		if not (b is Button) or not is_instance_valid(b):
+		if not (b is Button) or not is_instance_valid(b) or _scrolled_out(b):
 			continue
 		n += 1
 		var r: Rect2 = b.get_global_rect()
@@ -1147,6 +1178,15 @@ func _check_touch_targets(where: String):
 	check(n > 0 and small.is_empty(), "REQ-CORE-02", "%s: %d buttons, all >= 48 px (too small: %s)" % [where, n, small])
 	check(off.is_empty(), "REQ-CORE-02", "%s: all buttons fully on screen (off: %s)" % [where, off])
 	check(tiny_font.is_empty(), "REQ-CORE-02", "%s: button text >= %d (too small: %s)" % [where, MIN_BTN_FONT, tiny_font])
+
+## True when `b` sits in a ScrollContainer and is scrolled out of its view (reached by scrolling, not on screen).
+func _scrolled_out(b: Control) -> bool:
+	var p := b.get_parent()
+	while p:
+		if p is ScrollContainer:
+			return not p.get_global_rect().grow(1.0).encloses(b.get_global_rect())
+		p = p.get_parent()
+	return false
 
 func scenario_touch_targets():
 	var tc := town_center()
@@ -3776,6 +3816,74 @@ func scenario_spell_grove():
 	SaveGame.remove(sname)
 	Engine.time_scale = speed
 
+## HP a heal of `amount` gives `c` from half health.
+func _heal_gain(c: Node, amount: float) -> float:
+	c.health = c.max_health * 0.5
+	var h0: float = c.health
+	gm.combat_manager.resolve_heal(null, c, amount)
+	return c.health - h0
+
+func scenario_spell_sanctum():
+	## REQ-SANC-02: Cosmic Prayer (Sanctum L2): all champions get +50% healing received for 10 s; 3 min cooldown.
+	## REQ-SANC-03: Divine Intervention (L3): for 10 s, the first champion that would die is restored to 25% HP
+	## (one champion per cast); 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var sanc = await _qa_building_at_level(12, 300, 2)
+	var k1 = _qa_champion(_spot_clear_of_enemies(tc.global_position, 400, 900, 450.0))
+	var k2 = _qa_champion(k1.global_position + Vector2(40, 0))
+	for c in [k1, k2]:
+		c.set_stance("Hold")
+	await tap_world(sanc.global_position)
+	await frames(4)
+	var b := find_button("Cosmic Prayer")
+	var db := find_button("Divine Intervention")
+	check(b != null and not b.disabled, "REQ-SANC-02", "Cosmic Prayer castable at Sanctum L2")
+	check(db != null and db.disabled and db.text.contains("needs Lv3"), "REQ-SANC-03", "Divine Intervention locked at L2 (%s)" % (db.text if db else "missing"))
+	var g0 := _heal_gain(k1, 20.0)
+	Engine.time_scale = 1.0
+	check(await tap_button("Cosmic Prayer"), "REQ-SANC-02", "tap Cosmic Prayer")
+	var t_cast: float = gm.game_time
+	var g1 := _heal_gain(k1, 20.0)
+	var g2 := _heal_gain(k2, 20.0)
+	check(absf(g0 - 20.0) < 0.01 and absf(g1 - 30.0) < 0.01 and absf(g2 - 30.0) < 0.01, "REQ-SANC-02",
+		"a 20 HP heal gives %.0f before and %.0f / %.0f during Cosmic Prayer (+50%%)" % [g0, g1, g2])
+	check(absf(sm.cooldown_left("cosmic_prayer") - 180.0) < 2.0, "REQ-SANC-02", "Cosmic Prayer cooldown is 3 min (%.1f s)" % sm.cooldown_left("cosmic_prayer"))
+	Engine.time_scale = speed
+	await wait_game_since(t_cast, 8.0)
+	check(absf(_heal_gain(k1, 20.0) - 30.0) < 0.01, "REQ-SANC-02", "still +50%% %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 10.0)
+	await wait_until(func(): return sm.effect_left("cosmic_prayer") == 0.0, 2.0)
+	check(absf(_heal_gain(k1, 20.0) - 20.0) < 0.01, "REQ-SANC-02", "after 10 s healing is normal again")
+	k1.health = k1.max_health
+	k2.health = k2.max_health
+
+	# Divine Intervention at L3.
+	sanc._finish_upgrade()
+	await tap_world(sanc.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Divine Intervention"), "REQ-SANC-03", "tap Divine Intervention at Sanctum L3")
+	var t_di: float = gm.game_time
+	check(absf(sm.effect_left("divine_intervention") - 10.0) < 1.0 and absf(sm.cooldown_left("divine_intervention") - 300.0) < 2.0, "REQ-SANC-03",
+		"active for 10 s (%.1f); 5 min cooldown (%.1f)" % [sm.effect_left("divine_intervention"), sm.cooldown_left("divine_intervention")])
+	k1.health = 5.0
+	k1.take_damage(500.0, null)
+	check(k1.state != Champion.State.DEAD and absf(k1.health - k1.max_health * 0.25) < 0.01, "REQ-SANC-03",
+		"a champion that would die is restored to 25%% HP (%.0f / %.0f)" % [k1.health, k1.max_health])
+	check(sm.effect_left("divine_intervention") == 0.0, "REQ-SANC-03", "that uses up the cast (one champion per cast)")
+	await snap("spell_divine_intervention")
+	k2.take_damage(k2.health + 500.0, null)
+	check(k2.state == Champion.State.DEAD, "REQ-SANC-03", "the next champion that takes a lethal hit dies")
+	# Unused, it ends after 10 s.
+	sm.cooldowns.erase("divine_intervention")
+	check(sm.activate("divine_intervention"), "REQ-SANC-03", "cast again")
+	var t_di2: float = gm.game_time
+	Engine.time_scale = speed
+	await wait_game_since(t_di2, 10.0)
+	await wait_until(func(): return sm.effect_left("divine_intervention") == 0.0, 2.0)
+	k1.take_damage(k1.health + 500.0, null)
+	check(k1.state == Champion.State.DEAD, "REQ-SANC-03", "after 10 s unused it has ended: a lethal hit kills (%.1f s after the cast)" % (gm.game_time - t_di2))
+
 func scenario_spell_save_load():
 	## D-030 / REQ-FLOW-08/09: running spell cooldowns are saved and restored.
 	var sname := "qa_save_spells"
@@ -4096,3 +4204,96 @@ func scenario_start_resources():
 	var forests := sizes.filter(func(s): return s >= 3).size()
 	check(forests >= 2, "REQ-RES-04", "at least 2 forests (3+ trees) within 15 tiles of the start (got %d; group sizes %s)" % [forests, sizes])
 	await snap("start_resources")
+
+func _spell_icon_tex(b: Button) -> Texture2D:
+	var icon = b.get_node_or_null("SpellIcon") if b else null
+	return icon.texture if icon else null
+
+func scenario_spell_icons():
+	## D-033: every spell button shows its pixel-art icon (keyed by spell id), flush left with the name beside it;
+	## a cooling-down spell is greyed with the seconds shown; the Spells list scrolls by touch drag, and a drag
+	## never casts the spell under the finger.
+	var sm = gm.spell_manager
+	for id in SpellManager.SPELLS:
+		check(ResourceLoader.exists("res://assets/ui/spell_icons/%s.png" % id), "REQ-WIZ-03", "spell '%s' has an icon file (D-033)" % id)
+	# Every military building at L3, so all spells are unlocked and the list is taller than a 720 px screen.
+	var wiz = await _qa_building_at_level(9, 260, 3)
+	var d := 340.0
+	for btype in [7, 8, 10, 11, 12]:
+		await _qa_building_at_level(btype, d, 3)
+		d += 80.0
+	await tap_world(wiz.global_position)
+	await frames(4)
+	var pb := find_button("Mana Surge")
+	var ic = pb.get_node_or_null("SpellIcon") if pb else null
+	check(ic != null and ic.texture != null and ic.size.y >= TOUCH_MIN and pb.size.y >= ic.size.y, "REQ-WIZ-03",
+		"Wizard's Tower panel: Mana Surge shows its icon, filling the button's height (%s)" % (str(ic.size) if ic else "no icon"))
+	check(ic != null and ic.global_position.x - pb.global_position.x < 2.0 and pb.text == "Mana Surge", "REQ-WIZ-03", "the icon is flush left and the name stays on the button")
+	_check_touch_targets("Wizard's Tower panel with spell icons")
+	await snap("spell_icons_panel")
+
+	check(await _open_spells(), "REQ-WIZ-03", "open the Spells list")
+	await frames(3)
+	var listed: Array = sm.unlocked_spells()
+	var with_icon := 0
+	for b in ui.spells_list.get_children():
+		if b is Button and _spell_icon_tex(b) != null:
+			with_icon += 1
+	check(listed.size() == SpellManager.SPELLS.size() and with_icon == listed.size(), "REQ-WIZ-03",
+		"all %d spells are listed, each with its icon (%d with icons)" % [SpellManager.SPELLS.size(), with_icon])
+	var inv := _list_button("Invisibility")
+	check(inv != null and inv.disabled and _spell_icon_tex(inv) != null and _spell_icon_tex(inv) != load("res://assets/ui/spell_icons/invisibility.png"),
+		"REQ-WIZ-03", "Invisibility with no champion selected is greyed, icon too (D-030)")
+	var t_ready := _spell_icon_tex(_list_button("Mana Surge"))
+	_check_touch_targets("Spells list with icons")
+	await snap("spell_icons_list")
+
+	# Cooldown: greyed icon with the seconds on it, same seconds as the button text.
+	await tap_button("Mana Surge")
+	check(sm.cooldown_left("mana_surge") > 170.0, "REQ-WIZ-03", "Mana Surge cast from the list")
+	await _open_spells()
+	await frames(3)
+	var cb := _list_button("Mana Surge")
+	var secs: Label = cb.get_node_or_null("SpellIcon/CooldownSecs") if cb else null
+	check(cb != null and cb.disabled and _is_cooldown_text(cb, "Mana Surge") and _spell_icon_tex(cb) != t_ready, "REQ-WIZ-03",
+		"cooling down: the icon is greyed (%s)" % (cb.text if cb else "missing"))
+	check(secs != null and secs.visible and cb.text.ends_with("(%s)" % secs.text), "REQ-WIZ-03",
+		"the seconds left show on the icon (%s)" % (secs.text if secs else "missing"))
+	await snap("spell_icons_cooldown")
+
+	# Scrolling: 12 rows don't fit under the HUD at 720 px, so the list scrolls.
+	var sc: ScrollContainer = ui.spells_scroll
+	var bar_v := sc.get_v_scroll_bar()
+	var r := sc.get_global_rect()
+	check(bar_v.max_value - bar_v.page > 10.0 and ui.spells_panel.get_global_rect().end.y <= get_viewport().get_visible_rect().size.y,
+		"REQ-CORE-02", "the full list scrolls and the panel stays on screen (%d of %d px shown)" % [bar_v.page, bar_v.max_value])
+	var last := _list_button("Divine Intervention")
+	check(last != null and _scrolled_out(last), "REQ-CORE-02", "the last spell starts below the fold")
+	var from := Vector2(r.get_center().x, r.end.y - 20)
+	var casts0: int = sm.casts.values().reduce(func(acc, v): return acc + v, 0)
+	var aim0: bool = sm.is_aiming()
+	await swipe(from, from - Vector2(0, 150))
+	await frames(3)
+	var casts1: int = sm.casts.values().reduce(func(acc, v): return acc + v, 0)
+	check(sc.scroll_vertical > 60, "REQ-CORE-02", "dragging a finger up the list scrolls it (%d px)" % sc.scroll_vertical)
+	check(casts1 == casts0 and sm.is_aiming() == aim0 and _spells_panel_open(), "REQ-CORE-02", "the drag cast nothing and the list stays open")
+	for i in 4:  # keep dragging to the bottom
+		await swipe(from, Vector2(from.x, r.position.y + 20))
+	await frames(3)
+	last = _list_button("Divine Intervention")
+	check(last != null and not _scrolled_out(last), "REQ-CORE-02", "the last spell can be scrolled into view (scroll %d)" % sc.scroll_vertical)
+	check(sm.casts.values().reduce(func(acc, v): return acc + v, 0) == casts0 and not sm.is_aiming(), "REQ-CORE-02", "still nothing cast after several drags")
+	await snap("spell_icons_scrolled")
+	# A plain tap on a row that scrolled into view still casts it.
+	var target: Button = null
+	for b in ui.spells_list.get_children():
+		if b is Button and not b.disabled and not _scrolled_out(b):
+			target = b
+	var tid: String = target.get_meta("spell_id") if target else ""
+	if target:
+		await tap_screen(target.get_global_rect().get_center())
+		await frames(2)
+	check(target != null and (sm.aiming == tid or int(sm.casts.get(tid, 0)) > 0), "REQ-CORE-02",
+		"a tap after scrolling casts the spell under the finger (%s)" % tid)
+	sm.cancel_aim()
+	await frames(2)

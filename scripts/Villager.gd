@@ -239,7 +239,8 @@ func _update_action(delta):
 			var duration = gather_duration * (2.0 if carry_type == "food" else 1.0)
 			if gather_timer >= duration:
 				gather_timer = 0.0
-				var amount = current_resource.gather(5)
+				# Never more than a full load: after a tree runs out mid-trip, the next one only tops it up (#121, D-004).
+				var amount = current_resource.gather(carry_capacity - carry_amount)
 				carry_amount += amount
 				carry_type = current_resource.get_resource_key()
 				if carry_amount >= carry_capacity:
@@ -319,13 +320,13 @@ func _find_dropoff():
 		_move_to_pos(best.global_position)
 	else:
 		if game_manager and carry_amount > 0:
-			game_manager.add_resource(carry_type, carry_amount)
+			game_manager.add_resource(carry_type, carry_amount, true)
 			carry_amount = 0
 		set_state(State.IDLE)
 
 func _do_dropoff():
 	if game_manager and carry_amount > 0:
-		game_manager.add_resource(carry_type, carry_amount)
+		game_manager.add_resource(carry_type, carry_amount, true)
 		carry_amount = 0
 	var saved_type = carry_type
 	if current_resource and is_instance_valid(current_resource) and current_resource.can_gather():
@@ -375,7 +376,7 @@ func command_gather(resource_node: Node):
 func command_build(building: Node):
 	# Deposit any carried resources immediately
 	if carry_amount > 0 and game_manager:
-		game_manager.add_resource(carry_type, carry_amount)
+		game_manager.add_resource(carry_type, carry_amount, true)
 	# Force clear everything including carry state
 	carry_amount = 0
 	carry_type = ""

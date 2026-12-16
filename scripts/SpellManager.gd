@@ -21,15 +21,19 @@ const SPELLS := {
 		"req": "REQ-ARCH-02"},
 	"invisibility": {"name": "Invisibility", "building": Building.BuildingType.THIEVES_DEN, "level": 2,
 		"cooldown": 180.0, "target": Target.CHAMPION, "duration": 10.0, "req": "REQ-THIEF-02"},
-	# Smoke Bomb's "small area" is not sized by the spec; 120 px until the owner decides. 6 s / 5 min (D-011).
+	# Smoke Bomb 120 px, 6 s / 5 min (D-011; owner #104: 10A). Invisibility needs exactly one selected champion (11A).
 	"smoke_bomb": {"name": "Smoke Bomb", "building": Building.BuildingType.THIEVES_DEN, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 120.0, "duration": 6.0, "req": "REQ-THIEF-03"},
-	# Grove: the spec sizes neither spell; until the owner decides (#104): Tangling Roots 120 px, 5 s (spec);
+	# Grove (owner #104: 12A 13A): Tangling Roots 120 px, 5 s (spec);
 	# Suffocating Roots 250 px, 5 damage per second for 8 s (40 in total).
 	"tangling_roots": {"name": "Tangling Roots", "building": Building.BuildingType.GROVE, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 120.0, "duration": 5.0, "req": "REQ-GROVE-02"},
 	"suffocating_roots": {"name": "Suffocating Roots", "building": Building.BuildingType.GROVE, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 250.0, "duration": 8.0, "dps": 5.0, "req": "REQ-GROVE-03"},
+	"cosmic_prayer": {"name": "Cosmic Prayer", "building": Building.BuildingType.SANCTUM, "level": 2,
+		"cooldown": 180.0, "target": Target.INSTANT, "duration": 10.0, "bonus": 0.5, "req": "REQ-SANC-02"},
+	"divine_intervention": {"name": "Divine Intervention", "building": Building.BuildingType.SANCTUM, "level": 3,
+		"cooldown": 300.0, "target": Target.INSTANT, "duration": 10.0, "restore": 0.25, "req": "REQ-SANC-03"},
 	"farther_sight": {"name": "Farther Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 350.0, "duration": 10.0, "req": "REQ-ARCH-03"},
 	# Rally radius 160 px (owner, #104).
@@ -41,7 +45,7 @@ const SPELLS := {
 		"req": "REQ-BARR-03"},
 }
 ## Display order in the Spells list and building panels.
-const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally", "unyielding", "invisibility", "smoke_bomb", "tangling_roots", "suffocating_roots"]
+const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally", "unyielding", "invisibility", "smoke_bomb", "tangling_roots", "suffocating_roots", "cosmic_prayer", "divine_intervention"]
 
 const AIM_COLOR := Color(1.0, 0.85, 0.3)
 const LIMIT_COLOR := Color(0.55, 0.85, 1.0)
@@ -123,6 +127,20 @@ func magic_damage_mult() -> float:
 ## REQ-BARR-02: multiplier for Plate armor's damage reduction while Unyielding is active.
 func plate_defense_mult() -> float:
 	return 1.0 + float(SPELLS["unyielding"]["bonus"]) if effect_left("unyielding") > 0.0 else 1.0
+
+## REQ-SANC-02: multiplier for healing the player's champions receive while Cosmic Prayer is active.
+func healing_mult() -> float:
+	return 1.0 + float(SPELLS["cosmic_prayer"]["bonus"]) if effect_left("cosmic_prayer") > 0.0 else 1.0
+
+## REQ-SANC-03: called when a champion would die. While Divine Intervention is active, the first one is
+## restored to 25% HP instead, which uses up the cast. Returns true when it saved the champion.
+func try_divine_intervention(c: Node) -> bool:
+	if effect_left("divine_intervention") <= 0.0:
+		return false
+	effects.erase("divine_intervention")
+	c.health = c.max_health * float(SPELLS["divine_intervention"]["restore"])
+	_pulse(c.global_position, 50.0, Color(1.0, 0.95, 0.6))
+	return true
 
 func needs_aim(id: String) -> bool:
 	return SPELLS.has(id) and SPELLS[id]["target"] == Target.AREA
@@ -243,6 +261,7 @@ func cast(id: String, where: Vector2) -> bool:
 		"invisibility": _cast_invisibility()
 		"smoke_bomb": _cast_smoke_bomb(where)
 		"tangling_roots": _cast_tangling_roots(where)
+		"cosmic_prayer", "divine_intervention": _cast_sanctum(id)
 		"suffocating_roots": _add_zone(where, int(SPELLS["suffocating_roots"]["duration"]), 1.0)
 		"rally": _cast_rally(where)
 		"far_sight", "farther_sight": _cast_sight(id, where)
@@ -298,6 +317,13 @@ func _cast_smoke_bomb(where: Vector2):
 		if _alive_champion(c) and c.global_position.distance_to(where) <= float(def["radius"]):
 			c.add_timed_buff("untargetable", 0.0, float(def["duration"]))
 	_pulse(where, def["radius"], Color(0.55, 0.55, 0.6))
+
+## REQ-SANC-02 / REQ-SANC-03: game-wide effects for 10 s (Divine Intervention ends early once it saves someone).
+func _cast_sanctum(id: String):
+	effects[id] = float(SPELLS[id]["duration"])
+	for c in get_tree().get_nodes_in_group("champions"):
+		if _alive_champion(c):
+			_pulse(c.global_position, 40.0, Color(1.0, 0.95, 0.6))
 
 static func _alive_enemy(e) -> bool:
 	return is_instance_valid(e) and not e.is_queued_for_deletion() and e.get("state") != Enemy.State.DEAD
