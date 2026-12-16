@@ -330,7 +330,7 @@ func apply_stun(duration: float):
 
 func apply_root(duration: float):
 	is_rooted = true
-	root_timer = duration
+	root_timer = maxf(root_timer, duration) if root_timer > 0.0 else duration  # a shorter root doesn't cut a longer one
 	waypoints.clear()
 
 func apply_slow(amount: float, duration: float):

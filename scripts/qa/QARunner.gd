@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_save_load", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3679,6 +3679,102 @@ func scenario_spell_thieves_den():
 	await wait_game_since(t_inv, 7.5)
 	check(rogue.is_untargetable and not buddy.is_untargetable, "REQ-THIEF-02",
 		"when the smoke ends at 6 s the Rogue stays invisible (Invisibility runs 10 s); the Archer doesn't")
+
+## A live goblin (it moves and fights) with lots of HP, at `pos`.
+func _qa_goblin(pos: Vector2) -> Node:
+	var g = Enemy.new()
+	g.enemy_type = Enemy.EnemyType.GOBLIN
+	main.get_units_layer().add_child(g)
+	g.global_position = pos
+	g.max_health = 1000.0
+	g.health = 1000.0
+	return g
+
+func scenario_spell_grove():
+	## REQ-GROVE-02: Tangling Roots (Grove L2): lock all enemies in a small area in place for 5 s; 3 min cooldown.
+	## REQ-GROVE-03: Suffocating Roots (L3): medium damage over time to all enemies in a large area; 5 min cooldown.
+	var sm = gm.spell_manager
+	var tc := town_center()
+	var grove = await _qa_building_at_level(11, 300, 2)
+	# Goblins far from the base, the goblin hall and any player unit, so nothing else moves or hurts them.
+	var spot := _spot_clear_of_enemies(tc.global_position, 500, 1000, 500.0)
+	var in1 = _qa_goblin(spot)
+	var in2 = _qa_goblin(spot + Vector2(50, 20))
+	var out = _qa_goblin(spot + Vector2(0, 320))
+	await tap_world(grove.global_position)
+	await frames(4)
+	var b := find_button("Tangling Roots")
+	var sb := find_button("Suffocating Roots")
+	check(b != null and not b.disabled, "REQ-GROVE-02", "Tangling Roots castable at Grove L2")
+	check(sb != null and sb.disabled and sb.text.contains("needs Lv3"), "REQ-GROVE-03", "Suffocating Roots locked at L2 (%s)" % (sb.text if sb else "missing"))
+	Engine.time_scale = 1.0
+	check(await tap_button("Tangling Roots"), "REQ-GROVE-02", "tap Tangling Roots")
+	await frames(2)
+	check(sm.aiming == "tangling_roots" and is_instance_valid(sm.aim_circle), "REQ-GROVE-02", "Tangling Roots aims with a circle")
+	# Live goblins wander: put them in place right before the tap.
+	for pair in [[in1, spot], [in2, spot + Vector2(50, 20)], [out, spot + Vector2(0, 320)]]:
+		pair[0].global_position = pair[1]
+		pair[0].waypoints.clear()
+	await tap_world(spot + Vector2(25, 10))
+	var t_cast: float = gm.game_time
+	var p1: Vector2 = in1.global_position
+	var p2: Vector2 = in2.global_position
+	check(in1.is_rooted and in2.is_rooted and not out.is_rooted, "REQ-GROVE-02", "goblins in the area are rooted, one outside isn't")
+	check(absf(sm.cooldown_left("tangling_roots") - 180.0) < 2.0, "REQ-GROVE-02", "Tangling Roots cooldown is 3 min (%.1f s)" % sm.cooldown_left("tangling_roots"))
+	await snap("spell_tangling_roots")
+	Engine.time_scale = speed
+	await wait_game_since(t_cast, 4.0)
+	check(in1.global_position.distance_to(p1) < 1.0 and in2.global_position.distance_to(p2) < 1.0 and in1.is_rooted, "REQ-GROVE-02",
+		"rooted goblins haven't moved %.1f s after the cast" % (gm.game_time - t_cast))
+	await wait_game_since(t_cast, 5.0)
+	await wait_until(func(): return not in1.is_rooted and not in2.is_rooted, 2.0)
+	check(not in1.is_rooted and not in2.is_rooted, "REQ-GROVE-02", "after 5 s they can move again")
+
+	# Suffocating Roots at L3: 250 px, 5 damage a second for 8 s (40 in all).
+	grove._finish_upgrade()
+	for pair in [[in1, spot + Vector2(200, 0)], [in2, spot + Vector2(50, 20)], [out, spot + Vector2(0, 330)]]:
+		pair[0].set_process(false)  # hold still: the test measures damage by position
+		pair[0].global_position = pair[1]
+		pair[0].health = pair[0].max_health
+	await tap_world(grove.global_position)
+	Engine.time_scale = 1.0
+	check(await tap_button("Suffocating Roots"), "REQ-GROVE-03", "tap Suffocating Roots at Grove L3")
+	await tap_world(spot)
+	var t_zone: float = gm.game_time
+	check(sm.zones.size() == 1 and absf(sm.cooldown_left("suffocating_roots") - 300.0) < 2.0, "REQ-GROVE-03",
+		"a root area is placed; 5 min cooldown (%.1f s)" % sm.cooldown_left("suffocating_roots"))
+	await snap("spell_suffocating_roots")
+	Engine.time_scale = speed
+	await wait_game_since(t_zone, 4.5)
+	var mid: float = in1.max_health - in1.health
+	check(mid > 0.0 and mid < 40.0, "REQ-GROVE-03", "damage comes over time (%.0f after 4.5 s)" % mid)
+	await wait_game_since(t_zone, 9.0)
+	var d_in1: float = in1.max_health - in1.health
+	var d_in2: float = in2.max_health - in2.health
+	var d_out: float = out.max_health - out.health
+	check(absf(d_in1 - 40.0) < 0.1 and absf(d_in2 - 40.0) < 0.1 and d_out == 0.0 and sm.zones.is_empty(), "REQ-GROVE-03",
+		"every goblin in the 250 px area took 40 over 8 s (%.0f, %.0f), one outside none (%.0f); the area is gone" % [d_in1, d_in2, d_out])
+
+	# A running root area survives save / load.
+	sm.cooldowns.erase("suffocating_roots")
+	await tap_world(grove.global_position)
+	await tap_button("Suffocating Roots")
+	await tap_world(spot)
+	var ticks: int = sm.zones[0]["ticks"] if not sm.zones.is_empty() else -1
+	Engine.time_scale = 1.0
+	var sname := "qa_save_grove"
+	SaveGame.remove(sname)
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved with a root area running (%d ticks left)" % ticks)
+	var old_scene = get_tree().current_scene
+	if SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene):
+		var z: Array = gm.spell_manager.zones
+		# Loading runs a few frames (a tick may pass); the area itself must be back where it was.
+		check(z.size() == 1 and int(z[0]["ticks"]) >= ticks - 1 and int(z[0]["ticks"]) <= ticks and z[0]["pos"].distance_to(spot) < 1.0,
+			"REQ-FLOW-09", "the root area is back after loading (%s)" % [z.map(func(x): return [x["ticks"], x["pos"]])])
+	else:
+		check(false, "REQ-FLOW-09", "load '%s'" % sname)
+	SaveGame.remove(sname)
+	Engine.time_scale = speed
 
 func scenario_spell_save_load():
 	## D-030 / REQ-FLOW-08/09: running spell cooldowns are saved and restored.

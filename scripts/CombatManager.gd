@@ -148,6 +148,15 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 		reduction *= 0.7
 	return damage * (1.0 - reduction)
 
+## Building spells (Suffocating Roots, REQ-GROVE-03): fixed damage to an enemy, no miss/crit/armor, with the
+## usual red damage number (D-009).
+func spell_damage(target: Node, damage: float):
+	if not is_instance_valid(target) or target.is_queued_for_deletion() or not target.is_in_group("enemy_units"):
+		return
+	var pos: Vector2 = target.global_position
+	target.take_damage(damage, null)
+	_spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
+
 ## REQ-TC-05, REQ-TOWER-01 (D-023): a Town Center / Guard Tower arrow lands. Fixed damage (no miss, crit
 ## or armor), enemies only; the damage number shows as usual (D-009).
 func building_arrow_hit(target: Variant, damage: float, attacker_ref: WeakRef):

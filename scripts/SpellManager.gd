@@ -24,6 +24,12 @@ const SPELLS := {
 	# Smoke Bomb's "small area" is not sized by the spec; 120 px until the owner decides. 6 s / 5 min (D-011).
 	"smoke_bomb": {"name": "Smoke Bomb", "building": Building.BuildingType.THIEVES_DEN, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 120.0, "duration": 6.0, "req": "REQ-THIEF-03"},
+	# Grove: the spec sizes neither spell; until the owner decides (#104): Tangling Roots 120 px, 5 s (spec);
+	# Suffocating Roots 250 px, 5 damage per second for 8 s (40 in total).
+	"tangling_roots": {"name": "Tangling Roots", "building": Building.BuildingType.GROVE, "level": 2,
+		"cooldown": 180.0, "target": Target.AREA, "radius": 120.0, "duration": 5.0, "req": "REQ-GROVE-02"},
+	"suffocating_roots": {"name": "Suffocating Roots", "building": Building.BuildingType.GROVE, "level": 3,
+		"cooldown": 300.0, "target": Target.AREA, "radius": 250.0, "duration": 8.0, "dps": 5.0, "req": "REQ-GROVE-03"},
 	"farther_sight": {"name": "Farther Sight", "building": Building.BuildingType.ARCHERY_RANGE, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 350.0, "duration": 10.0, "req": "REQ-ARCH-03"},
 	# Rally radius 160 px (owner, #104).
@@ -35,7 +41,7 @@ const SPELLS := {
 		"req": "REQ-BARR-03"},
 }
 ## Display order in the Spells list and building panels.
-const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally", "unyielding", "invisibility", "smoke_bomb"]
+const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "rally", "unyielding", "invisibility", "smoke_bomb", "tangling_roots", "suffocating_roots"]
 
 const AIM_COLOR := Color(1.0, 0.85, 0.3)
 const LIMIT_COLOR := Color(0.55, 0.85, 1.0)
@@ -51,6 +57,7 @@ var casts: Dictionary = {}       # spell id -> times cast this game (QA)
 var effects: Dictionary = {}     # spell id -> seconds left of a spell's game-wide effect (Arcane Might)
 var reveals: Array = []          # Far Sight / Farther Sight: [{pos: Vector2, radius, left}] fog-free areas
 var limit_circle: Node2D = null  # Far Sight's reach, shown while aiming
+var zones: Array = []            # Suffocating Roots: [{pos: Vector2, radius, ticks, tick, ring}] damage areas
 
 signal aiming_changed(spell_id: String)
 signal spell_cast(spell_id: String, where: Vector2)
@@ -70,6 +77,7 @@ func _process(delta: float):
 		effects[id] -= delta
 		if effects[id] <= 0.0:
 			effects.erase(id)
+	_tick_zones(delta)
 	for i in range(reveals.size() - 1, -1, -1):
 		reveals[i]["left"] -= delta
 		if reveals[i]["left"] <= 0.0:
@@ -234,6 +242,8 @@ func cast(id: String, where: Vector2) -> bool:
 		"unyielding": _cast_unyielding()
 		"invisibility": _cast_invisibility()
 		"smoke_bomb": _cast_smoke_bomb(where)
+		"tangling_roots": _cast_tangling_roots(where)
+		"suffocating_roots": _add_zone(where, int(SPELLS["suffocating_roots"]["duration"]), 1.0)
 		"rally": _cast_rally(where)
 		"far_sight", "farther_sight": _cast_sight(id, where)
 		_: return false
@@ -289,6 +299,47 @@ func _cast_smoke_bomb(where: Vector2):
 			c.add_timed_buff("untargetable", 0.0, float(def["duration"]))
 	_pulse(where, def["radius"], Color(0.55, 0.55, 0.6))
 
+static func _alive_enemy(e) -> bool:
+	return is_instance_valid(e) and not e.is_queued_for_deletion() and e.get("state") != Enemy.State.DEAD
+
+## REQ-GROVE-02: lock all enemies in a small area in place for 5 s.
+func _cast_tangling_roots(where: Vector2):
+	var def: Dictionary = SPELLS["tangling_roots"]
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if _alive_enemy(e) and e.global_position.distance_to(where) <= float(def["radius"]):
+			e.apply_root(float(def["duration"]))
+	_pulse(where, def["radius"], Color(0.55, 0.4, 0.2))
+
+## REQ-GROVE-03: medium damage over time to all enemies in a large area. The area stays for its duration and
+## hurts every enemy inside it once per second.
+func _add_zone(where: Vector2, ticks: int, next_tick: float):
+	var def: Dictionary = SPELLS["suffocating_roots"]
+	var ring := Ring.new()
+	ring.radius = float(def["radius"])
+	ring.color = Color(0.3, 0.5, 0.15)
+	ring.fill = 0.2
+	ring.z_index = 899
+	_world_layer().add_child(ring)
+	ring.global_position = where
+	zones.append({"pos": where, "radius": float(def["radius"]), "ticks": ticks, "tick": next_tick, "ring": ring})
+
+func _tick_zones(delta: float):
+	var dps := float(SPELLS["suffocating_roots"]["dps"])
+	var cm = game_manager.get("combat_manager") if game_manager else null
+	for i in range(zones.size() - 1, -1, -1):
+		var z: Dictionary = zones[i]
+		z["tick"] -= delta
+		while z["tick"] <= 0.0 and z["ticks"] > 0:  # one hit per second, `duration` hits in all
+			z["tick"] += 1.0
+			z["ticks"] -= 1
+			for e in get_tree().get_nodes_in_group("enemy_units"):
+				if _alive_enemy(e) and e.global_position.distance_to(z["pos"]) <= z["radius"] and cm:
+					cm.spell_damage(e, dps)
+		if z["ticks"] <= 0:
+			if is_instance_valid(z["ring"]):
+				z["ring"].queue_free()
+			zones.remove_at(i)
+
 ## REQ-BARR-03: champions in the tapped area get +30% attack speed and movement speed for 10 s.
 func _cast_rally(where: Vector2):
 	var def: Dictionary = SPELLS["rally"]
@@ -303,7 +354,8 @@ func _cast_rally(where: Vector2):
 
 func save_data() -> Dictionary:
 	return {"cooldowns": cooldowns.duplicate(), "effects": effects.duplicate(),
-		"reveals": reveals.map(func(r): return {"pos": [r["pos"].x, r["pos"].y], "radius": r["radius"], "left": r["left"]})}
+		"reveals": reveals.map(func(r): return {"pos": [r["pos"].x, r["pos"].y], "radius": r["radius"], "left": r["left"]}),
+		"zones": zones.map(func(z): return {"pos": [z["pos"].x, z["pos"].y], "ticks": z["ticks"], "tick": z["tick"]})}
 
 func restore(d: Dictionary):
 	cooldowns.clear()
@@ -315,6 +367,15 @@ func restore(d: Dictionary):
 			for id in src:
 				if SPELLS.has(str(id)) and float(src[id]) > 0.0:
 					dst[str(id)] = float(src[id])
+	for z in zones:
+		if is_instance_valid(z["ring"]):
+			z["ring"].queue_free()
+	zones.clear()
+	var zs = d.get("zones", [])
+	if zs is Array:
+		for z in zs:
+			if z is Dictionary and z.get("pos") is Array and int(z.get("ticks", 0)) > 0:
+				_add_zone(Vector2(float(z["pos"][0]), float(z["pos"][1])), int(z["ticks"]), float(z.get("tick", 1.0)))
 	reveals.clear()
 	var rv = d.get("reveals", [])
 	if rv is Array:
