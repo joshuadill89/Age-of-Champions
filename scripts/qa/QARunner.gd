@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2641,6 +2641,64 @@ func scenario_stances():
 	check(ok, "REQ-STANCE-AGG", "an Aggressive champion attacks a nearby enemy unprovoked (%d px away at start; goblin hp %.0f -> %.0f)" % [int(rng_ * 1.8), ghp0, g.health])
 	g.queue_free()
 	k.queue_free()
+
+func scenario_role_levels():
+	## #131 / REQ-CMB-01: the champion panel shows a level and a progress bar for every Role, not only the
+	## current one; the current Role's row stays marked, and the rows follow XP gains and Role changes.
+	var tc := town_center()
+	var p = load("res://scripts/Champion.gd").new()
+	p.champion_class = 2  # Paladin: Tank / DPS / Healer
+	p.unit_name = "QA Paladin"
+	main.get_units_layer().add_child(p)
+	p.set_role("Tank")
+	p.global_position = walkable_spot(tc.global_position, 220, 450)
+	await frames(5)
+	var roles: Array = p.available_roles
+	if not check(roles.size() >= 2, "REQ-CMB-01", "the Paladin has several Roles (%s)" % [roles]):
+		p.queue_free()
+		return
+	# XP in two Roles: Tank to level 3 with some progress, DPS to level 2 (changed through the Set Role button).
+	p.grant_xp(CombatManager.xp_needed_for_level(1) + CombatManager.xp_needed_for_level(2) + 40.0)
+	await tap_world(p.global_position)
+	await frames(4)
+	check(await tap_button("DPS") and p.current_role == "DPS", "REQ-CMB-01", "Set Role button switches the Paladin to DPS (role=%s)" % p.current_role)
+	p.grant_xp(CombatManager.xp_needed_for_level(1) + 25.0)
+	await frames(4)
+	var box: Control = ui.get_node("InfoPanel/InfoContent/RoleLevels")
+	var read_rows := func() -> Dictionary:
+		var out := {}
+		for row in box.get_children():
+			if row.is_queued_for_deletion() or not (row as Control).is_visible_in_tree():
+				continue
+			var lbl: Label = row.get_child(0)
+			var bar: ProgressBar = row.get_child(1)
+			out[lbl.text.get_slice(" ", 0)] = {"text": lbl.text, "value": bar.value, "max": bar.max_value, "marked": lbl.modulate == Color(1, 1, 0)}
+		return out
+	var rows: Dictionary = read_rows.call()
+	await snap("role_levels")
+	check(rows.size() == roles.size(), "REQ-CMB-01", "one level readout per Role (%d rows for %s)" % [rows.size(), roles])
+	var t = rows.get("Tank", {})
+	var d = rows.get("DPS", {})
+	check(t.get("text", "") == "Tank Lv 3" and is_equal_approx(t.get("value", -1.0), 40.0) and is_equal_approx(t.get("max", -1.0), CombatManager.xp_needed_for_level(3)),
+		"REQ-CMB-01", "Tank row shows level 3 and its progress 40/%d (%s)" % [CombatManager.xp_needed_for_level(3), t])
+	check(d.get("text", "") == "DPS Lv 2" and is_equal_approx(d.get("value", -1.0), 25.0) and is_equal_approx(d.get("max", -1.0), CombatManager.xp_needed_for_level(2)),
+		"REQ-CMB-01", "DPS row shows level 2 and its progress 25/%d (%s)" % [CombatManager.xp_needed_for_level(2), d])
+	check(d.get("marked", false) and not t.get("marked", true), "REQ-CMB-01", "only the current Role's row (DPS) is marked (%s)" % [rows])
+	# Live updates: XP gained while the panel is open, then a Role change.
+	p.grant_xp(10.0)
+	await frames(3)
+	rows = read_rows.call()
+	check(is_equal_approx(rows.get("DPS", {}).get("value", -1.0), 35.0), "REQ-CMB-01", "DPS progress updates live after an XP gain (%s)" % [rows.get("DPS")])
+	check(await tap_button("Tank") and p.current_role == "Tank", "REQ-CMB-01", "Set Role button switches back to Tank")
+	await frames(4)
+	rows = read_rows.call()
+	check(rows.get("Tank", {}).get("marked", false) and not rows.get("DPS", {}).get("marked", true), "REQ-CMB-01", "the mark follows the Role change to Tank (%s)" % [rows])
+	# The taller panel must still fit on a 1280x720 screen (D-015).
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var panel_r: Rect2 = (ui.get_node("InfoPanel") as Control).get_global_rect()
+	check(vs.encloses(panel_r), "REQ-CORE-02", "champion panel with per-Role levels fits on screen (%s in %s)" % [panel_r, vs.size])
+	_check_touch_targets("Paladin selected")
+	p.queue_free()
 
 func scenario_monkey():
 	## Random touch fuzzing: taps on map, taps on visible buttons (never quit/exit), swipes and pinches.
