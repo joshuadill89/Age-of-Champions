@@ -38,6 +38,7 @@ var _rebuild_frame: int = 0  # Countdown frames before rebuild
 var spells_button: Button = null
 var spells_panel: PanelContainer = null
 var spells_list: VBoxContainer = null
+var spells_scroll: ScrollContainer = null
 var aim_banner: PanelContainer = null
 var aim_label: Label = null
 var _spells_sig := "?"  # unlocked spells the list was built for; "?" = rebuild
@@ -965,6 +966,16 @@ func _readable_when_disabled(btn: Button) -> void:
 # then tap the map; a circle previews the area and a Cancel button backs out.
 
 const SPELL_DIM := Color(0.62, 0.62, 0.62)
+## Spell icons (D-033): res://assets/ui/spell_icons/<spell id>.png, 32x32 pixel art drawn at 2x. A spell without
+## an icon file still gets a text-only button. Rows are as tall as the icon.
+const SPELL_ICON_DIR := "res://assets/ui/spell_icons/"
+const SPELL_ROW_H := 64
+const SPELL_DRAG_DEADZONE := 12.0  # px a finger moves before a touch on the list scrolls it instead of tapping
+var _spell_icons := {}  # "id" / "id:grey" -> Texture2D (or null when the spell has no icon)
+var _spell_drag_index := -1        # touch that started on the Spells list, or -1
+var _spell_drag_from := Vector2.ZERO
+var _spell_drag_scroll0 := 0
+var _spell_dragged := false        # that touch scrolled the list, so its release must not cast a spell
 
 func _spell_manager():
 	return game_manager.get("spell_manager") if game_manager else null
@@ -1002,9 +1013,16 @@ func _create_spell_ui():
 	title.text = "Spells"
 	title.add_theme_font_size_override("font_size", 14)
 	vb.add_child(title)
+	# D-033: the list scrolls (drag with a finger) once it is taller than the screen allows.
+	spells_scroll = ScrollContainer.new()
+	spells_scroll.name = "SpellsScroll"
+	spells_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(spells_scroll)
 	spells_list = VBoxContainer.new()
 	spells_list.add_theme_constant_override("separation", 4)
-	vb.add_child(spells_list)
+	spells_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spells_list.mouse_filter = Control.MOUSE_FILTER_STOP  # the gaps between rows don't fall through to the map
+	spells_scroll.add_child(spells_list)
 	var close := Button.new()
 	close.text = "Close"
 	close.custom_minimum_size = Vector2(0, TOUCH_MIN)
@@ -1073,6 +1091,27 @@ func _on_spell_aiming_changed(id: String):
 		aim_banner.offset_left = -w / 2.0
 		aim_banner.offset_right = w / 2.0
 
+## The spell's icon texture, or its greyed-out version for a spell that can't be cast now. Cached.
+func _spell_icon(id: String, grey: bool) -> Texture2D:
+	var key := id + (":grey" if grey else "")
+	if _spell_icons.has(key):
+		return _spell_icons[key]
+	var tex: Texture2D = null
+	var path := SPELL_ICON_DIR + id + ".png"
+	if ResourceLoader.exists(path):
+		tex = load(path)
+		if grey and tex:
+			var img := tex.get_image()
+			img.convert(Image.FORMAT_RGBA8)
+			for y in img.get_height():
+				for x in img.get_width():
+					var c := img.get_pixel(x, y)
+					var l := c.get_luminance() * 0.6
+					img.set_pixel(x, y, Color(l, l, l, c.a))
+			tex = ImageTexture.create_from_image(img)
+	_spell_icons[key] = tex
+	return tex
+
 func _make_spell_button(id: String) -> Button:
 	var b := Button.new()
 	b.name = "Spell_" + id
@@ -1080,14 +1119,66 @@ func _make_spell_button(id: String) -> Button:
 	b.custom_minimum_size = Vector2(180, TOUCH_MIN)
 	b.add_theme_font_size_override("font_size", BTN_FONT)
 	_readable_when_disabled(b)
+	if _spell_icon(id, false):
+		# D-033: icon flush left, filling the row's height; the name sits beside it.
+		b.custom_minimum_size.y = SPELL_ROW_H
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var icon := TextureRect.new()
+		icon.name = "SpellIcon"
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_SCALE
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.size = Vector2(SPELL_ROW_H, SPELL_ROW_H)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(icon)
+		var secs := Label.new()  # seconds left, over the greyed icon while the spell cools down
+		secs.name = "CooldownSecs"
+		secs.size = icon.size
+		secs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		secs.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		secs.add_theme_font_size_override("font_size", 18)
+		secs.add_theme_color_override("font_outline_color", Color("161c2e"))
+		secs.add_theme_constant_override("outline_size", 6)
+		secs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.add_child(secs)
+		b.ready.connect(func():  # themed styleboxes are known once the button is in the tree
+			for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+				var sb: StyleBox = b.get_theme_stylebox(st).duplicate()
+				sb.content_margin_left = SPELL_ROW_H + 10
+				b.add_theme_stylebox_override(st, sb), CONNECT_ONE_SHOT)
 	b.add_to_group("spell_buttons")
 	b.pressed.connect(func(): _on_spell_button(id))
 	_refresh_spell_button(b)
 	return b
 
+## Touch-drag scrolling of the Spells list. A touch that moves past the dead zone scrolls the list and doesn't
+## cast the spell under the finger when it lifts. Runs before the GUI, and never consumes the event.
+func _input(event):
+	if not spells_panel or not spells_panel.visible:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_spell_dragged = false
+			if spells_scroll.get_global_rect().has_point(event.position):
+				_spell_drag_index = event.index
+				_spell_drag_from = event.position
+				_spell_drag_scroll0 = spells_scroll.scroll_vertical
+		elif event.index == _spell_drag_index:
+			_spell_drag_index = -1  # _spell_dragged stays set until the button's release (emulated mouse) is handled
+	elif event is InputEventScreenDrag and event.index == _spell_drag_index:
+		var dy: float = event.position.y - _spell_drag_from.y
+		if not _spell_dragged and absf(dy) >= SPELL_DRAG_DEADZONE:
+			_spell_dragged = true
+		if _spell_dragged:
+			spells_scroll.scroll_vertical = int(_spell_drag_scroll0 - dy)
+
 func _on_spell_button(id: String):
 	var sm = _spell_manager()
 	if not sm or get_tree().paused:
+		return
+	if _spell_dragged:  # the finger scrolled the list; lifting it is not a tap
+		_spell_dragged = false
 		return
 	var reason: String = sm.block_reason(id)
 	if reason != "":
@@ -1108,8 +1199,16 @@ func _refresh_spell_button(b: Button):
 		b.text = "%s (needs Lv%d)" % [SpellManager.spell_name(id), int(SpellManager.SPELLS[id]["level"])]
 	else:
 		b.text = sm.button_text(id)
-	b.disabled = locked or cooling or sm.block_reason(id) == "Select a champion"  # Invisibility (D-030)
+	var no_target: bool = sm.block_reason(id) == "Select a champion"  # Invisibility (D-030)
+	b.disabled = locked or cooling or no_target
 	b.modulate = SPELL_DIM if cooling else Color.WHITE
+	var icon: TextureRect = b.get_node_or_null("SpellIcon")
+	if icon:
+		icon.texture = _spell_icon(id, b.disabled)
+		var secs: Label = icon.get_node("CooldownSecs")
+		secs.visible = cooling and not locked
+		if secs.visible:
+			secs.text = "%ds" % ceili(sm.cooldown_left(id))
 
 func _update_spell_ui():
 	var sm = _spell_manager()
@@ -1120,11 +1219,22 @@ func _update_spell_ui():
 		if sig != _spells_sig:
 			_spells_sig = sig
 			_rebuild_spells_list(sm)
+		_fit_spells_scroll()
 		if spells_panel.size.y > spells_panel.get_combined_minimum_size().y + 1.0:
-			spells_panel.reset_size()  # shrink to the list (a longer list or the "no spells" text came before)
+			spells_panel.offset_bottom = spells_panel.offset_top  # shrink to the list, keep the anchored width
 	for b in get_tree().get_nodes_in_group("spell_buttons"):
 		if is_instance_valid(b) and not b.is_queued_for_deletion() and is_ancestor_of(b):
 			_refresh_spell_button(b)
+
+## The list is as tall as its rows, up to what fits on screen under the HUD; beyond that it scrolls.
+func _fit_spells_scroll():
+	var want: float = spells_list.get_combined_minimum_size().y
+	var others: float = spells_panel.get_combined_minimum_size().y - spells_scroll.custom_minimum_size.y
+	var cap: float = get_viewport_rect().size.y - spells_panel.offset_top - 8.0 - others
+	var h := maxf(minf(want, cap), float(TOUCH_MIN))
+	if absf(spells_scroll.custom_minimum_size.y - h) > 0.5:
+		spells_scroll.custom_minimum_size.y = h
+		spells_panel.offset_bottom = spells_panel.offset_top  # height back to its content; width stays as anchored
 
 func _rebuild_spells_list(sm):
 	for c in spells_list.get_children():
