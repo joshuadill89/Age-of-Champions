@@ -149,6 +149,13 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-034: Starting gold and stone must be visible (owner, 2026-12-15, in chat, [#119](https://github.com/joshuadill89/Age-of-Champions/issues/119))
 - **Decision:** Option A. "Close to the starting base" (REQ-RES-05/06) means **visible at game start**, inside the starting revealed area. When a guaranteed gold or stone spot is blocked, the map generator uses the nearest walkable tile inside that area instead.
 
+### D-035: Thieves Den and Grove spell details (owner, 2026-12-15, in chat, [#104](https://github.com/joshuadill89/Age-of-Champions/issues/104))
+- **Decision:** 10A 11A 12A 13A, extending D-030 and D-033 (kept as built in #127 and #128).
+  - **Smoke Bomb:** radius **120 px** (REQ-THIEF-03).
+  - **Invisibility:** greyed out unless **exactly one** champion is selected (REQ-THIEF-02).
+  - **Tangling Roots:** radius **120 px** (REQ-GROVE-02).
+  - **Suffocating Roots:** a **250 px** area that lasts **8 s** and deals **5 damage per second** to every enemy inside (REQ-GROVE-03).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
