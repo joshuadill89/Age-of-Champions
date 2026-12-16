@@ -10,8 +10,7 @@ extends Control
 @onready var unit_role_label = $InfoPanel/InfoContent/UnitRole
 @onready var health_bar = $InfoPanel/InfoContent/HealthBar
 @onready var health_label = $InfoPanel/InfoContent/HealthLabel
-@onready var level_label = $InfoPanel/InfoContent/LevelLabel
-@onready var xp_bar = $InfoPanel/InfoContent/XPBar
+@onready var role_levels_box = $InfoPanel/InfoContent/RoleLevels  # REQ-CMB-01: one level + progress row per Role
 @onready var role_buttons = $InfoPanel/InfoContent/RoleButtons
 @onready var stance_buttons = $InfoPanel/InfoContent/StanceButtons
 @onready var abilities_container = $InfoPanel/InfoContent/AbilitiesContainer
@@ -34,6 +33,7 @@ var garrison_button: Button = null
 var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
+var _role_level_rows := {}  # role -> {"label": Label, "bar": ProgressBar}
 # Building spells (D-030): HUD Spells button + list, and the banner with Cancel while an area spell is aimed.
 var spells_button: Button = null
 var spells_panel: PanelContainer = null
@@ -198,15 +198,8 @@ func _rebuild_info_panel():
 	abilities_container.columns = 1 if is_building else 3
 
 	var is_champion = unit.has_method("get_current_level")
-	level_label.visible = is_champion
-	xp_bar.visible = is_champion
-	if is_champion:
-		var lv = unit.get_property("level") if unit.has_method("get_property") else 1
-		var xp = unit.get_property("xp") if unit.has_method("get_property") else 0.0
-		var xp_needed = unit.get_property("xp_needed") if unit.has_method("get_property") else 100.0
-		level_label.text = "Lv %d" % (lv if lv else 1)
-		xp_bar.max_value = float(xp_needed) if xp_needed else 100.0
-		xp_bar.value = float(xp) if xp else 0.0
+	role_levels_box.visible = is_champion
+	_build_role_level_rows(unit if is_champion else null)
 
 	# Use scheduled rebuild to avoid busy-tree errors
 	_schedule_rebuild(unit)
@@ -914,14 +907,55 @@ func _process(_delta):
 			unit_name_label.text = str(uname) + " - " + current_selected.get_status_text()
 	if current_selected.has_method("garrison_unit"):
 		_update_building_live(current_selected)
-	# Live XP bar update for champions
+	# Live level / XP update for every Role of a champion (REQ-CMB-01)
 	if current_selected.has_method("get_current_level"):
-		var xp = current_selected.get_property("xp")
-		var xp_needed = current_selected.get_property("xp_needed")
-		var lv = current_selected.get_property("level")
-		if xp != null: xp_bar.value = float(xp)
-		if xp_needed != null: xp_bar.max_value = float(xp_needed)
-		if lv != null: level_label.text = "Lv %d" % lv
+		_update_role_level_rows(current_selected)
+
+# REQ-CMB-01: the champion panel shows the level and progress to the next level for each of its Roles.
+# One row per Role ("Tank Lv 3" + XP bar); the current Role's row is highlighted like its Set Role button.
+func _build_role_level_rows(unit):
+	for c in role_levels_box.get_children():
+		role_levels_box.remove_child(c)
+		c.queue_free()
+	_role_level_rows.clear()
+	if unit == null or not is_instance_valid(unit) or not unit.has_method("get_property"):
+		return
+	var roles = unit.get_property("available_roles")
+	if not roles:
+		return
+	for role in roles:
+		var row := HBoxContainer.new()
+		row.name = "RoleLevel_%s" % role
+		var lbl := Label.new()
+		lbl.custom_minimum_size = Vector2(110, 0)
+		row.add_child(lbl)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 20)  # same height as the health bar, with its % text
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bar)
+		role_levels_box.add_child(row)
+		_role_level_rows[role] = {"label": lbl, "bar": bar}
+	_update_role_level_rows(unit)
+
+func _update_role_level_rows(unit):
+	if not ("role_levels" in unit and "role_xp" in unit):
+		return
+	var current_role = unit.get_property("current_role")
+	for role in _role_level_rows:
+		var row = _role_level_rows[role]
+		var lbl: Label = row["label"]
+		var bar: ProgressBar = row["bar"]
+		if not is_instance_valid(lbl) or not is_instance_valid(bar):
+			continue
+		var lv: int = int(unit.role_levels.get(role, 1))
+		var xp: float = float(unit.role_xp.get(role, 0.0))
+		lbl.text = "%s Lv %d" % [role, lv]
+		bar.max_value = CombatManager.xp_needed_for_level(lv)
+		bar.value = bar.max_value if lv >= 10 else xp  # level 10 is the cap: show the bar full
+		var mark := Color(1, 1, 0) if role == current_role else Color(1, 1, 1)
+		lbl.modulate = mark
+		bar.modulate = mark
 
 func _update_building_live(building):
 	# Villager training (town center)

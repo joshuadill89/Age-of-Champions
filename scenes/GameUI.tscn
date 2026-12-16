@@ -85,15 +85,9 @@ custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 text = "HP: 100/100"
 
-[node name="LevelLabel" type="Label" parent="InfoPanel/InfoContent"]
+[node name="RoleLevels" type="VBoxContainer" parent="InfoPanel/InfoContent"]
 layout_mode = 2
-text = "Level: 1"
-
-[node name="XPBar" type="ProgressBar" parent="InfoPanel/InfoContent"]
-layout_mode = 2
-max_value = 100
-value = 0
-custom_minimum_size = Vector2(0, 12)
+theme_override_constants/separation = 2
 
 [node name="RoleSeparator" type="HSeparator" parent="InfoPanel/InfoContent"]
 layout_mode = 2
