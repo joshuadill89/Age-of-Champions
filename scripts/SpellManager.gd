@@ -21,10 +21,10 @@ const SPELLS := {
 		"req": "REQ-ARCH-02"},
 	"invisibility": {"name": "Invisibility", "building": Building.BuildingType.THIEVES_DEN, "level": 2,
 		"cooldown": 180.0, "target": Target.CHAMPION, "duration": 10.0, "req": "REQ-THIEF-02"},
-	# Smoke Bomb's "small area" is not sized by the spec; 120 px until the owner decides. 6 s / 5 min (D-011).
+	# Smoke Bomb 120 px, 6 s / 5 min (D-011; owner #104: 10A). Invisibility needs exactly one selected champion (11A).
 	"smoke_bomb": {"name": "Smoke Bomb", "building": Building.BuildingType.THIEVES_DEN, "level": 3,
 		"cooldown": 300.0, "target": Target.AREA, "radius": 120.0, "duration": 6.0, "req": "REQ-THIEF-03"},
-	# Grove: the spec sizes neither spell; until the owner decides (#104): Tangling Roots 120 px, 5 s (spec);
+	# Grove (owner #104: 12A 13A): Tangling Roots 120 px, 5 s (spec);
 	# Suffocating Roots 250 px, 5 damage per second for 8 s (40 in total).
 	"tangling_roots": {"name": "Tangling Roots", "building": Building.BuildingType.GROVE, "level": 2,
 		"cooldown": 180.0, "target": Target.AREA, "radius": 120.0, "duration": 5.0, "req": "REQ-GROVE-02"},
