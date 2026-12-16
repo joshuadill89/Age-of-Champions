@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
   issues: write
@@ -205,3 +206,21 @@ jobs:
 
           Install on Android: download **AgeOfChampions.apk** and open it." \
             --latest
+
+  prune-artifacts:
+    name: Prune old build files
+    # D-040: keep the 50 most recent build artifacts, delete older ones.
+    needs: [build, qa]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete artifacts beyond the newest 50
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: 50
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | "\(.created_at) \(.id)"' \
+            | sort -r | tail -n +$((KEEP + 1)) | while read -r _ id; do
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/$id" && echo "deleted $id"
+            done
