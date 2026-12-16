@@ -293,7 +293,21 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 	ev.relative = rel
 	Input.parse_input_event(ev)
 
+## Puts the camera's view where `camera.position` says it is before a synthetic touch (#141). Camera2D smooths
+## toward its position, and the GUI hit-tests world-space Controls (health bars) against the view on screen,
+## while Main.gd maps a tap with `camera.position`. Tapping before the view arrives can land on whatever is
+## still on screen there (a villager's health bar swallowed the tap). A player taps once the view has settled.
+## Snap instead of waiting: at a low frame rate with --qa-speed, smoothing (5 x delta >= 1) overshoots and may
+## never settle, and waiting would let game time pass before the tap.
+func settle_camera():
+	if not is_instance_valid(camera) or not camera.is_inside_tree():
+		return
+	if camera.get_screen_center_position().distance_to(camera.get_target_position()) > 0.5:
+		camera.reset_smoothing()
+		camera.force_update_scroll()  # reset_smoothing() alone applies the old view until the next frame
+
 func tap_screen(pos: Vector2):
+	settle_camera()
 	# A real tap lasts ~0.1 s whatever the frame rate. Deliver press and release right away with a real
 	# 80 ms gap; waiting whole frames made taps "long presses" on slow CI runners (Main.gd: >= 0.28 s).
 	var t0 := Time.get_ticks_msec()
@@ -313,6 +327,7 @@ func tap_world(world: Vector2):
 	await tap_screen(world_to_screen(world))
 
 func swipe(from: Vector2, to: Vector2, steps := 8):
+	settle_camera()
 	touch(from, true)
 	await frames(1)
 	var prev := from
@@ -327,6 +342,7 @@ func swipe(from: Vector2, to: Vector2, steps := 8):
 func pinch(center: Vector2, start_gap: float, end_gap: float, steps := 8):
 	var a0 := center - Vector2(start_gap / 2, 0)
 	var b0 := center + Vector2(start_gap / 2, 0)
+	settle_camera()
 	touch(a0, true, 0)
 	touch(b0, true, 1)
 	await frames(1)
@@ -3164,6 +3180,7 @@ func scenario_fog_gold_mine():
 	if edge:
 		camera.position = edge.global_position
 		camera.reset_smoothing()
+		camera.force_update_scroll()  # reset_smoothing() alone applies the old view until the next frame
 		await frames(3)
 		await snap("gold_mine_edge_of_vision")
 
@@ -3540,6 +3557,7 @@ func scenario_spell_rally():
 	await snap("spell_aiming")
 	# Finger down: the circle jumps under it; lifting it (a tap) casts there.
 	var sp := world_to_screen(target + Vector2(10, 10))
+	settle_camera()
 	var t0 := Time.get_ticks_msec()
 	touch(sp, true)
 	Input.flush_buffered_events()
