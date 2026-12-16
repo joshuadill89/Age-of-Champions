@@ -628,10 +628,16 @@ func _distance_to_footprint(building: Node, world_pos: Vector2) -> float:
 # ─────────────────────────────────────────────────────────────────────────
 #  Resources / Population
 # ─────────────────────────────────────────────────────────────────────────
-func add_resource(type: String, amount: int):
+## exact: credit the amount as is. Villagers deliver exactly what they carried (#121, REQ-VIL-02);
+## other callers keep the old rounding to a multiple of 5.
+func add_resource(type: String, amount: int, exact: bool = false):
 	if resources.has(type):
-		var rounded = amount - (amount % 5)
-		if rounded <= 0: rounded = 5
+		var rounded = amount
+		if not exact:
+			rounded = amount - (amount % 5)
+			if rounded <= 0: rounded = 5
+		elif rounded <= 0:
+			return
 		resources[type] += rounded
 		emit_signal("resources_changed", resources)
 

@@ -6,18 +6,6 @@
       "scenario": "start_resources",
       "req": "REQ-RES-06",
       "msg_contains": "a stone deposit is inside the area revealed at game start"
-    },
-    {
-      "issue": "#121",
-      "scenario": "dropoff_buildings",
-      "req": "REQ-VIL-02",
-      "msg_contains": "a villager carries at most 5 per trip"
-    },
-    {
-      "issue": "#121",
-      "scenario": "dropoff_buildings",
-      "req": "REQ-VIL-02",
-      "msg_contains": "the stockpile rises by what the villager carried"
     }
   ],
   "script_errors": []
