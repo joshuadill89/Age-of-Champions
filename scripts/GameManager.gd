@@ -86,7 +86,7 @@ func _setup_fog_of_war():
 	if map_generator:
 		var start_pos = map_generator.get_start_position()
 		main_scene.get_camera().position = start_pos
-		fog_of_war.reveal_starting_area(start_pos, 8)
+		fog_of_war.reveal_starting_area(start_pos, map_generator.START_REVEAL_RADIUS)
 	_setup_minimap()
 	await get_tree().process_frame
 	if _load_data.is_empty():

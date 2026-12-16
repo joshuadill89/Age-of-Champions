@@ -4048,10 +4048,9 @@ func scenario_dropoff_buildings():
 		"food is delivered to the nearer Granary (went to %s, delivered %s, %.0f px away)" % [_bname(trip.target), trip.delivered, trip.dist])
 
 func scenario_start_resources():
-	## REQ-RES-05 / REQ-RES-06: at least one gold and one stone deposit close to the starting base. "Close" is read
-	## as "inside the area revealed at game start", which the player sees without exploring. REQ-RES-04: at least 2
-	## forests close to the base, read as 2 groups of 3+ trees within 15 tiles of the start (MapGenerator places its
-	## starter forests 8-12 tiles out). How close "close" is is not settled by the spec: #119 (needs-decision).
+	## REQ-RES-05 / REQ-RES-06 (D-034, #119): at least one gold and one stone deposit close to the starting base,
+	## where "close" means inside the area revealed at game start. REQ-RES-04: at least 2 forests close to the base,
+	## read as 2 groups of 3+ trees within 15 tiles of the start (MapGenerator places its starter forests 8-12 tiles out).
 	var mg = gm.map_generator
 	var start: Vector2i = mg.start_cell
 	var by_key := {"gold": [], "stone": [], "wood": []}
@@ -4069,7 +4068,7 @@ func scenario_start_resources():
 			if fog_explored(n.global_position):
 				seen += 1
 		check(seen >= 1, "REQ-RES-05" if k == "gold" else "REQ-RES-06",
-			"a %s deposit is inside the area revealed at game start (%d there; nearest %.1f tiles from the start)" % [k, seen, nearest])
+			"a %s deposit is inside the area revealed at game start (D-034; %d there; nearest %.1f tiles from the start)" % [k, seen, nearest])
 	# Forests: trees within 15 tiles, grouped when within 2 tiles of each other.
 	var trees: Array = []
 	for n in by_key["wood"]:
