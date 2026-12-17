@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "auto_garrison", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -912,6 +912,134 @@ func scenario_garrison_touch():
 	check(tc.garrisoned_units.is_empty() and v.visible and v.get("state") == 0, "REQ-VIL-04",
 		"Ungarrison All lets the villager out (state=%s, visible=%s, garrison %d)" % [str(v.get("state")), str(v.visible), tc.garrisoned_units.size()])
 	gm._deselect_all()
+
+## D-036 (REQ-VIL-04): when the Town Center takes enemy damage, villagers within its arrow range (250 px) run
+## inside, nearest first, up to the garrison max of 10; the rest keep working. They come out once it hasn't been
+## hit for ~10 s and go back to their task. Also survives a save and load.
+func _qa_hit_tc(tc: Node):
+	var g := _qa_dummy_goblin(walkable_spot(tc.global_position, 120, 200))
+	tc.take_damage(5.0, g)
+	g.queue_free()
+
+func _vstate(v) -> String:
+	return str(v.get("state")) if is_instance_valid(v) else "freed"
+
+func scenario_auto_garrison():
+	var tc := town_center()
+	var vs := get_tree().get_nodes_in_group("villagers")
+	if not check(vs.size() >= 2, "REQ-START-02", "two villagers to test with"):
+		return
+	var near_v = vs[0]
+	var far_v = vs[1]
+	# Near villager: gathering the tree nearest to the Town Center (within arrow range).
+	var tree = nearest_resource("wood", tc.global_position)
+	if not check(tree != null and tc.global_position.distance_to(tree.global_position) < 230.0, "REQ-VIL-04",
+			"a tree within the Town Center's arrow range (%s)" % (str(tc.global_position.distance_to(tree.global_position)) if tree else "none")):
+		return
+	near_v.global_position = walkable_spot(tree.global_position, 20, 60)
+	near_v.command_gather(tree)
+	# Far villager: gathering something well outside arrow range.
+	var far_res = null
+	for key in ["wood", "stone", "gold", "food"]:
+		for n in get_tree().get_nodes_in_group("resource_nodes"):
+			if far_res == null and is_instance_valid(n) and n.can_gather() and n.get_resource_key() == key \
+					and not (n.has_method("is_alive_animal") and n.is_alive_animal()) \
+					and tc.global_position.distance_to(n.global_position) > 450.0 and fog_explored(n.global_position):
+				far_res = n
+	if far_res == null:
+		for n in get_tree().get_nodes_in_group("resource_nodes"):
+			if far_res == null and is_instance_valid(n) and n.can_gather() \
+					and not (n.has_method("is_alive_animal") and n.is_alive_animal()) \
+					and tc.global_position.distance_to(n.global_position) > 450.0:
+				far_res = n
+	if not check(far_res != null, "REQ-VIL-04", "a resource far from the Town Center"):
+		return
+	far_v.global_position = walkable_spot(far_res.global_position, 20, 60)
+	if far_v.global_position.distance_to(tc.global_position) < 400.0:
+		far_v.global_position = far_res.global_position + (far_res.global_position - tc.global_position).normalized() * 30.0
+	far_v.command_gather(far_res)
+	var ok := await wait_until(func(): return near_v.carry_amount > 0 or near_v.gather_timer > 0.5, 30.0)
+	check(ok, "REQ-VIL-04", "the near villager is chopping before the attack (state=%s)" % _vstate(near_v))
+	var carry0: int = near_v.carry_amount
+	await snap("auto_garrison_before")
+
+	# Attack: one enemy hit on the Town Center.
+	_qa_hit_tc(tc)
+	await frames(2)
+	check(near_v.get("garrison_target") == tc or tc.garrisoned_units.has(near_v), "REQ-VIL-04",
+		"a villager within arrow range runs to the Town Center when it is hit (state=%s)" % _vstate(near_v))
+	check(far_v.get("garrison_target") == null and far_v.get("state") == 2, "REQ-VIL-04",
+		"a villager outside arrow range keeps working (state=%s, dist %.0f)" % [_vstate(far_v), far_v.global_position.distance_to(tc.global_position)])
+	ok = await wait_until(func(): return tc.garrisoned_units.has(near_v), 20.0)
+	check(ok and not near_v.visible, "REQ-VIL-04", "the near villager ends up inside (state=%s, garrison %d)" % [_vstate(near_v), tc.garrisoned_units.size()])
+	await snap("auto_garrison_inside")
+
+	# Another hit 6 s in restarts the ~10 s calm timer: still inside 12 s after the first hit.
+	var t_hit: float = gm.game_time
+	await wait(6.0)
+	_qa_hit_tc(tc)
+	t_hit = gm.game_time
+	await wait_game_since(t_hit, 6.0)
+	check(tc.garrisoned_units.has(near_v), "REQ-VIL-04", "still inside while the Town Center keeps getting hit (state=%s)" % _vstate(near_v))
+
+	# Save and load while inside: they still come out on their own afterwards.
+	var sname := "qa_auto_garrison"
+	Engine.time_scale = 1.0
+	var err := SaveGame.write(sname, gm.build_save_data())
+	check(err == "", "REQ-FLOW-08", "saved with a villager auto-garrisoned (%s)" % err)
+	var old_scene = get_tree().current_scene
+	_arm_load_freeze()
+	SaveGame.load_game(get_tree(), sname)
+	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "the save loads"):
+		SaveGame.remove(sname)
+		return
+	get_tree().paused = _paused_before_freeze
+	Engine.time_scale = speed
+	SaveGame.remove(sname)
+	tc = town_center()
+	near_v = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v.get("state") == 6:
+			near_v = v
+	if not check(near_v != null and tc.garrisoned_units.has(near_v) and tc.auto_garrisoned.has(near_v), "REQ-FLOW-09",
+			"after the load the villager is still inside and marked as auto-garrisoned"):
+		return
+	var t_load: float = gm.game_time
+	ok = await wait_until(func(): return near_v.visible and not tc.garrisoned_units.has(near_v), 15.0)
+	check(ok and gm.game_time - t_load <= 11.0, "REQ-VIL-04",
+		"it comes out once the Town Center hasn't been hit for ~10 s (%.1f s after the load)" % (gm.game_time - t_load))
+	await frames(3)
+	check(near_v.get("state") in [2, 4] and near_v.carry_type == "wood" and near_v.carry_amount >= carry0, "REQ-VIL-04",
+		"it goes back to chopping wood with its load (state=%s, carry %d %s)" % [_vstate(near_v), near_v.carry_amount, near_v.carry_type])
+	await snap("auto_garrison_out")
+
+	# Garrison full: with 9 inside and two villagers in range, only the nearer one goes in.
+	var VScript = load("res://scripts/Villager.gd")
+	var fillers: Array = []
+	for i in 9:
+		var f = VScript.new()
+		main.get_units_layer().add_child(f)
+		f.global_position = tc.global_position
+		tc.garrison_unit(f)
+		f.set_state(6)
+		f.visible = false
+		fillers.append(f)
+	var a = near_v
+	var b = VScript.new()
+	main.get_units_layer().add_child(b)
+	a.global_position = walkable_spot(tc.global_position, 90, 140)
+	b.global_position = walkable_spot(tc.global_position, 190, 240)
+	await frames(2)
+	_qa_hit_tc(tc)
+	await frames(2)
+	check((a.get("garrison_target") == tc or tc.garrisoned_units.has(a)) and b.get("garrison_target") == null \
+			and not tc.garrisoned_units.has(b), "REQ-VIL-04",
+		"with room for one, only the nearer villager runs in; the other keeps doing what it did (near=%s, far=%s, garrison %d/%d)"
+		% [_vstate(a), _vstate(b), tc.garrisoned_units.size(), tc.max_garrison])
+	tc.auto_garrisoned.clear()
+	for f in fillers + [b]:
+		tc.garrisoned_units.erase(f)
+		f.queue_free()
 
 ## #62: the panels that change contents (build panel with its Garrison / Cancel Build buttons, the info
 ## panel) fit their contents and stay fully on screen, whatever was selected before; with villagers
