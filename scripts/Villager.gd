@@ -80,9 +80,11 @@ func _setup_visual():
 	selection_indicator.visible = false
 	add_child(selection_indicator)
 	var hb_bg = ColorRect.new()
+	hb_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	hb_bg.color = Color(0.15,0.15,0.15); hb_bg.size = Vector2(22,3); hb_bg.position = Vector2(-11, -42 + ofs)
 	add_child(hb_bg)
 	health_bar = ColorRect.new()
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar.color = Color(0.2,0.8,0.2); health_bar.size = Vector2(22,3); health_bar.position = Vector2(-11, -42 + ofs)
 	add_child(health_bar)
 	z_index = 50

@@ -169,11 +169,13 @@ func _setup_visual():
 
 	# Health bar (larger for base)
 	health_bar_bg = ColorRect.new()
+	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.color = Color(0.15,0.15,0.15)
 	health_bar_bg.size = Vector2(50, 5)
 	health_bar_bg.position = Vector2(-25, -140)
 	add_child(health_bar_bg)
 	health_bar = ColorRect.new()
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar.color = Color(0.85, 0.12, 0.12)
 	health_bar.size = Vector2(50, 5)
 	health_bar.position = Vector2(-25, -140)

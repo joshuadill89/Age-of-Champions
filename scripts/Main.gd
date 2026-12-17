@@ -234,7 +234,8 @@ func _zoom_camera(zoom_delta: float):
 
 func screen_to_world(screen_pos: Vector2) -> Vector2:
 	var viewport_size = get_viewport().get_visible_rect().size
-	return camera.position + (screen_pos - viewport_size / 2.0) / camera.zoom
+	# Map from the view actually on screen: while position smoothing glides, camera.position is ahead of it (#150).
+	return camera.get_screen_center_position() + (screen_pos - viewport_size / 2.0) / camera.zoom
 
 func get_camera() -> Camera2D:        return camera
 func get_units_layer() -> Node2D:     return units_layer
