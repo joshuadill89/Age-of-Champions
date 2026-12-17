@@ -1268,6 +1268,12 @@ func scenario_cosmic_rebirth():
 	var far := walkable_spot(spot, 180, 260)
 	var knight = _qa_champion(far, Champion.ChampionClass.KNIGHT)
 	knight.unit_name = "QA Fallen"
+	# D-038: it has levelled both Roles and fights as DPS when it dies.
+	knight.role_levels["Tank"] = 3
+	knight.role_levels["DPS"] = 5
+	knight.role_xp["Tank"] = 12.0
+	knight.role_xp["DPS"] = 34.0
+	knight.set_role("DPS")
 	await frames(3)
 	check(gm.population == _qa_living_units(), "REQ-ABL-PRIEST-HEALER-L10", "population %d = living villagers + champions %d before the death" % [gm.population, _qa_living_units()])
 	knight.die()
@@ -1292,6 +1298,10 @@ func scenario_cosmic_rebirth():
 	var mg = gm.map_generator
 	check(mg.is_walkable(mg.world_to_tile(revived.global_position)), "REQ-ABL-PRIEST-HEALER-L10", "on a walkable tile")
 	check(absf(revived.health - revived.max_health * 0.5) < 0.5, "REQ-ABL-PRIEST-HEALER-L10", "at 50 %% HP (%.0f / %.0f)" % [revived.health, revived.max_health])
+	check(revived.current_role == "DPS", "REQ-ABL-PRIEST-HEALER-L10", "D-038: the revived champion keeps its Role (%s)" % revived.current_role)
+	check(revived.role_levels.get("Tank") == 3 and revived.role_levels.get("DPS") == 5, "REQ-ABL-PRIEST-HEALER-L10", "D-038: and its Role levels (%s)" % [revived.role_levels])
+	check(absf(revived.role_xp.get("Tank", 0.0) - 12.0) < 0.01 and absf(revived.role_xp.get("DPS", 0.0) - 34.0) < 0.01, "REQ-ABL-PRIEST-HEALER-L10", "D-038: and its Role XP (%s)" % [revived.role_xp])
+	check(revived.max_health == revived._get_max_health_for_role("DPS"), "REQ-ABL-PRIEST-HEALER-L10", "D-038: max HP matches its DPS level (%.0f)" % revived.max_health)
 	check(not is_instance_valid(grave) or grave.is_queued_for_deletion(), "REQ-CMB-08", "its grave is removed")
 	check(gm.population == pop_dead + 1, "REQ-ABL-PRIEST-HEALER-L10", "population goes up by 1 on revive (%d -> %d)" % [pop_dead, gm.population])
 	check(gm.population == _qa_living_units(), "REQ-ABL-PRIEST-HEALER-L10", "population %d = living villagers + champions %d after the revive" % [gm.population, _qa_living_units()])
@@ -3088,7 +3098,13 @@ func _snapshot() -> Dictionary:
 				"levels": c.role_levels.duplicate(), "stance": c.stance, "hp": c.health})
 	s["champions"] = cl
 	s["enemies"] = get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and not e.is_queued_for_deletion()).size()
-	s["graves"] = get_tree().get_nodes_in_group("graves").filter(func(g): return is_instance_valid(g) and not g.is_queued_for_deletion()).size()
+	var gl: Array = []
+	for g in get_tree().get_nodes_in_group("graves"):
+		if is_instance_valid(g) and not g.is_queued_for_deletion():
+			gl.append({"class": int(g.get_meta("champ_class_enum", -1)), "role": str(g.get_meta("role", "")),
+				"levels": _int_dict(g.get_meta("role_levels", {})), "xp": _int_dict(g.get_meta("role_xp", {}), 100.0)})
+	s["graves"] = gl.size()
+	s["grave_progress"] = gl
 	var base = null
 	for gb in get_tree().get_nodes_in_group("enemy_base"):
 		if is_instance_valid(gb):
@@ -3126,6 +3142,13 @@ func _match_all(a: Array, b: Array, same: Callable) -> bool:
 
 const TILE_PX := 64.0
 
+## A dictionary's values as ints (times scale), so JSON floats compare equal to saved ints.
+func _int_dict(d: Dictionary, scale: float = 1.0) -> Dictionary:
+	var out := {}
+	for k in d:
+		out[str(k)] = int(round(float(d[k]) * scale))
+	return out
+
 func _compare_snapshot(where: String, a: Dictionary, b: Dictionary):
 	check(a["res"] == b["res"], "REQ-FLOW-09", "%s: resources restored (%s → %s)" % [where, a["res"], b["res"]])
 	check(a["pop"] == b["pop"] and a["cap"] == b["cap"], "REQ-FLOW-09", "%s: population %d/%d → %d/%d" % [where, a["pop"], a["cap"], b["pop"], b["cap"]])
@@ -3143,6 +3166,8 @@ func _compare_snapshot(where: String, a: Dictionary, b: Dictionary):
 			and x["role"] == y["role"] and x["levels"] == y["levels"] and x["stance"] == y["stance"] and absf(x["hp"] - y["hp"]) < 0.5),
 		"REQ-FLOW-09", "%s: %d champions restored (class, Role, per-Role levels, stance, HP; got %d)" % [where, a["champions"].size(), b["champions"].size()])
 	check(a["enemies"] == b["enemies"] and a["graves"] == b["graves"], "REQ-FLOW-09", "%s: enemies %d → %d, graves %d → %d" % [where, a["enemies"], b["enemies"], a["graves"], b["graves"]])
+	check(_match_all(a["grave_progress"], b["grave_progress"], func(x, y): return x == y),
+		"REQ-FLOW-09", "%s: D-038: graves keep the champion's Role, Role levels and XP (%s → %s)" % [where, a["grave_progress"], b["grave_progress"]])
 	var ba = a["base"]
 	var bb = b["base"]
 	check(ba != null and bb != null and ba["pos"].distance_to(bb["pos"]) < 1.0 and absf(ba["hp"] - bb["hp"]) < 0.5 and absf(ba["wave_timer"] - bb["wave_timer"]) < 1.0,
@@ -3236,7 +3261,7 @@ func scenario_save_load():
 	k.grant_xp(CombatManager.xp_needed_for_level(1) + 5.0)
 	k.set_role("DPS")
 	k.set_stance("Hold")
-	var grave = Champion.make_grave(Champion.ChampionClass.ARCHER, "Archer 9")
+	var grave = Champion.make_grave(Champion.ChampionClass.ARCHER, "Archer 9", "DPS", {"Tank": 1, "DPS": 4, "Healer": 1}, {"DPS": 21.5})
 	main.get_units_layer().add_child(grave)
 	grave.global_position = tc.global_position + Vector2(-120, 80)
 	var base = get_tree().get_nodes_in_group("enemy_base")[0]

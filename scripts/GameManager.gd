@@ -823,7 +823,9 @@ func build_save_data() -> Dictionary:
 	for g in get_tree().get_nodes_in_group("graves"):
 		if _alive(g):
 			graves.append({"pos": _v2(g.global_position), "class": int(g.get_meta("champ_class_enum", -1)),
-				"name": str(g.get_meta("saved_name", "Champion"))})
+				"name": str(g.get_meta("saved_name", "Champion")), "role": str(g.get_meta("role", "")),
+				"role_levels": Dictionary(g.get_meta("role_levels", {})).duplicate(),
+				"role_xp": Dictionary(g.get_meta("role_xp", {})).duplicate()})
 	d["graves"] = graves
 
 	var enemies: Array = []
@@ -1025,7 +1027,8 @@ func _restore_game(d: Dictionary):
 			c.move_to(_to_v2(e["dest"]))
 
 	for e in d.get("graves", []):
-		var g = Champion.make_grave(int(e.get("class", -1)), str(e.get("name", "Champion")))
+		var g = Champion.make_grave(int(e.get("class", -1)), str(e.get("name", "Champion")), str(e.get("role", "")),
+			e.get("role_levels", {}), e.get("role_xp", {}))
 		main_scene.get_units_layer().add_child(g)
 		g.global_position = _to_v2(e["pos"])
 
