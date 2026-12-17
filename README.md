@@ -27,5 +27,10 @@ Without them the build falls back to a debug key. **Never replace or lose the re
 - `assets/`: sprites, tilesets, shaders
 - `docs/`: original design notes and Tiny Swords integration notes
 
+## License
+Copyright © 2026 joshuadill89. **All rights reserved.** This repository is public for viewing only: the code, art and
+documentation may not be copied, modified, distributed or used, in whole or in part, without written permission from
+the owner. See [LICENSE](LICENSE). To ask for permission, open an issue.
+
 ## Asset license
-Tiny Swords by Pixel Frog: free for commercial use, modification allowed. Do not redistribute the raw pack as a standalone asset pack.
+Tiny Swords by Pixel Frog: free for commercial use, modification allowed. Do not redistribute the raw pack as a standalone asset pack, and do not extract the Tiny Swords art from this repository: get it from Pixel Frog.
