@@ -301,7 +301,7 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 func settle_camera():
 	if not is_instance_valid(camera) or not camera.is_inside_tree():
 		return
-	if camera.get_screen_center_position().distance_to(camera.get_target_position()) > 0.5:
+	if camera.get_screen_center_position().distance_to(camera.get_target_position()) > 0.01:
 		camera.reset_smoothing()
 		camera.force_update_scroll()  # reset_smoothing() alone applies the old view until the next frame
 
@@ -736,7 +736,9 @@ func scenario_build_house():
 				spot = deposit.global_position + off
 				break
 		if spot != null:
-			await tap_world(spot)
+			# `spot` is a tile's top vertex (tile_to_world), right on the edge between tiles: a sub-pixel
+			# camera error put the tap on a neighbouring tile where a house fits. Tap the middle of the tile.
+			await tap_world(spot + Vector2(0, mg.TILE_HEIGHT / 2.0))
 			check(gm.build_manager.is_in_build_mode and gm.get_resources()["wood"] == wood0,
 				"REQ-HOUSE-01", "house placement overlapping a gold/stone deposit is refused")
 	# Find a free spot near the TC
