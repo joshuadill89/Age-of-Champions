@@ -440,8 +440,13 @@ func take_damage(amount: float, _attacker = null):
 	if health <= 0: die()
 
 func die():
+	if is_queued_for_deletion():
+		return  # already dead: several hits in one frame must free the population slot only once
 	remove_from_group("player_units")
 	remove_from_group("villagers")
+	# Free up the population slot, as Champion.die() does (REQ-START-04, D-038: one shared cap)
+	if game_manager and game_manager.has_method("update_population"):
+		game_manager.update_population(-1)
 	queue_free()
 
 func _update_visuals():
