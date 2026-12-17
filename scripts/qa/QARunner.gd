@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1292,6 +1292,16 @@ func scenario_villager_hurt():
 	await snap("villager_hurt_end")
 	check(ok, "REQ-ENEMY-01", "goblin damages a villager (hp %.0f -> %s)" % [hp0, ("%.0f" % v.health) if is_instance_valid(v) else "dead"])
 
+## A villager that dies frees its population slot, once, even if hit again in the same frame (REQ-START-04, D-038).
+func scenario_villager_death_population():
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var pop0: int = gm.population
+	v.take_damage(v.health + 100.0)
+	if is_instance_valid(v):
+		v.take_damage(50.0)  # a second hit in the same frame must not free a second slot
+	await frames(2)
+	check(gm.population == pop0 - 1, "REQ-START-04", "population drops by 1 when a villager dies (%d -> %d)" % [pop0, gm.population])
+
 ## Every visible button is touch-sized (>= 48 px), fully on screen, with readable text (D-015, #2).
 func _check_touch_targets(where: String):
 	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
@@ -1903,7 +1913,7 @@ func _qa_building(btype: int, min_d: float) -> Node:
 	var b = gm.build_manager._create_building_instance(btype) if gm.get("build_manager") else load("res://scripts/Building.gd").new()
 	b.building_type = btype
 	main.get_buildings_layer().add_child(b)
-	# Since D-032 the goblin base is ~830 px from the Town Center, inside this search ring: keep the site out of
+	# Since D-041 the goblin base is ~1,280 px from the Town Center (was ~830 px, D-032), near this search ring: keep the site out of
 	# guard reach, or a guard destroys the 1-HP site and _complete_construction() runs on a freed node (a native
 	# crash without a debugger, as in #97).
 	b.global_position = _spot_clear_of_enemies(town_center().global_position, min_d, min_d + 300, 450.0)
@@ -2575,8 +2585,8 @@ func _clear_tap_point(unit: Node2D, offsets: Array) -> Vector2:
 	return best_p
 
 func scenario_goblin_base_distance():
-	## REQ-ENEMY-02, D-032 (#101): on every map the goblin hall spawns on the east or west
-	## diagonal, about 830 px from the Town Center, so the hall, huts, guards and boss start outside the
+	## REQ-ENEMY-02, D-032 (#101), D-041 (#157): on every 50x50 map the goblin hall spawns on the east or west
+	## diagonal, about 1,280 px (20 tiles) from the Town Center, so the hall, huts, guards and boss start outside the
 	## Town Center's arrow range (REQ-TC-05, D-023). Checked on several map seeds, incl. seed 1 where the
 	## hall used to spawn 340 px away.
 	var arrow_range: float = Building.TC_ARROW_RANGE
@@ -2592,8 +2602,14 @@ func scenario_goblin_base_distance():
 		if not check(tc != null and halls.size() == 1, "REQ-ENEMY-02", "seed %d: Town Center and one goblin hall" % map_seed):
 			continue
 		var off: Vector2 = halls[0].global_position - tc.global_position
-		check(off.length() >= 760.0 and off.length() <= 1050.0 and absf(off.y) < absf(off.x) * 0.5, "REQ-ENEMY-02",
-			"seed %d: goblin hall east/west of the Town Center, about 830 px away (offset %s, %d px)" % [map_seed, off, int(off.length())])
+		check(gm.MAP_WIDTH == 50 and gm.MAP_HEIGHT == 50 and gm.fog_of_war.map_width == 50 and gm.fog_of_war.map_height == 50
+			and PathfindingSystem.MAP_WIDTH == 50, "D-041", "seed %d: map, fog and pathfinding grid are 50x50 tiles" % map_seed)
+		check(off.length() >= 1180.0 and off.length() <= 1400.0 and absf(off.y) < absf(off.x) * 0.5, "D-041",
+			"seed %d: goblin hall east/west of the Town Center, about 1,280 px away (offset %s, %d px)" % [map_seed, off, int(off.length())])
+		var ht: Vector2i = gm.map_generator.world_to_tile(halls[0].global_position)
+		var path: Array = PathfindingSystem.find_path(gm.map_generator, tc.global_position + Vector2(0, 80), halls[0].global_position + Vector2(0, 90))
+		check(ht.x >= 2 and ht.y >= 2 and ht.x < gm.MAP_WIDTH - 2 and ht.y < gm.MAP_HEIGHT - 2 and path.size() > 0,
+			"D-041", "seed %d: hall on the map (tile %s) with a walkable path from the Town Center (%d steps)" % [map_seed, ht, path.size()])
 		var nearest := INF
 		var garrison: Array = get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("enemy_buildings")
 		for e in garrison:
@@ -2934,6 +2950,7 @@ func scenario_monkey():
 #  Save / load (REQ-FLOW-08, REQ-FLOW-09, #66)
 # ─────────────────────────────────────────────────────────────────────────
 const QA_SAVE := "qa_save"
+const QA_OLD_SAVE := "qa_old_map"  # D-041
 
 func _dialog() -> Node:
 	var cs = get_tree().current_scene
@@ -3217,10 +3234,23 @@ func scenario_save_load():
 	check(await tap_button("Quit to Menu"), "REQ-FLOW-07", "tap Quit to Menu")
 	if not check(await _await_start_screen(), "REQ-FLOW-10", "back on the start screen"):
 		return
+	# D-041: a save from the old 40x40 map (no "map_size") stays listed but can't be loaded; the dialog says why.
+	var old_save := SaveGame.read(QA_SAVE)
+	old_save.erase("map_size")
+	SaveGame.remove(QA_OLD_SAVE)
+	SaveGame.write(QA_OLD_SAVE, old_save)
 	check(await tap_button("Load Game"), "REQ-FLOW-09", "Load Game on the start screen")
 	await snap("load_list_start")
 	if _dialog():
 		_check_touch_targets("load list (start screen)")
+	var start_scene = get_tree().current_scene
+	if check(await _tap_save_row(QA_OLD_SAVE), "D-041", "an old 40x40 save is still listed"):
+		await frames(3)
+		var odlg = _dialog()
+		check(get_tree().current_scene == start_scene and odlg != null and odlg.message != null and odlg.message.visible
+			and odlg.message.text.contains("old"), "D-041", "tapping an old 40x40 save keeps the start screen and says why it can't load ('%s')"
+			% (odlg.message.text if odlg and odlg.message else ""))
+	SaveGame.remove(QA_OLD_SAVE)
 	old_scene = get_tree().current_scene
 	_arm_load_freeze()
 	if not check(await _tap_save_row(QA_SAVE), "REQ-FLOW-09", "start-screen load list shows '%s'" % QA_SAVE):

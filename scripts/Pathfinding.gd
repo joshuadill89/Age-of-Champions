@@ -4,8 +4,9 @@ class_name PathfindingSystem
 # A* pathfinding on the isometric tile grid
 # Uses the MapGenerator's walkable array directly
 
-const MAP_WIDTH = 40
-const MAP_HEIGHT = 40
+const _MapGen = preload("res://scripts/MapGenerator.gd")
+const MAP_WIDTH: int = _MapGen.MAP_WIDTH  # D-041
+const MAP_HEIGHT: int = _MapGen.MAP_HEIGHT
 
 # Distance from a point to what a unit attacks: to the edge of a building's
 # footprint (a diamond on the iso grid), or to the centre of a unit. Measuring

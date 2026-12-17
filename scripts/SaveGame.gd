@@ -75,11 +75,21 @@ static func list() -> Array:
 	out.sort_custom(func(a, b): return a["name"].naturalnocasecmp_to(b["name"]) < 0)
 	return out
 
-## Starts a new game scene that restores `save_name` (from the start screen or mid-game).
-static func load_game(tree: SceneTree, save_name: String) -> bool:
+## Why `save_name` can't be loaded, or "" when it can. D-041: the map grew from 40x40 to 50x50
+## tiles, so a save made on the old map (no "map_size") would put everything in the wrong place.
+static func load_problem(save_name: String) -> String:
 	var d := read(save_name)
 	if d.is_empty() or not d.has("map_seed"):
+		return "Could not read this save"
+	if int(d.get("map_size", 40)) != preload("res://scripts/MapGenerator.gd").MAP_WIDTH:
+		return "This save is from the old, smaller map and can't be loaded"
+	return ""
+
+## Starts a new game scene that restores `save_name` (from the start screen or mid-game).
+static func load_game(tree: SceneTree, save_name: String) -> bool:
+	if load_problem(save_name) != "":
 		return false
+	var d := read(save_name)
 	pending = d
 	tree.paused = false
 	tree.change_scene_to_file("res://scenes/Main.tscn")

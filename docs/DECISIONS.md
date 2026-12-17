@@ -135,7 +135,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - **Town Center:** repairing it from 0 to full HP costs **50 wood + 50 stone**, pro rata.
   - **Farms:** a tap on a farm stays a gather order (#25). Farms are not repaired by tap.
 
-### D-032: Goblin base distance (owner, 2026-12-15, in chat, [#101](https://github.com/joshuadill89/Age-of-Champions/issues/101))
+### D-032: Goblin base distance (superseded by D-041 for the distance) (owner, 2026-12-15, in chat, [#101](https://github.com/joshuadill89/Age-of-Champions/issues/101))
 - **Decision:** Option B. The goblin base spawns only on the **east/west diagonals**, about **830 px** from the Town Center in every game. The Goblin Hall, its guards and the boss start outside the Town Center's arrow range (D-023, D-024).
 
 ### D-033: Spell details and icons (owner, 2026-12-15, in chat, [#104](https://github.com/joshuadill89/Age-of-Champions/issues/104))
@@ -178,6 +178,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-040: Build artifact retention (owner, 2026-12-16, in chat)
 - **Decision:** CI always keeps the 50 most recent build artifacts (APKs, QA reports) and may delete anything older. The `prune-artifacts` job in `.github/workflows/android.yml` does this after each main build.
+
+### D-041: Bigger map, goblin base farther away (owner, 2026-12-17, in chat)
+- **Decision:** Option B; replaces D-032's distance. The map grows from **40×40 to 50×50 tiles**, and the goblin base spawns about **20 tiles (~1,280 px)** from the Town Center, still only on the east/west diagonals. The owner found the base too close once the town grew a few buildings.
+  - Everything else stays as decided: starting forests (D-039), visible gold and stone (D-034), the starting revealed area, raid rules, and Far Sight's reach (~853 px, D-033).
+  - The minimap, fog of war, camera limits and map generation scale with the map size.
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.

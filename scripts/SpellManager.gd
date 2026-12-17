@@ -49,7 +49,8 @@ const ORDER := ["mana_surge", "arcane_might", "far_sight", "farther_sight", "ral
 
 const AIM_COLOR := Color(1.0, 0.85, 0.3)
 const LIMIT_COLOR := Color(0.55, 0.85, 1.0)
-## D-030: Far Sight reaches about a third of the map from the Town Center (map width in world px / 3).
+## D-030/D-033: Far Sight reaches about 853 px from the Town Center (a third of the old 40-tile map's width).
+## Fixed in px: it does not grow with the 50x50 map (D-041).
 const FAR_SIGHT_LIMIT := 40 * 64.0 / 3.0
 
 var game_manager: Node = null

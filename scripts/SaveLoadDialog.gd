@@ -123,6 +123,15 @@ func open_load(on_load: Callable) -> void:
 	_buttons_row([_button("Cancel", close)])
 
 func _pick(save_name: String) -> void:
+	var problem := SaveGame.load_problem(save_name)  # D-041: old 40x40 saves stay listed but say why they can't load
+	if problem != "":
+		if message == null:
+			message = _label("", 18)
+			message.name = "Message"
+			message.add_theme_color_override("font_color", Color(1, 0.45, 0.4))
+		message.text = problem
+		message.visible = true
+		return
 	close()
 	_load_cb.call(save_name)
 
