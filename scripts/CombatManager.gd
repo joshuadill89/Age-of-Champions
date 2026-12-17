@@ -146,6 +146,9 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 		var sm = get_parent().get("spell_manager") if get_parent() else null
 		if sm:
 			reduction *= sm.plate_defense_mult()
+	# Role armor (REQ-ROLE-*, D-037): a flat modifier in percentage points, never below 0.
+	if target.is_in_group("champions"):
+		reduction = max(0.0, reduction + role_armor_modifier(str(target.get("current_role"))))
 	# Magic damage ignores armor by 30%
 	var dmg_type: String = "Melee"
 	if attacker != null and is_instance_valid(attacker):
@@ -155,6 +158,13 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 	if dmg_type == "Magic":
 		reduction *= 0.7
 	return damage * (1.0 - reduction)
+
+## Role armor (D-037): Tank +10 points, DPS +0, Healer -5 points of armor reduction.
+static func role_armor_modifier(role: String) -> float:
+	match role:
+		"Tank":   return 0.10
+		"Healer": return -0.05
+	return 0.0
 
 ## Building spells (Suffocating Roots, REQ-GROVE-03): fixed damage to an enemy, no miss/crit/armor, with the
 ## usual red damage number (D-009).
