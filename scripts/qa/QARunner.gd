@@ -4009,6 +4009,9 @@ func scenario_spell_unyielding():
 	# The test hits come from a dummy goblin: on Hold, the champions don't go after it between hits.
 	for c in [knight, paladin, archer]:
 		c.set_stance("Hold")
+	# DPS Role: Role armor +0 (D-037), so the hits show the Plate numbers alone (Role armor: role_behaviour).
+	knight.set_role("DPS")
+	paladin.set_role("DPS")
 	var gob = _qa_dummy_goblin(walkable_spot(tc.global_position, 700, 950))
 	var bar = await _qa_building_at_level(7, 420, 2)
 	await tap_world(bar.global_position)
