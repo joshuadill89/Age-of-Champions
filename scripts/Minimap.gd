@@ -1,7 +1,8 @@
 extends Node2D
 
-const MAP_WIDTH: int = 40
-const MAP_HEIGHT: int = 40
+const _MapGen = preload("res://scripts/MapGenerator.gd")
+const MAP_WIDTH: int = _MapGen.MAP_WIDTH  # D-041
+const MAP_HEIGHT: int = _MapGen.MAP_HEIGHT
 const MM_W: float = 180.0
 const MM_H: float = 90.0  # Isometric diamond is half as tall as wide
 

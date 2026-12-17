@@ -1,7 +1,8 @@
 extends Node
 
-const MAP_WIDTH: int  = 40
-const MAP_HEIGHT: int = 40
+## D-041: 50x50 tiles (was 40x40). Pathfinding, Minimap, GameManager and saves read these.
+const MAP_WIDTH: int  = 50
+const MAP_HEIGHT: int = 50
 
 const TILE_WIDTH: float  = 64.0
 const TILE_HEIGHT: float = 34.0

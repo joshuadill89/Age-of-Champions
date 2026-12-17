@@ -31,10 +31,11 @@ var setup_done: bool = false  # starting entities spawned or save restored
 
 # Enemy wave state
 const FIRST_WAVE_DELAY: float = 180.0  # 3 min before goblin base sends first wave
-const GOBLIN_BASE_TILES: int = 13  # hall offset from the start along the east/west diagonal (D-032)
-const GOBLIN_BASE_DISTANCE: float = GOBLIN_BASE_TILES * 64.0  # = on-screen distance (832 px); 64 = MapGenerator.TILE_WIDTH
-const MAP_WIDTH: int = 40
-const MAP_HEIGHT: int = 40
+const GOBLIN_BASE_TILES: int = 20  # hall offset from the start along the east/west diagonal (D-032, D-041)
+const GOBLIN_BASE_DISTANCE: float = GOBLIN_BASE_TILES * 64.0  # = on-screen distance (1,280 px); 64 = MapGenerator.TILE_WIDTH
+const _MapGen = preload("res://scripts/MapGenerator.gd")
+const MAP_WIDTH: int = _MapGen.MAP_WIDTH  # D-041: 50x50
+const MAP_HEIGHT: int = _MapGen.MAP_HEIGHT
 
 # Signals
 signal resources_changed(resources: Dictionary)
@@ -146,8 +147,8 @@ func _spawn_goblin_base(_start_pos: Vector2):
 	var sc = map_generator.start_cell
 	var dx = GOBLIN_BASE_TILES if randi() % 2 == 0 else -GOBLIN_BASE_TILES
 	var target_tile = Vector2i(
-		clampi(sc.x + dx, 5, MAP_WIDTH - 6),
-		clampi(sc.y - dx, 5, MAP_HEIGHT - 6)
+		clampi(sc.x + dx, 4, MAP_WIDTH - 5),  # D-041: 20 tiles from the centre of a 50x50 map = tile 5 / 45
+		clampi(sc.y - dx, 4, MAP_HEIGHT - 5)
 	)
 	target_tile = _walkable_base_tile(target_tile)
 	var base = _place_goblin_base(target_tile)
@@ -718,6 +719,7 @@ func save_game(save_name: String) -> String:
 func build_save_data() -> Dictionary:
 	var d := {
 		"map_seed": map_seed,
+		"map_size": MAP_WIDTH,  # D-041: saves from another map size can't be restored
 		"game_time": game_time,
 		"resources": resources.duplicate(),
 		"population": population,
