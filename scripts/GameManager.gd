@@ -486,6 +486,59 @@ func _handle_building_tap(tapped_building: Node):
 			elif unit.has_method("command_garrison") and max_g != null and max_g > 0 and bstate == 2:
 				unit.command_garrison(tapped_building)
 
+## Save/load: a villager's resource, as an index into the map's resource nodes or into the buildings (farm).
+func _save_resource_ref(r, b_index: Dictionary, e: Dictionary):
+	if not _alive(r):
+		return
+	var i: int = map_generator.resource_nodes.find(r)
+	if i >= 0:
+		e["res_map"] = i
+	elif b_index.has(r.get_parent()):
+		e["res_farm"] = b_index[r.get_parent()]
+
+func _load_resource_ref(e: Dictionary, blds: Array):
+	if e.has("res_map"):
+		var ri := int(e["res_map"])
+		if ri >= 0 and ri < map_generator.resource_nodes.size() and _alive(map_generator.resource_nodes[ri]) \
+				and map_generator.resource_nodes[ri].is_in_group("resource_nodes"):
+			return map_generator.resource_nodes[ri]
+	elif e.has("res_farm"):
+		var fi := int(e["res_farm"])
+		if fi >= 0 and fi < blds.size():
+			return _farm_food(blds[fi])
+	return null
+
+## D-036: a villager that ran into the Town Center on its own, with the task it goes back to.
+func _save_auto_garrison(v, b_index: Dictionary) -> Dictionary:
+	var t: Dictionary = v.saved_task
+	if t.is_empty():
+		return {}
+	var inside := false
+	for b in b_index:
+		if b.auto_garrisoned.has(v):
+			inside = true
+	if not inside:
+		return {}
+	var a := {"state": int(t.get("state", 0)), "carry": int(t.get("carry", 0)), "carry_type": str(t.get("carry_type", ""))}
+	_save_resource_ref(t.get("resource"), b_index, a)
+	var bt = t.get("build")
+	if _alive(bt) and b_index.has(bt):
+		a["build"] = b_index[bt]
+	if t.has("dest"):
+		a["dest"] = _v2(t["dest"])
+	return a
+
+func _load_auto_garrison(v, tc, a: Dictionary, blds: Array):
+	var bi := int(a.get("build", -1))
+	var t := {"state": int(a.get("state", 0)), "carry": int(a.get("carry", 0)), "carry_type": str(a.get("carry_type", "")),
+		"resource": _load_resource_ref(a, blds), "build": blds[bi] if bi >= 0 and bi < blds.size() else null}
+	if a.has("dest"):
+		t["dest"] = _to_v2(a["dest"])
+	v.saved_task = t
+	v.carry_amount = t["carry"]
+	v.carry_type = t["carry_type"]
+	tc.auto_garrisoned.append(v)
+
 # D-018 / REQ-VIL-04: the Garrison button sends each selected villager into the nearest completed
 # Town Center with room (max_garrison, counting villagers already on their way). Returns how many were sent.
 func garrison_selected_villagers() -> int:
@@ -764,6 +817,8 @@ func build_save_data() -> Dictionary:
 		}
 		if not b.repair_owed.is_empty():
 			e["repair_owed"] = b.repair_owed.duplicate()  # D-029: part-paid repair cost
+		if not b.auto_garrisoned.is_empty():
+			e["calm_left"] = b.calm_time_left  # D-036: time until auto-garrisoned villagers come out
 		var vt = b.get_node_or_null("TrainingTimer")
 		if vt:
 			e["train_villager"] = vt.time_left
@@ -784,13 +839,7 @@ func build_save_data() -> Dictionary:
 			"name": str(v.name), "unit_name": v.unit_name, "pos": _v2(v.global_position), "health": v.health,
 			"state": int(v.state), "carry": v.carry_amount, "carry_type": v.carry_type, "gather_timer": v.gather_timer,
 		}
-		var r = v.current_resource
-		if _alive(r):
-			var i: int = map_generator.resource_nodes.find(r)
-			if i >= 0:
-				e["res_map"] = i
-			elif b_index.has(r.get_parent()):
-				e["res_farm"] = b_index[r.get_parent()]
+		_save_resource_ref(v.current_resource, b_index, e)
 		if _alive(v.build_target) and b_index.has(v.build_target):
 			e["build"] = b_index[v.build_target]
 		if _alive(v.garrison_target) and b_index.has(v.garrison_target):
@@ -801,6 +850,9 @@ func build_save_data() -> Dictionary:
 					e["garrison"] = b_index[b]
 		if v.state == Villager.State.MOVING and not v.waypoints.is_empty():
 			e["dest"] = _v2(v.waypoints.back())
+		var auto := _save_auto_garrison(v, b_index)
+		if not auto.is_empty():
+			e["auto"] = auto
 		villagers.append(e)
 	d["villagers"] = villagers
 
@@ -912,6 +964,7 @@ func _restore_game(d: Dictionary):
 		else:
 			b.start_construction()
 		b.health = float(e.get("health", b.max_health))
+		b.calm_time_left = float(e.get("calm_left", 0.0))
 		var owed: Dictionary = e.get("repair_owed", {})
 		for k in owed:
 			b.repair_owed[str(k)] = float(owed[k])
@@ -971,17 +1024,7 @@ func _restore_game(d: Dictionary):
 				if e.has("dest"):
 					v.move_to(_to_v2(e["dest"]))
 			Villager.State.GATHERING, Villager.State.RETURNING:
-				var r = null
-				if e.has("res_map"):
-					var ri := int(e["res_map"])
-					if ri >= 0 and ri < map_generator.resource_nodes.size() and _alive(map_generator.resource_nodes[ri]) \
-							and map_generator.resource_nodes[ri].is_in_group("resource_nodes"):
-						r = map_generator.resource_nodes[ri]
-				elif e.has("res_farm"):
-					var fi := int(e["res_farm"])
-					if fi >= 0 and fi < blds.size():
-						r = _farm_food(blds[fi])
-				v.current_resource = r
+				v.current_resource = _load_resource_ref(e, blds)
 				v.carry_type = str(e.get("carry_type", ""))
 				v.carry_amount = int(e.get("carry", 0))
 				v.gather_timer = float(e.get("gather_timer", 0.0))
@@ -999,6 +1042,9 @@ func _restore_game(d: Dictionary):
 					bld.garrisoned_units.append(v)
 					v.visible = false
 					v.set_state(st)
+		var auto = e.get("auto", null)
+		if auto is Dictionary and bld and (st == Villager.State.GARRISONING or st == Villager.State.GARRISONED):
+			_load_auto_garrison(v, bld, auto, blds)
 
 	for e in d.get("champions", []):
 		var c = Champion.new()

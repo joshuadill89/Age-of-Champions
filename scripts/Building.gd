@@ -56,6 +56,13 @@ const REPAIR_COST_FRACTION := 0.5
 const TC_FULL_REPAIR_COST := {"wood": 50, "stone": 50}
 var repair_owed: Dictionary = {}
 
+# REQ-VIL-04 (D-036): on any enemy damage to the Town Center, villagers within its arrow range run inside
+# (up to max_garrison; the rest keep working). They come out once it hasn't been hit for AUTO_GARRISON_CALM s
+# and go back to what they were doing.
+const AUTO_GARRISON_CALM := 10.0
+var auto_garrisoned: Array = []   # villagers sent in automatically (on their way or inside)
+var calm_time_left: float = 0.0   # counts down after the last hit; at 0 they come out
+
 signal construction_complete()
 signal building_destroyed()
 signal garrison_changed(units: Array)
@@ -220,6 +227,7 @@ func _get_building_size() -> Vector2:
 func _process(delta):
 	_update_health_bar()
 	_update_arrows(delta)
+	_update_auto_garrison(delta)
 	if is_upgrading():
 		upgrade_time_left -= delta
 		if upgrade_time_left <= 0.0:
@@ -351,6 +359,61 @@ func take_damage(amount: float, _attacker = null):
 		sprite_view.flash_damage()
 	if health <= 0:
 		_on_destroyed()
+		return
+	# Only enemies damage buildings, so any hit counts as an attack (D-036).
+	if building_type == BuildingType.TOWN_CENTER and build_state == BuildState.COMPLETE and amount > 0.0:
+		_auto_garrison_villagers()
+
+## D-036: send villagers within arrow range inside, nearest first, while there's room (counting those
+## already on their way). Every hit restarts the calm timer.
+func _auto_garrison_villagers():
+	calm_time_left = AUTO_GARRISON_CALM
+	if max_garrison <= 0:
+		return
+	var room := max_garrison - garrisoned_units.size()
+	var candidates: Array = []
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if not is_instance_valid(v) or v.is_queued_for_deletion() or not v.has_method("auto_garrison"):
+			continue
+		if v.state == Villager.State.GARRISONED:
+			continue
+		if v.state == Villager.State.GARRISONING or (v.state == Villager.State.MOVING and v.garrison_target != null):
+			if v.garrison_target == self:
+				room -= 1  # already on the way here
+			continue
+		if global_position.distance_to(v.global_position) <= TC_ARROW_RANGE:
+			candidates.append(v)
+	candidates.sort_custom(func(a, b): return global_position.distance_squared_to(a.global_position) \
+		< global_position.distance_squared_to(b.global_position))
+	for v in candidates:
+		if room <= 0:
+			break
+		v.auto_garrison(self)
+		auto_garrisoned.append(v)
+		room -= 1
+
+func _update_auto_garrison(delta: float):
+	if auto_garrisoned.is_empty():
+		return
+	calm_time_left -= delta
+	if calm_time_left > 0.0:
+		return
+	release_auto_garrison()
+
+## D-036: let out the villagers that went in automatically and send them back to their task. A villager
+## the player gave another order in the meantime (or let out with Ungarrison All) is left alone.
+func release_auto_garrison():
+	var units := auto_garrisoned.duplicate()
+	auto_garrisoned.clear()
+	calm_time_left = 0.0
+	for v in units:
+		if not is_instance_valid(v) or v.is_queued_for_deletion():
+			continue
+		if garrisoned_units.has(v):
+			ungarrison_unit(v)
+			v.resume_saved_task()
+		elif v.garrison_target == self:
+			v.resume_saved_task()  # still on the way in
 
 func _on_destroyed():
 	emit_signal("building_destroyed")
@@ -392,6 +455,7 @@ func garrison_unit(unit: Node):
 
 func ungarrison_unit(unit: Node):
 	garrisoned_units.erase(unit)
+	auto_garrisoned.erase(unit)
 	if unit.has_method("ungarrison"):
 		# Place unit right next to building, not far away
 		var offset = Vector2(randf_range(-30, 30), randf_range(10, 30))
