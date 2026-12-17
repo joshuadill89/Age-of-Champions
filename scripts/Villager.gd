@@ -24,6 +24,8 @@ var gather_duration: float = 4.0
 var build_target: Node = null
 var build_rate: float = 20.0
 var garrison_target: Node = null
+# D-036: what the villager was doing before it ran into the Town Center; restored when it comes out.
+var saved_task: Dictionary = {}
 const HUNT_DPS: float = 5.0  # D-022: hunting damage per second, only against animals
 
 # A* movement
@@ -412,6 +414,45 @@ func command_garrison(building: Node):
 	set_state(State.GARRISONING)
 	_move_to_pos(building.global_position)
 
+## D-036: run into the Town Center because it is under attack, remembering the current task (and any
+## carried load) so resume_saved_task() can pick it up again.
+func auto_garrison(building: Node):
+	var task := {"state": state, "resource": current_resource, "carry": carry_amount, "carry_type": carry_type,
+		"build": build_target}
+	if state == State.MOVING and not waypoints.is_empty():
+		task["dest"] = waypoints.back()
+	command_garrison(building)
+	carry_amount = task["carry"]
+	carry_type = task["carry_type"]
+	saved_task = task
+
+## D-036: go back to the task saved by auto_garrison(). A gone resource is replaced by the nearest one of
+## the same kind; a finished build or repair leaves the villager idle.
+func resume_saved_task():
+	var t := saved_task
+	_cancel_current_task()
+	set_state(State.IDLE)
+	if t.is_empty():
+		return
+	var res = t.get("resource")
+	var bld = t.get("build")
+	match int(t.get("state", State.IDLE)):
+		State.GATHERING, State.RETURNING:
+			current_resource = res if is_instance_valid(res) and res.can_gather() else null
+			carry_amount = int(t.get("carry", 0))
+			carry_type = str(t.get("carry_type", ""))
+			if int(t["state"]) == State.RETURNING or carry_amount >= carry_capacity:
+				_start_returning()
+			elif current_resource != null or carry_type != "":
+				set_state(State.GATHERING)  # _update_action walks there, or finds the nearest of this kind
+		State.BUILDING:
+			if is_instance_valid(bld) and not bld.is_queued_for_deletion() \
+					and (bld.build_state != 2 or bld.health < bld.max_health):
+				command_build(bld)
+		State.MOVING:
+			if t.has("dest"):
+				move_to(t["dest"])
+
 func ungarrison():
 	set_state(State.IDLE)
 	visible = true
@@ -427,6 +468,7 @@ func _cancel_current_task():
 	waypoints.clear()
 	waypoint_index = 0
 	is_moving_to_target = false
+	saved_task = {}
 	if axe_indicator: axe_indicator.visible = false
 
 func set_state(new_state: State):

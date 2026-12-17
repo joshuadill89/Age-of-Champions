@@ -55,7 +55,7 @@ Status column (full re-audit 2026-12-16, evidence per row in [`AUDIT.md`](AUDIT.
 | REQ-VIL-01 | Villager costs 20 food; trained at the Town Center. | ✅ |
 | REQ-VIL-02 | Villagers gather resources. | ✅ |
 | REQ-VIL-03 | Villagers build and repair buildings. Repair: tap a damaged building with villagers selected; costs half the build cost for a full repair (pro rata); construction speed; allowed under attack *(D-029)*; out of resources stops the repair, Town Center full repair 50 wood + 50 stone *(D-031)*. | ✅ |
-| REQ-VIL-04 | Villagers garrison inside the Town Center when it is under attack or when commanded; on touch, the command is a **Garrison** button shown while villagers are selected (D-018). Automatic: on any enemy damage to the Town Center, villagers within its arrow range (250 px) run inside, up to the garrison max of 10 (the rest keep working); they come out once it hasn't been hit for about 10 s and resume their task *(D-036)*. *(Audit: Garrison button done; automatic garrison not built: #144.)* | 🟡 |
+| REQ-VIL-04 | Villagers garrison inside the Town Center when it is under attack or when commanded; on touch, the command is a **Garrison** button shown while villagers are selected (D-018). Automatic: on any enemy damage to the Town Center, villagers within its arrow range (250 px) run inside, up to the garrison max of 10 (the rest keep working); they come out once it hasn't been hit for about 10 s and resume their task *(D-036)*. *(Automatic garrison: #144, QA `auto_garrison`.)* | ✅ |
 
 ## 6. Buildings: general
 | ID | Requirement | Status |
