@@ -166,6 +166,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - **DPS safety:** ranged DPS step back to about their attack range when a goblin gets within about 60 px, unless on Hold. Melee DPS attack what the Tank holds when a Tank is present and don't pull extra goblins.
   - **Melee aggro distance (Aggressive):** keep today's values: 2.5× attack range for DPS, 3× for Tanks.
   - **Healer's party:** champions only, in the order Tank → DPS → other Healers → itself. Villagers are healed only when no champion needs healing.
+  - **Follow-ups (owner, 2026-12-17, in chat, relayed on [#162](https://github.com/joshuadill89/Age-of-Champions/pull/162)):** "Keep at 300px for a, but for b enemies should prefer the tank first over buildings".
+    - A Tank counts as present for a melee DPS when it is within **300 px** of that DPS.
+    - A goblin prefers a Tank-Role champion in its aggro radius over a closer player **building** too, not only over other units.
 
 ### D-038: Counting champions (owner, 2026-12-16, in chat, [#137](https://github.com/joshuadill89/Age-of-Champions/issues/137))
 - **Decision:** 1A 2A 3A.
