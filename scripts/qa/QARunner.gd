@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -301,7 +301,7 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 func settle_camera():
 	if not is_instance_valid(camera) or not camera.is_inside_tree():
 		return
-	if camera.get_screen_center_position().distance_to(camera.get_target_position()) > 0.5:
+	if camera.get_screen_center_position().distance_to(camera.get_target_position()) > 0.01:
 		camera.reset_smoothing()
 		camera.force_update_scroll()  # reset_smoothing() alone applies the old view until the next frame
 
@@ -736,7 +736,9 @@ func scenario_build_house():
 				spot = deposit.global_position + off
 				break
 		if spot != null:
-			await tap_world(spot)
+			# `spot` is a tile's top vertex (tile_to_world), right on the edge between tiles: a sub-pixel
+			# camera error put the tap on a neighbouring tile where a house fits. Tap the middle of the tile.
+			await tap_world(spot + Vector2(0, mg.TILE_HEIGHT / 2.0))
 			check(gm.build_manager.is_in_build_mode and gm.get_resources()["wood"] == wood0,
 				"REQ-HOUSE-01", "house placement overlapping a gold/stone deposit is refused")
 	# Find a free spot near the TC
@@ -1374,6 +1376,87 @@ func scenario_healer_priority():
 	await frames(3)
 	check(priest.current_target == dps, "REQ-ROLE-HEALER", "a hurt Tank beyond 170 px is skipped for a hurt DPS in range (picked %s)" % (priest.current_target.name if is_instance_valid(priest.current_target) else "nobody"))
 	await snap("healer_priority")
+
+func scenario_role_behaviour():
+	## #145, D-037: Role armor (Tank +10 points, DPS +0, Healer -5, min 0), passive Tank threat
+	## (REQ-ROLE-TANK), ranged DPS step back from a goblin within ~60 px unless on Hold and melee DPS
+	## don't pull extra goblins while a Tank is nearby (REQ-ROLE-DPS).
+	var tc := town_center()
+	var cm = gm.combat_manager
+	gm.update_population_cap(8)
+	var spot := _spot_clear_of_arrows(tc.global_position, 260, 1200, 450.0)
+
+	# Role armor: same Paladin (Plate, 30 %) in each Role, hit by a melee goblin for 100.
+	var pal = _qa_champion(spot, Champion.ChampionClass.PALADIN)
+	var hitter = _qa_dummy_goblin(spot + Vector2(400, 400))
+	pal.set_process(false)
+	var expect := {"Tank": 60.0, "DPS": 70.0, "Healer": 75.0}
+	for role in expect:
+		pal.set_role(role)
+		var dmg: float = cm._apply_armor(100.0, hitter, pal)
+		check(absf(dmg - expect[role]) < 0.01, "REQ-ROLE-TANK" if role == "Tank" else ("REQ-ROLE-HEALER" if role == "Healer" else "REQ-ROLE-DPS"),
+			"D-037 Role armor: a Plate %s takes %.0f of 100 (expected %.0f)" % [role, dmg, expect[role]])
+	var cloth := Champion.new()
+	cloth.armor_type = "None"
+	cloth.add_to_group("champions")
+	cloth.current_role = "Healer"
+	check(absf(cm._apply_armor(100.0, hitter, cloth) - 100.0) < 0.01, "REQ-ROLE-HEALER", "D-037 Role armor never goes below 0 (unarmored Healer takes 100)")
+	cloth.free()
+	pal.queue_free()
+	hitter.queue_free()
+	await frames(3)
+
+	# Passive threat: a goblin picks the Tank over a closer DPS in its aggro radius, stays on the
+	# Tank when the DPS hits it, and leaves the DPS when the Tank hits it.
+	var tank = _qa_champion(spot + Vector2(90, 0))
+	tank.set_role("Tank")
+	var dps = _qa_champion(spot + Vector2(40, 0), Champion.ChampionClass.ROGUE)
+	var g = _qa_dummy_goblin(spot)
+	for n in [tank, dps]:
+		n.set_process(false)
+	check(g._find_nearest_player(g.aggro_radius) == tank, "REQ-ROLE-TANK", "a goblin prefers the Tank (90 px) over a closer DPS (40 px)")
+	g.current_target = tank
+	g.take_damage(1.0, dps)
+	check(g.current_target == tank, "REQ-ROLE-TANK", "a goblin on the Tank stays on it when a DPS hits it")
+	g.current_target = dps
+	g.take_damage(1.0, tank)
+	check(g.current_target == tank, "REQ-ROLE-TANK", "a Tank that hits a goblin takes it off the DPS")
+	g.queue_free()
+	await frames(3)
+
+	# Melee DPS don't pull extra goblins while a Tank is nearby; they attack what the Tank holds.
+	tank.global_position = spot + Vector2(-120, 0)
+	dps.global_position = spot
+	dps.set_stance("Aggressive")
+	tank.set_stance("Defensive")
+	dps.set_process(true)
+	g = _qa_dummy_goblin(walkable_spot(spot, dps.attack_range * 1.6, dps.attack_range * 2.2))
+	var ghp0: float = g.health
+	await wait(3.0)
+	check(g.health == ghp0 and not is_instance_valid(dps.current_target), "REQ-ROLE-DPS",
+		"an Aggressive melee DPS with a Tank nearby doesn't pull a goblin within its aggro distance (goblin hp %.0f -> %.0f)" % [ghp0, g.health])
+	tank.current_target = g
+	var ok := await wait_until(func(): return g.health < ghp0, 10.0)
+	check(ok, "REQ-ROLE-DPS", "it attacks the goblin the Tank holds")
+	g.queue_free()
+	tank.queue_free()
+	dps.queue_free()
+	await frames(3)
+
+	# Ranged DPS step back to about attack range from a goblin within ~60 px; not on Hold.
+	var archer = _qa_champion(spot, Champion.ChampionClass.ARCHER)
+	await frames(3)
+	archer.set_stance("Hold")
+	g = _qa_dummy_goblin(spot + Vector2(40, 0))
+	await wait(2.0)
+	check(archer.global_position.distance_to(spot) < 16.0, "REQ-ROLE-DPS", "a ranged DPS on Hold doesn't step back (moved %d px)" % int(archer.global_position.distance_to(spot)))
+	archer.set_stance("Defensive")
+	var stepped := await wait_until(func(): return archer.global_position.distance_to(g.global_position) >= archer.attack_range * 0.7, 8.0)
+	await snap("role_step_back")
+	check(stepped, "REQ-ROLE-DPS", "a ranged DPS steps back from a goblin within 60 px to about its attack range (now %d px, range %d)" % [int(archer.global_position.distance_to(g.global_position)), int(archer.attack_range)])
+	g.queue_free()
+	archer.queue_free()
+	await frames(3)
 
 func scenario_cosmic_rebirth():
 	## #133: Cosmic Rebirth (level-10 Healer Priest) revives a dead champion at 50 % HP next to the Priest
@@ -4068,6 +4151,9 @@ func scenario_spell_unyielding():
 	# The test hits come from a dummy goblin: on Hold, the champions don't go after it between hits.
 	for c in [knight, paladin, archer]:
 		c.set_stance("Hold")
+	# DPS Role: Role armor +0 (D-037), so the hits show the Plate numbers alone (Role armor: role_behaviour).
+	knight.set_role("DPS")
+	paladin.set_role("DPS")
 	var gob = _qa_dummy_goblin(walkable_spot(tc.global_position, 700, 950))
 	var bar = await _qa_building_at_level(7, 420, 2)
 	await tap_world(bar.global_position)

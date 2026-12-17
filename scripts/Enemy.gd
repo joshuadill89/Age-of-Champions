@@ -270,7 +270,7 @@ func make_guard(post: Vector2):
 	_pick_patrol_target()
 
 func _flee_from_nearest_enemy():
-	var player = _find_nearest_player(500.0)
+	var player = _find_nearest_player(500.0, false)
 	if player and not is_rooted:
 		var away = (global_position - player.global_position).normalized() * 100.0
 		var flee_pos = global_position + away
@@ -314,7 +314,9 @@ func take_damage(amount: float, attacker):
 	# Aggro toward attacker
 	if attacker != null and is_instance_valid(attacker) and \
 	   (attacker.is_in_group("player_units") or attacker.is_in_group("player_buildings")):
-		if forced_target == null:
+		# Passive threat (REQ-ROLE-TANK, D-037): a goblin on a Tank stays on it; a Tank that
+		# hits a goblin takes it off other units.
+		if forced_target == null and not (_is_tank(current_target) and not _is_tank(attacker)):
 			current_target = attacker
 			state = State.CHASE
 	if health <= 0:
@@ -419,13 +421,25 @@ func _target_valid() -> bool:
 		   (current_target.is_in_group("player_units") or current_target.is_in_group("player_buildings")) and \
 		   current_target.get("is_untargetable") != true  # Invisibility / Smoke Bomb (REQ-THIEF-02/03)
 
-func _find_nearest_player(max_dist: float) -> Node:
+## A living Tank-Role champion of the player (D-037).
+func _is_tank(n) -> bool:
+	return n != null and is_instance_valid(n) and n.is_in_group("champions") and n.get("current_role") == "Tank"
+
+## The player unit or building to go for within `max_dist`: the nearest Tank-Role champion if
+## there is one (passive threat, REQ-ROLE-TANK, D-037; `prefer_tank`), otherwise the nearest target.
+func _find_nearest_player(max_dist: float, prefer_tank: bool = true) -> Node:
 	var closest: Node = null
 	var closest_dist  = max_dist
+	var tank: Node = null
+	var tank_dist = max_dist
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		if not is_instance_valid(unit) or unit.get("is_untargetable") == true: continue
 		var d = global_position.distance_to(unit.global_position)
 		if d < closest_dist: closest_dist = d; closest = unit
+		if d < tank_dist and prefer_tank and _is_tank(unit):
+			tank_dist = d; tank = unit
+	if tank != null:
+		return tank
 	# Also check buildings
 	for bld in get_tree().get_nodes_in_group("player_buildings"):
 		if not is_instance_valid(bld): continue

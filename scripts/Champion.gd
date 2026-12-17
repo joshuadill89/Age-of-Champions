@@ -65,6 +65,9 @@ var waypoint_index: int = 0
 var _chase_goal: Vector2 = Vector2.INF
 const CHASE_REPATH_DIST := 32.0
 var is_moving_to_target: bool = false
+var _stepping_back: bool   = false   # ranged DPS walking away from a goblin (D-037)
+const STEP_BACK_TRIGGER: float = 60.0    # D-037: "about 60 px"
+const TANK_NEARBY_RADIUS: float = 300.0  # how close a Tank must be to count as present (D-037)
 var _ordered_move: bool    = false   # player tapped a spot: walk there, AI waits
 var _ordered_target: Node  = null    # player tapped an enemy: chase and fight it
 var arrival_radius: float     = 36.0
@@ -222,13 +225,16 @@ func _ai_tank():
 	_engage(current_target, stance != "Hold")
 
 func _ai_dps():
+	if _step_back_from_goblin():
+		return
 	if _should_search():
 		if not _target_valid_enemy():
 			# Defensive never starts a fight: it only fights back against whoever
 			# attacks it (take_damage) or an enemy the player taps (D-020).
 			if stance != "Defensive":
 				current_target = _find_tanked_enemy()
-				if not is_instance_valid(current_target):
+				# D-037: with a Tank nearby, melee DPS attack only what it holds (no extra pulls).
+				if not is_instance_valid(current_target) and (is_ranged() or not _tank_nearby()):
 					if stance == "Aggressive":
 						# REQ-STANCE-AGG: ranged champions start fights only within their attack
 						# range; melee DPS use the aggro distance of 2.5x attack range (D-037).
@@ -246,6 +252,50 @@ func _ai_dps():
 			set_state(State.IDLE)
 		return
 	_engage(current_target, stance == "Aggressive")
+
+## Ranged champions (Ranged or Magic damage) fight from a distance.
+func is_ranged() -> bool:
+	return damage_type in ["Ranged", "Magic"]
+
+## REQ-ROLE-DPS (D-037): a ranged DPS steps back to about its attack range when a
+## goblin gets within STEP_BACK_TRIGGER px, unless on Hold. Returns true while stepping back.
+func _step_back_from_goblin() -> bool:
+	if _stepping_back:
+		if state == State.MOVING and not waypoints.is_empty():
+			return true
+		_stepping_back = false
+	if not is_ranged() or stance == "Hold" or is_rooted:
+		return false
+	var goblin := _find_nearest_enemy(STEP_BACK_TRIGGER)
+	if goblin == null:
+		return false
+	var away: Vector2 = global_position - goblin.global_position
+	if away.length() < 0.01:
+		away = Vector2.RIGHT
+	var spot: Vector2 = goblin.global_position + away.normalized() * attack_range * 0.9
+	var map_gen = _get_map_gen()
+	if map_gen and not map_gen.is_walkable(map_gen.world_to_tile(spot)):
+		# Try sideways directions before giving up and fighting where it stands.
+		var found := false
+		for ang in [PI / 4, -PI / 4, PI / 2, -PI / 2]:
+			var alt: Vector2 = goblin.global_position + away.normalized().rotated(ang) * attack_range * 0.9
+			if map_gen.is_walkable(map_gen.world_to_tile(alt)):
+				spot = alt; found = true
+				break
+		if not found:
+			return false
+	_move_to_pos(spot)
+	set_state(State.MOVING)
+	_stepping_back = true
+	return true
+
+## D-037: a Tank-Role champion is close enough to hold goblins for this one.
+func _tank_nearby() -> bool:
+	for c in get_tree().get_nodes_in_group("champions"):
+		if not is_instance_valid(c) or c == self: continue
+		if c.get("current_role") == "Tank" and global_position.distance_to(c.global_position) <= TANK_NEARBY_RADIUS:
+			return true
+	return false
 
 func _ai_healer():
 	# Throttled ally search - re-pick heal target every AI_SEARCH_INTERVAL seconds
