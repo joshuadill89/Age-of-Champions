@@ -2781,8 +2781,11 @@ func scenario_stances():
 	await frames(3)
 
 	# #134: an Aggressive ranged champion attacks enemies within its attack range only (REQ-STANCE-AGG).
-	var a = _qa_champion(walkable_spot(tc.global_position, 220, 450), Champion.ChampionClass.ARCHER)
-	await frames(5)
+	# Keep the Archer and every goblin spot (within 1.55x of 200 px range) out of Town Center / Guard
+	# Tower arrow range (REQ-TC-05), so only the Archer's own attack can hurt the goblin.
+	var a_pos := _spot_clear_of_arrows(tc.global_position, 220, 1200, 200.0 * 1.55 + 60.0)
+	var a = _qa_champion(a_pos, Champion.ChampionClass.ARCHER)
+	await frames(10)
 	# (set_stance_by_touch captured the Knight, so tap the Archer and its button here)
 	if not gm.get_selected_units().has(a):
 		await tap_world(a.global_position)
@@ -2794,6 +2797,8 @@ func scenario_stances():
 		return
 	var arng: float = a.attack_range
 	var a_start: Vector2 = a.global_position
+	check(_arrow_clearance(a_start) > arng * 1.55, "REQ-STANCE-AGG",
+		"test setup: Archer spot is clear of building arrows (%d px beyond arrow range)" % int(_arrow_clearance(a_start)))
 	g = _qa_dummy_goblin(walkable_spot(a_start, arng * 1.45, arng * 1.55))
 	var far_d: float = a_start.distance_to(g.global_position)
 	ghp0 = g.health
@@ -2801,9 +2806,9 @@ func scenario_stances():
 	check(g.health == ghp0 and not is_instance_valid(a.current_target) and a.global_position.distance_to(a_start) < 16.0, "REQ-STANCE-AGG",
 		"an Aggressive Archer does not start a fight with a goblin at %d px (%.1fx its %d px range; goblin hp %.0f -> %.0f, moved %d px)" % [int(far_d), far_d / arng, int(arng), ghp0, g.health, int(a.global_position.distance_to(a_start))])
 	g.global_position = a.global_position + (g.global_position - a.global_position).normalized() * arng * 0.7
-	ok = await wait_until(func(): return g.health < ghp0, 10.0)
+	ok = await wait_until(func(): return a.current_target == g and g.health < ghp0, 10.0)
 	await snap("stance_aggressive_ranged")
-	check(ok, "REQ-STANCE-AGG", "an Aggressive Archer attacks a goblin inside its range (%d px; goblin hp %.0f -> %.0f)" % [int(arng * 0.7), ghp0, g.health])
+	check(ok, "REQ-STANCE-AGG", "an Aggressive Archer attacks a goblin inside its range (%d px; target is goblin: %s; goblin hp %.0f -> %.0f)" % [int(arng * 0.7), str(a.current_target == g), ghp0, g.health])
 	g.queue_free()
 	a.queue_free()
 	gm.update_population(-1)
@@ -3395,6 +3400,25 @@ func scenario_fog_gold_mine():
 # ─────────────────────────────────────────────────────────────────────────
 #  Building spells (SPEC §8, D-030): REQ-WIZ-03 Mana Surge, REQ-BARR-03 Rally
 # ─────────────────────────────────────────────────────────────────────────
+## Distance from `p` to the nearest arrow-shooting building's arrow range (REQ-TC-05); INF if none.
+func _arrow_clearance(p: Vector2) -> float:
+	var best := INF
+	for b in get_tree().get_nodes_in_group("player_buildings"):
+		if is_instance_valid(b) and b.has_method("shoots_arrows") and b.shoots_arrows():
+			best = minf(best, p.distance_to(b.global_position) - b.arrow_range())
+	return best
+
+## A walkable spot `min_d`..`max_d` from `near` that is more than `clear` px outside every building's
+## arrow range (not necessarily explored yet: a unit placed there reveals it).
+func _spot_clear_of_arrows(near: Vector2, min_d: float, max_d: float, clear: float) -> Vector2:
+	var mg = gm.map_generator
+	for ring in range(int(min_d), int(max_d), 20):
+		for ang in range(0, 360, 20):
+			var p := near + Vector2(ring, 0).rotated(deg_to_rad(ang))
+			if mg.is_walkable(mg.world_to_tile(p)) and _arrow_clearance(p) > clear:
+				return p
+	return walkable_spot(near, min_d, max_d)
+
 func _qa_champion(pos: Vector2, cls := Champion.ChampionClass.KNIGHT) -> Node:
 	var c = Champion.new()
 	c.champion_class = cls
