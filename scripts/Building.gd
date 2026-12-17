@@ -370,6 +370,7 @@ func _auto_garrison_villagers():
 	calm_time_left = AUTO_GARRISON_CALM
 	if max_garrison <= 0:
 		return
+	_prune_garrison()
 	var room := max_garrison - garrisoned_units.size()
 	var candidates: Array = []
 	for v in get_tree().get_nodes_in_group("villagers"):
@@ -444,6 +445,7 @@ func get_property(prop: String):
 	return null
 
 func garrison_unit(unit: Node):
+	_prune_garrison()
 	if garrisoned_units.size() >= max_garrison:
 		return
 	if not garrisoned_units.has(unit):
@@ -464,9 +466,19 @@ func ungarrison_unit(unit: Node):
 	emit_signal("garrison_changed", garrisoned_units)
 
 func ungarrison_all():
+	_prune_garrison()
 	var to_release = garrisoned_units.duplicate()
 	for unit in to_release:
 		ungarrison_unit(unit)
+
+## Drop units that were freed while inside or on their way (e.g. removed by a scene change or a
+## scripted test). A freed unit can't be passed to ungarrison_unit (typed Node argument).
+func _prune_garrison():
+	var n := garrisoned_units.size()
+	garrisoned_units = garrisoned_units.filter(func(u): return is_instance_valid(u) and not u.is_queued_for_deletion())
+	auto_garrisoned = auto_garrisoned.filter(func(u): return is_instance_valid(u) and not u.is_queued_for_deletion())
+	if garrisoned_units.size() != n:
+		emit_signal("garrison_changed", garrisoned_units)
 
 func get_build_cost() -> Dictionary:
 	match building_type:
