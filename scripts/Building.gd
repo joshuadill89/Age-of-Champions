@@ -120,6 +120,7 @@ func _draw_building():
 
 	# Health bar
 	health_bar_bg = ColorRect.new()
+	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.name = "HealthBarBG"
 	health_bar_bg.color = Color(0.15,0.15,0.15)
 	health_bar_bg.size = Vector2(sz.x, 5)
@@ -127,6 +128,7 @@ func _draw_building():
 	add_child(health_bar_bg)
 
 	health_bar = ColorRect.new()
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar.name = "HealthBar"
 	health_bar.color = Color(0.2,0.8,0.2)
 	health_bar.size = Vector2(0, 5)
@@ -144,6 +146,7 @@ func _draw_building():
 	add_child(selection_ring)
 
 	sprite = ColorRect.new()
+	sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	sprite.visible = false
 	add_child(sprite)
 	# NOTE: tinting now handled per-sprite by BuildingSpriteView, not modulate

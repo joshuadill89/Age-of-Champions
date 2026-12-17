@@ -879,7 +879,9 @@ static func make_grave(class_enum: int, saved_name: String) -> Node2D:
 	stone.color = Color(0.5,0.5,0.55)
 	grave.add_child(stone)
 	var cv = ColorRect.new(); cv.color = Color(0.3,0.3,0.35); cv.size = Vector2(2,8); cv.position = Vector2(-1,-18); grave.add_child(cv)
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	var ch = ColorRect.new(); ch.color = Color(0.3,0.3,0.35); ch.size = Vector2(6,2); ch.position = Vector2(-3,-15); grave.add_child(ch)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	return grave
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -1012,8 +1014,10 @@ func _setup_visual():
 	ring.color = Color(1,1,0,0.45); selection_indicator.add_child(ring)
 	selection_indicator.visible = false; add_child(selection_indicator)
 	health_bar_bg = ColorRect.new(); health_bar_bg.color = Color(0.15,0.15,0.15)
+	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.size = Vector2(24,3); health_bar_bg.position = Vector2(-12,-46+ofs); add_child(health_bar_bg)
 	health_bar = ColorRect.new(); health_bar.color = Color(0.2,0.8,0.2)
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar.size = Vector2(24,3); health_bar.position = Vector2(-12,-46+ofs); add_child(health_bar)
 	z_index = 55
 

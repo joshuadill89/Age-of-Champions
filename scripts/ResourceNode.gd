@@ -77,9 +77,11 @@ func setup_animal(flip: bool):
 		animal_sprite.position = Vector2(0, -SHEEP_REGION.size.y * 0.85 * 0.5 + 6.0)
 		add_child(animal_sprite)
 	var bg = ColorRect.new()
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	bg.color = Color(0.15, 0.15, 0.15); bg.size = Vector2(22, 3); bg.position = Vector2(-11, -38)
 	add_child(bg)
 	_hp_bar = ColorRect.new()
+	_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	_hp_bar.color = Color(0.85, 0.2, 0.2); _hp_bar.size = Vector2(22, 3)
 	bg.add_child(_hp_bar)
 	bg.visible = false

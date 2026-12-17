@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -277,7 +277,7 @@ func frames(n: int):
 
 func world_to_screen(world: Vector2) -> Vector2:
 	var vs := get_viewport().get_visible_rect().size
-	return (world - camera.position) * camera.zoom + vs / 2.0
+	return (world - camera.position) * camera.zoom + vs / 2.0  # where the view settles (tap_screen snaps it there)
 
 func touch(pos: Vector2, pressed: bool, index := 0):
 	var ev := InputEventScreenTouch.new()
@@ -294,9 +294,8 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 	Input.parse_input_event(ev)
 
 ## Puts the camera's view where `camera.position` says it is before a synthetic touch (#141). Camera2D smooths
-## toward its position, and the GUI hit-tests world-space Controls (health bars) against the view on screen,
-## while Main.gd maps a tap with `camera.position`. Tapping before the view arrives can land on whatever is
-## still on screen there (a villager's health bar swallowed the tap). A player taps once the view has settled.
+## toward its position; Main.gd maps taps with the view on screen (#150), and tap_world() aims at the point it
+## panned to, so let the view arrive there first, like a player who pans and then taps.
 ## Snap instead of waiting: at a low frame rate with --qa-speed, smoothing (5 x delta >= 1) overshoots and may
 ## never settle, and waiting would let game time pass before the tap.
 func settle_camera():
@@ -308,6 +307,10 @@ func settle_camera():
 
 func tap_screen(pos: Vector2):
 	settle_camera()
+	await tap_screen_raw(pos)
+
+## A tap without settling the camera first: the view may still be gliding (#150).
+func tap_screen_raw(pos: Vector2):
 	# A real tap lasts ~0.1 s whatever the frame rate. Deliver press and release right away with a real
 	# 80 ms gap; waiting whole frames made taps "long presses" on slow CI runners (Main.gd: >= 0.28 s).
 	var t0 := Time.get_ticks_msec()
@@ -808,6 +811,67 @@ func scenario_build_existing_site():
 	await tap_world(tc.global_position)
 	check(gm.get_selected_units().has(tc) and v2.get("build_target") == site, "REQ-CORE-02",
 		"with a villager selected, tapping a completed building selects it (selected=%s)" % str(gm.get_selected_units()))
+	gm._deselect_all()
+
+func scenario_touch_reliability():
+	## #150: world-space health bars must not swallow taps, and a tap while the camera is still gliding
+	## (position smoothing) must hit what is shown on screen (REQ-CORE-02, REQ-CMB-02).
+	var tc := town_center()
+	tc.arrow_cooldown = 1e9  # keep the Town Center's arrows (D-023) off the dummy enemy
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	v.global_position = walkable_spot(tc.global_position, 220, 400)
+	gm._deselect_all()
+	camera.position = v.global_position
+	await frames(2)
+	settle_camera()
+	var bar: Control = v.get("health_bar")
+	check(bar.mouse_filter == Control.MOUSE_FILTER_IGNORE, "REQ-CORE-02", "a villager's health bar ignores touch")
+	await tap_screen(world_to_screen(bar.get_global_rect().get_center()))
+	check(gm.get_selected_units().has(v), "REQ-CORE-02",
+		"tapping a villager's health bar selects the villager (selected=%s)" % str(gm.get_selected_units()))
+
+	# A champion ordered to attack by a tap on the enemy's health bar.
+	gm._deselect_all()
+	var k = load("res://scripts/Champion.gd").new()
+	k.champion_class = 1  # Knight
+	k.unit_name = "QA Knight"
+	main.get_units_layer().add_child(k)
+	k.set_role("DPS")
+	k.global_position = walkable_spot(tc.global_position, 160, 400)
+	var g = load("res://scripts/Enemy.gd").new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(k.global_position, 120, 170)  # inside the champion's vision (REQ-FLOW-04)
+	g.set_process(false)  # a dummy: stands still, does not fight back
+	g.max_health = 100000.0; g.health = 100000.0
+	await frames(5)
+	await wait_until(func(): return g.visible, 5.0)
+	await tap_world(k.global_position)
+	check(gm.get_selected_units().has(k), "REQ-CORE-02", "tapping the champion selects it")
+	camera.position = g.global_position
+	await frames(2)
+	settle_camera()
+	var gbar: Control = g.get("health_bar")
+	await tap_screen(world_to_screen(gbar.get_global_rect().get_center()))
+	check(k.get("_ordered_target") == g, "REQ-CMB-02",
+		"tapping an enemy's health bar orders the selected champion to attack it (target=%s)" % str(k.get("_ordered_target")))
+	g.queue_free()
+
+	# Tap while the camera glides: start a pan, then tap the villager where it is shown right now.
+	gm._deselect_all()
+	k.queue_free()
+	camera.position = v.global_position
+	await frames(2)
+	settle_camera()
+	camera.position = v.global_position + Vector2(500, 260)  # a minimap jump or a swipe: the view glides there
+	var shown: Vector2 = camera.get_screen_center_position()
+	var gap := shown.distance_to(camera.position)  # tap before the next frame: at a low fps one frame can finish the glide
+	if check(gap > 150.0, "REQ-CORE-02", "the camera is mid-glide when tapped (%d px to go)" % int(gap)):
+		var vs := get_viewport().get_visible_rect().size
+		await tap_screen_raw((v.global_position - shown) * camera.zoom + vs / 2.0)  # where the villager is drawn now
+		check(gm.get_selected_units().has(v), "REQ-CORE-02",
+			"a tap during a camera glide hits the villager shown under the finger (selected=%s)" % str(gm.get_selected_units()))
+	settle_camera()
 	gm._deselect_all()
 
 func scenario_garrison_touch():
