@@ -459,7 +459,31 @@ func wait_until(cond: Callable, timeout_s: float) -> bool:
 # ─────────────────────────────────────────────────────────────────────────
 #  Scenarios
 # ─────────────────────────────────────────────────────────────────────────
+## #166: villagers are drawn: node and sprite visible, not garrisoned, on the revealed map, and their z above every
+## ground tile around them (tiles use z = x + y, so on the 50x50 map the start tiles reach z ~51).
+func _check_villagers_drawn(where: String):
+	var bad: Array[String] = []
+	var vs := get_tree().get_nodes_in_group("villagers")
+	for v in vs:
+		if v.state == Villager.State.GARRISONED or v.state == Villager.State.GARRISONING:
+			bad.append("%s garrisoned" % v.name)
+			continue
+		if not v.is_visible_in_tree() or v.sprite_view == null or not v.sprite_view.is_visible_in_tree():
+			bad.append("%s hidden" % v.name)
+		if not gm.fog_of_war.is_visible_at(v.global_position):
+			bad.append("%s under fog" % v.name)
+		var t: Vector2i = gm.map_generator.world_to_tile(v.global_position)
+		var ground_z := 0
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				ground_z = maxi(ground_z, t.x + dx + t.y + dy + 1)
+		if v.z_index <= ground_z:
+			bad.append("%s z %d under ground tiles z %d" % [v.name, v.z_index, ground_z])
+	check(vs.size() >= 2 and bad.is_empty(), "REQ-START-02", "%s: villagers are drawn on the map (%s)" % [where, bad])
+
 func scenario_boot():
+	await frames(2)
+	_check_villagers_drawn("new game, first frames")
 	await snap("boot")
 	check(town_center() != null and get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "exactly one Town Center at start")
 	check(get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "2 starting villagers")
@@ -3549,6 +3573,8 @@ func scenario_save_load():
 	check(absf(snap2["time"] - snap0["time"]) < 0.05, "REQ-FLOW-09", "start-screen load: no game frame ran before the snapshot (clock %.3f → %.3f s)" % [snap0["time"], snap2["time"]])
 	get_tree().paused = _paused_before_freeze
 	check(not get_tree().paused, "REQ-FLOW-09", "game loaded from the start screen is running, not paused")
+	await frames(2)
+	_check_villagers_drawn("after loading a save")
 	await snap("loaded_from_start")
 	SaveGame.remove(QA_SAVE)
 	Engine.time_scale = speed

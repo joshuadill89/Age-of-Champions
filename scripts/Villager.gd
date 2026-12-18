@@ -123,6 +123,9 @@ func _sync_sprite_anim():
 func _process(delta):
 	_update_movement(delta)
 	_update_action(delta)
+	# Depth from position every frame, not only while moving: on the 50x50 map (D-041) the ground tiles at the
+	# start have z ~51, above the initial z_index of 50, so idle villagers were drawn under the ground (#166).
+	z_index = int(global_position.y / 10) + 50
 	_sync_sprite_anim()
 	_update_visuals()
 
@@ -154,7 +157,6 @@ func _update_movement(delta):
 	new_pos.x = clamp(new_pos.x, -1200.0, 1200.0)
 	new_pos.y = clamp(new_pos.y, -200.0, 1400.0)
 	global_position = new_pos
-	z_index = int(global_position.y / 10) + 50
 
 func _on_arrived():
 	match state:
