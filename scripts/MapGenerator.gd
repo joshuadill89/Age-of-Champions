@@ -133,7 +133,10 @@ func generate(tm: TileMapLayer, deco: Node2D):
 	tile_map.get_parent().add_child(terrain_layer)
 
 	_init_noise()
+	_fill_vertices = {}
+	_fill_colors = {}
 	_generate_terrain()
+	_add_fill_meshes()
 	_place_decorations()
 	_ensure_starting_area()
 	_place_deposits()
@@ -175,18 +178,17 @@ func _place_tile_sprite(x: int, y: int, tile_type: int):
 	var z = x + y
 
 	# 1. Solid-colour fill diamond underneath – eliminates any pinhole seams.
-	# Modest overscan; sprite is drawn on top by add-child order at same z_index.
-	var fill = Polygon2D.new()
+	# Modest overscan. #168: the fills of each z level (x + y) share one mesh (_add_fill_meshes), drawn just before that
+	# level's sprites as before: a Polygon2D per tile between the sprites broke sprite batching (~1900 extra draw calls).
 	var hw = TILE_WIDTH / 2.0 + 0.5
 	var hh = TILE_HEIGHT / 2.0 + 0.5
-	fill.polygon = PackedVector2Array([
-		Vector2(0.0, -hh), Vector2(hw, 0.0),
-		Vector2(0.0,  hh), Vector2(-hw, 0.0)
-	])
-	fill.color = _get_fill_color(tile_type)
-	fill.z_index = z
-	fill.position = world_pos
-	terrain_layer.add_child(fill)
+	var col := _get_fill_color(tile_type)
+	if not _fill_vertices.has(z):
+		_fill_vertices[z] = PackedVector2Array()
+		_fill_colors[z] = PackedColorArray()
+	for v in [Vector2(0.0, -hh), Vector2(hw, 0.0), Vector2(0.0, hh), Vector2(0.0, -hh), Vector2(0.0, hh), Vector2(-hw, 0.0)]:
+		_fill_vertices[z].append(world_pos + v)
+		_fill_colors[z].append(col)
 
 	if base_texture == null:
 		return
@@ -207,6 +209,28 @@ func _place_tile_sprite(x: int, y: int, tile_type: int):
 	sprite.z_index = z
 	# No alpha shader needed: the Tiny Swords atlas has real transparency.
 	terrain_layer.add_child(sprite)
+
+var _fill_vertices := {}  # z level -> PackedVector2Array (two triangles per tile)
+var _fill_colors := {}    # z level -> PackedColorArray
+
+## One mesh per z level holding that level's fill diamonds. Each is moved in front of the sprites in the tree, so at
+## equal z_index it draws before them: the same order as the per-tile fill polygons it replaces.
+func _add_fill_meshes():
+	for z in _fill_vertices:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = _fill_vertices[z]
+		arrays[Mesh.ARRAY_COLOR] = _fill_colors[z]
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance2D.new()
+		mi.name = "TileFills%d" % z
+		mi.mesh = mesh
+		mi.z_index = z
+		terrain_layer.add_child(mi)
+		terrain_layer.move_child(mi, 0)
+	_fill_vertices = {}
+	_fill_colors = {}
 
 func _get_fill_color(tile_type: int) -> Color:
 	match tile_type:
