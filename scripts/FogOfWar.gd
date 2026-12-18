@@ -16,7 +16,18 @@ const FOG_TILE_Z = 500
 var map_width: int
 var map_height: int
 var fog_state: Array = []
-var fog_sprites: Array = []
+## #168: the fog is drawn as ONE texture with a texel per tile (black = hidden, half black = explored, clear = in
+## vision), stretched onto the isometric grid with nearest filtering so each texel covers exactly its tile's diamond.
+## It replaces 1600 Polygon2D tiles, which cost ~1600 draw calls and a redraw per tile per frame on the phone.
+var _fog_image: Image = null
+var _fog_texture: ImageTexture = null
+var _fog_canvas: Node2D = null
+## The state each tile is currently drawn in, so _update_fog_visuals only touches tiles that changed.
+var _shown_state: Array = []
+## Goes up whenever a fog tile is drawn differently (the minimap redraws its terrain only then).
+var visual_version: int = 0
+var _deco_count := -1
+var _gold_count := -1
 
 # Full screen black overlay for areas outside the map
 var screen_overlay: ColorRect = null
@@ -25,33 +36,43 @@ func initialize(width: int, height: int):
 	map_width = width
 	map_height = height
 	fog_state.resize(width)
-	fog_sprites.resize(width)
+	_shown_state.resize(width)
 
 	for x in range(width):
 		fog_state[x] = []
-		fog_sprites[x] = []
 		fog_state[x].resize(height)
-		fog_sprites[x].resize(height)
-		for y in range(height):
-			fog_state[x][y] = FOG_HIDDEN
-			fog_sprites[x][y] = _create_fog_tile(x, y)
+		fog_state[x].fill(FOG_HIDDEN)
+		_shown_state[x] = []
+		_shown_state[x].resize(height)
+		_shown_state[x].fill(FOG_HIDDEN)
 
-func _create_fog_tile(x: int, y: int) -> Polygon2D:
-	var world_pos = _tile_to_world(Vector2i(x, y))
-	var hw = TILE_WIDTH / 2.0
-	var hh = TILE_HEIGHT / 2.0
-	var poly = Polygon2D.new()
-	poly.polygon = PackedVector2Array([
-		Vector2(0.0, -hh),
-		Vector2(hw,  0.0),
-		Vector2(0.0,  hh),
-		Vector2(-hw, 0.0)
-	])
-	poly.color = FOG_COLOR_HIDDEN
-	poly.position = world_pos
-	poly.z_index = FOG_TILE_Z
-	add_child(poly)
-	return poly
+	_fog_image = Image.create(width, height, false, Image.FORMAT_RGBA8)
+	_fog_image.fill(FOG_COLOR_HIDDEN)
+	_fog_texture = ImageTexture.create_from_image(_fog_image)
+	if _fog_canvas == null:
+		_fog_canvas = Node2D.new()
+		_fog_canvas.name = "FogTiles"
+		_fog_canvas.z_index = FOG_TILE_Z
+		_fog_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_fog_canvas.draw.connect(_draw_fog)
+		add_child(_fog_canvas)
+	_fog_canvas.queue_redraw()
+
+## Texel (u, v) of the fog texture maps to world origin + u * (hw, hh) + v * (-hw, hh), so texel (x, y) covers the
+## diamond of tile (x, y) centred on _tile_to_world((x, y)), exactly where the per-tile polygons used to be.
+func _draw_fog():
+	if _fog_texture == null:
+		return
+	var hw := TILE_WIDTH / 2.0
+	var hh := TILE_HEIGHT / 2.0
+	_fog_canvas.draw_set_transform_matrix(Transform2D(Vector2(hw, hh), Vector2(-hw, hh), Vector2(0.0, -hh)))
+	_fog_canvas.draw_texture(_fog_texture, Vector2.ZERO)
+
+## The fog colour drawn over a tile (alpha 0 while it is in vision).
+func tile_fog_color(tile: Vector2i) -> Color:
+	if _fog_image == null or tile.x < 0 or tile.y < 0 or tile.x >= map_width or tile.y >= map_height:
+		return Color(0, 0, 0, 0)
+	return _fog_image.get_pixel(tile.x, tile.y)
 
 func update_vision(vision_sources: Array):
 	for x in range(map_width):
@@ -79,22 +100,36 @@ func _reveal_area(center: Vector2i, radius: int):
 func _update_fog_visuals():
 	var deco_layer = get_parent().get_node_or_null("DecorationLayer")
 
+	var changed := false
 	for x in range(map_width):
+		var states: Array = fog_state[x]
+		var shown: Array = _shown_state[x]
 		for y in range(map_height):
-			var sprite = fog_sprites[x][y]
-			if sprite == null or not is_instance_valid(sprite):
+			var st: int = states[y]
+			if shown[y] == st:
 				continue
-			match fog_state[x][y]:
+			shown[y] = st
+			changed = true
+			match st:
 				FOG_HIDDEN:
-					sprite.color = FOG_COLOR_HIDDEN
-					sprite.visible = true
+					_fog_image.set_pixel(x, y, FOG_COLOR_HIDDEN)
 				FOG_EXPLORED:
-					sprite.color = FOG_COLOR_EXPLORED
-					sprite.visible = true
+					_fog_image.set_pixel(x, y, FOG_COLOR_EXPLORED)
 				FOG_VISIBLE:
-					sprite.visible = false
+					_fog_image.set_pixel(x, y, Color(0, 0, 0, 0))
+	if changed:
+		visual_version += 1
+		_fog_texture.update(_fog_image)
 
-	for dep in get_tree().get_nodes_in_group("gold_deposits"):
+	# Shading and decoration visibility only depend on the fog state, so redo them only when it (or the set of
+	# nodes) changed.
+	var deposits := get_tree().get_nodes_in_group("gold_deposits")
+	var deco_count: int = deco_layer.get_child_count() if deco_layer else 0
+	if not changed and deposits.size() == _gold_count and deco_count == _deco_count:
+		return
+	_gold_count = deposits.size()
+	_deco_count = deco_count
+	for dep in deposits:
 		_shade_by_own_tile(dep)
 
 	if deco_layer:

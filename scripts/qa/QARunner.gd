@@ -2035,8 +2035,8 @@ func scenario_fog_of_war():
 	await frames(3)
 	check(fog.is_explored_at(p) and fog.is_explored_at(g.global_position), "REQ-FLOW-04", "the explored spot stays explored (not blacked out again)")
 	var t: Vector2i = fog._world_to_tile(g.global_position)
-	var poly = fog.fog_sprites[t.x][t.y]
-	check(poly != null and poly.visible and poly.color.a < 0.95, "REQ-FLOW-04", "explored-but-unwatched terrain is grayed, not black (fog alpha %.2f)" % (poly.color.a if poly else -1.0))
+	var fa: float = fog.tile_fog_color(t).a
+	check(fa > 0.0 and fa < 0.95, "REQ-FLOW-04", "explored-but-unwatched terrain is grayed, not black (fog alpha %.2f)" % fa)
 	camera.position = g.global_position
 	await frames(3)
 	await snap("fog_explored_unwatched")
@@ -2318,8 +2318,8 @@ func scenario_fog_goblin_base():
 	await frames(3)
 	await snap("base_explored_unwatched")
 	var t: Vector2i = fog._world_to_tile(bp)
-	var poly = fog.fog_sprites[t.x][t.y]
-	check(fog.is_explored_at(bp) and poly != null and poly.visible and poly.color.a < 0.95, "REQ-FLOW-04", "the base's tile is grey explored fog, not black (fog alpha %.2f)" % (poly.color.a if poly else -1.0))
+	var fa: float = fog.tile_fog_color(t).a
+	check(fog.is_explored_at(bp) and fa > 0.0 and fa < 0.95, "REQ-FLOW-04", "the base's tile is grey explored fog, not black (fog alpha %.2f)" % fa)
 	check(is_instance_valid(base) and base.is_visible_in_tree(), "REQ-FLOW-04", "D-021: the discovered goblin base stays drawn in explored fog")
 	check(not g.is_visible_in_tree(), "REQ-FLOW-04", "D-021: a goblin next to the discovered base is hidden in explored fog")
 	check(gm._get_unit_at(g.global_position) != g, "REQ-FLOW-04", "a hidden goblin can't be picked by a tap")
@@ -2538,6 +2538,18 @@ func scenario_goblin_base():
 	k.unit_name = "QA Knight"
 	main.get_units_layer().add_child(k)
 	k.global_position = _walkable_any(boss.global_position, 70, 160)
+	# Setup: a spot no loitering guard stands on, or the tap would pick the guard (its position depends on frame timing).
+	var mg = gm.map_generator
+	for ring in range(70, 220, 10):
+		var found := false
+		for a in range(0, 360, 20):
+			var p: Vector2 = boss.global_position + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(p)) and get_tree().get_nodes_in_group("enemy_units").all(func(e): return e.global_position.distance_to(p) > 60.0):
+				k.global_position = p
+				found = true
+				break
+		if found:
+			break
 	await frames(5)
 	await wait_until(func(): return gm.fog_of_war.is_visible_at(boss.global_position), 5.0)
 	camera.position = hp
@@ -3110,9 +3122,8 @@ func scenario_fog_gold_mine():
 	camera.reset_smoothing()
 	await frames(3)
 	await snap("gold_mine_unexplored")
-	var poly = fog.fog_sprites[mt.x][mt.y]
 	var r := _gold_mine_shading_ok(dep)
-	check(r.ok and poly.visible and poly.color.a > 0.99, "REQ-FLOW-03", "a gold mine on an unexplored tile stays under black fog (%s)" % str(r))
+	check(r.ok and fog.tile_fog_color(mt).a > 0.99, "REQ-FLOW-03", "a gold mine on an unexplored tile stays under black fog (%s)" % str(r))
 	for e in get_tree().get_nodes_in_group("enemy_units"):
 		e.set_process(false)  # setup: goblins hold still so they don't kill the scout
 	var v = get_tree().get_nodes_in_group("villagers")[0]
@@ -4298,3 +4309,59 @@ func scenario_spell_icons():
 		"a tap after scrolling casts the spell under the finger (%s)" % tid)
 	sm.cancel_aim()
 	await frames(2)
+
+# ─────────────────────────────────────────────────────────────────────────
+#  Performance benchmark (#168). Not in DEFAULT_SCENARIOS: run with --qa=perf_benchmark.
+#  A mid-game base (20 villagers gathering, 8 champions, 10 buildings) under a 12-goblin raid, fog and
+#  minimap live, measured for a fixed real time at time_scale 1. Prints frame/process time and draw calls.
+func scenario_perf_benchmark():
+	give_resources(2000)
+	gm.update_population_cap(60)
+	var tc := town_center()
+	var VScript = load("res://scripts/Villager.gd")
+	var CScript = load("res://scripts/Champion.gd")
+	var EScript = load("res://scripts/Enemy.gd")
+	var keys := ["wood", "stone", "gold", "food"]
+	for i in 20:
+		var v = VScript.new()
+		main.get_units_layer().add_child(v)
+		v.global_position = walkable_spot(tc.global_position, 60, 220)
+		gm.update_population(1)
+		var r = nearest_resource(keys[i % keys.size()], v.global_position)
+		if r:
+			v.command_gather(r)
+	for i in 8:
+		var c = CScript.new()
+		c.champion_class = i % 4
+		main.get_units_layer().add_child(c)
+		c.global_position = walkable_spot(tc.global_position, 80, 260)
+	for i in 10:
+		var b = _place_building([1, 1, 1, 2, 3, 4, 7, 1, 1, 1][i], tc.global_position, 200, 600)
+		if b and b.has_method("_complete_construction"):
+			b._complete_construction()
+	for i in 12:
+		var g = EScript.new()
+		g.enemy_type = 0
+		main.get_units_layer().add_child(g)
+		g.global_position = walkable_spot(tc.global_position, 700, 900)
+		g.set_march_target(tc)
+	Engine.time_scale = 1.0
+	await wait(2.0)  # let things settle
+	var secs := 10.0
+	var f0 := Engine.get_process_frames()
+	var t0 := Time.get_ticks_usec()
+	var proc_sum := 0.0; var proc_max := 0.0; var draws_sum := 0.0; var n := 0
+	while Time.get_ticks_usec() - t0 < int(secs * 1e6):
+		await get_tree().process_frame
+		var p := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		proc_sum += p; proc_max = maxf(proc_max, p)
+		draws_sum += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		n += 1
+	var el := (Time.get_ticks_usec() - t0) / 1e6
+	var fps := (Engine.get_process_frames() - f0) / el
+	print("[QA] PERF fps=%.1f frame_ms=%.2f process_ms_avg=%.2f process_ms_max=%.2f draw_calls=%.0f objects=%d nodes=%d units=%d enemies=%d" % [
+		fps, 1000.0 / maxf(fps, 0.001), proc_sum / maxi(n, 1), proc_max, draws_sum / maxi(n, 1),
+		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		get_tree().get_nodes_in_group("player_units").size(), get_tree().get_nodes_in_group("enemy_units").size()])
+	Engine.time_scale = speed
+	check(n > 0, "REQ-CORE-02", "performance benchmark ran (%.1f fps)" % fps)

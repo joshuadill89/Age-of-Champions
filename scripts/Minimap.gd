@@ -12,9 +12,21 @@ func setup(fog: Node, data: Array):
 	fog_of_war = fog
 	map_data = data
 
-func _draw():
+## #168: the terrain (background + fogged tiles) is a child drawn behind the markers. It is redrawn only when the
+## fog of war draws a tile differently, instead of all 1600 tiles every frame; the markers still update every frame.
+var _terrain: Node2D = null
+var _terrain_version := -1
+
+func _ready():
+	_terrain = Node2D.new()
+	_terrain.name = "Terrain"
+	_terrain.show_behind_parent = true
+	_terrain.draw.connect(_draw_terrain)
+	add_child(_terrain)
+
+func _draw_terrain():
 	# Black background sized to fit diamond
-	draw_rect(Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10)), Color(0.05, 0.05, 0.05))
+	_terrain.draw_rect(Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10)), Color(0.05, 0.05, 0.05))
 
 	if map_data.size() == 0:
 		return
@@ -49,13 +61,14 @@ func _draw():
 				col = col.darkened(0.4)
 
 			# Tiny diamond per tile
-			draw_colored_polygon(PackedVector2Array([
+			_terrain.draw_colored_polygon(PackedVector2Array([
 				Vector2(mm_x,      mm_y - th),
 				Vector2(mm_x + tw, mm_y),
 				Vector2(mm_x,      mm_y + th),
 				Vector2(mm_x - tw, mm_y),
 			]), col)
 
+func _draw():
 	# Player units
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		if is_instance_valid(unit):
@@ -128,4 +141,8 @@ func _get_tile_color(tile_type: int) -> Color:
 	return Color(0.43, 0.56, 0.22)
 
 func _process(_delta):
-	queue_redraw()
+	var v: int = fog_of_war.visual_version if fog_of_war else 0
+	if v != _terrain_version:
+		_terrain_version = v
+		_terrain.queue_redraw()
+	queue_redraw()  # unit and building markers move every frame
