@@ -33,6 +33,8 @@ var garrison_button: Button = null
 var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
+var _panel_sig := ""          # #167: inputs the building panel was built for (see _building_panel_sig)
+var _panel_sig_wait := 0.0    # seconds until the next check of those inputs
 var _role_level_rows := {}  # role -> {"label": Label, "bar": ProgressBar}
 # Building spells (D-030): HUD Spells button + list, and the banner with Cancel while an area spell is aimed.
 var spells_button: Button = null
@@ -108,12 +110,14 @@ func layout_resource_bar(left_inset: float, right_inset: float):
 		spells_button.offset_right = -96 - right_inset
 
 func _on_resources_changed(resources: Dictionary):
+	_panel_sig_wait = 0.0  # #167: re-check the building panel's buttons on the next frame
 	food_label.text = "Food: %d" % resources.get("food", 0)
 	wood_label.text = "Wood: %d" % resources.get("wood", 0)
 	gold_label.text = "Gold: %d" % resources.get("gold", 0)
 	stone_label.text = "Stone: %d" % resources.get("stone", 0)
 
 func _on_population_changed(current: int, cap: int):
+	_panel_sig_wait = 0.0
 	pop_label.text = "Pop: %d/%d" % [current, cap]
 
 func _on_unit_selected(units: Array):
@@ -255,6 +259,7 @@ func _build_dynamic_buttons(unit):
 			stance_buttons.call_deferred("add_child", btn)
 
 func _build_building_buttons(building):
+	_panel_sig = _building_panel_sig(building)
 	var btype = building.get("building_type")
 	var bstate = building.get("build_state")
 	var to_add: Array = []    # status lines (build state, garrison, farm food), grouped at the top
@@ -957,7 +962,34 @@ func _update_role_level_rows(unit):
 		lbl.modulate = mark
 		bar.modulate = mark
 
+# #167: everything that decides which building-panel buttons are enabled (resources, population,
+# garrison, level, upgrade, training, champions). The panel is rebuilt only when this changes,
+# so buttons follow the player's resources without reopening the panel or rebuilding every frame.
+func _building_panel_sig(building) -> String:
+	var gm = game_manager if game_manager else get_node_or_null("/root/Main/GameManager")
+	var res: Dictionary = gm.get_resources() if gm else {}
+	var garr = building.get("garrisoned_units")
+	var parts := [
+		building.get("build_state"), building.get("level"), building.get("trained_count"),
+		garr.size() if garr != null else 0,
+		res.get("food", 0) >= 20, res.get("gold", 0) >= 20,
+		gm != null and gm.population < gm.population_cap,
+		building.get_node_or_null("TrainingTimer") != null,
+		building.get_node_or_null("ChampTrainingTimer") != null,
+		get_tree().get_nodes_in_group("sanctums").any(func(b): return is_instance_valid(b) and b.get("build_state") == 2),
+	]
+	if building.has_method("upgrade_block_reason"):
+		parts.append(building.upgrade_block_reason())
+	return str(parts)
+
 func _update_building_live(building):
+	# #167: rebuild when an input of the buttons changed (checked on resource/population signals, else 4x a second)
+	_panel_sig_wait -= get_process_delta_time()
+	if _panel_sig_wait <= 0.0 and _rebuild_target == null:
+		_panel_sig_wait = 0.25
+		if _building_panel_sig(building) != _panel_sig:
+			_schedule_rebuild(building)
+			return
 	# Villager training (town center)
 	var timer = building.get_node_or_null("TrainingTimer")
 	var prog_bar = abilities_container.get_node_or_null("TrainingBar")
