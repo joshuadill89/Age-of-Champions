@@ -538,6 +538,8 @@ func _attempt_revive():
 			if ce >= 0: c.champion_class = ce
 			c.unit_name = sname
 			get_parent().add_child(c)
+			# D-038: the revived champion keeps its Role, Role levels and XP (the grave stored them).
+			c.apply_progress(str(grave.get_meta("role", "")), grave.get_meta("role_levels", {}), grave.get_meta("role_xp", {}))
 			# REQ-ABL-PRIEST-HEALER-L10: the revived champion appears next to the Priest, not at its grave.
 			c.global_position = _revive_spot()
 			c.health = c.max_health * 0.5
@@ -914,19 +916,24 @@ func _spawn_grave_deferred():
 	# At this point self is still valid (queue_free is also deferred).
 	if get_parent() == null:
 		return
-	var grave = make_grave(int(champion_class), unit_name)
+	var grave = make_grave(int(champion_class), unit_name, current_role, role_levels, role_xp)
 	var death_pos = global_position
 	get_parent().add_child(grave)
 	grave.global_position = death_pos
 
 ## A grave for a dead champion (also used to restore graves from a save, REQ-FLOW-09).
-static func make_grave(class_enum: int, saved_name: String) -> Node2D:
+## It keeps the champion's Role, Role levels and XP for Cosmic Rebirth (D-038).
+static func make_grave(class_enum: int, saved_name: String, role: String = "",
+		levels: Dictionary = {}, xp: Dictionary = {}) -> Node2D:
 	var grave = Node2D.new()
 	grave.name = "Grave_%s" % saved_name
 	grave.z_index = 30
 	grave.add_to_group("graves")
 	grave.set_meta("champ_class_enum", class_enum)
 	grave.set_meta("saved_name", saved_name)
+	grave.set_meta("role", role)
+	grave.set_meta("role_levels", levels.duplicate())
+	grave.set_meta("role_xp", xp.duplicate())
 	var stone = Polygon2D.new()
 	stone.polygon = PackedVector2Array([Vector2(-6,0),Vector2(6,0),Vector2(6,-14),Vector2(3,-18),Vector2(0,-20),Vector2(-3,-18),Vector2(-6,-14)])
 	stone.color = Color(0.5,0.5,0.55)
@@ -954,6 +961,21 @@ func set_selected(value: bool):
 	selected = value
 	if selection_indicator:
 		selection_indicator.visible = value
+
+## Restores Role levels, Role XP and the current Role (from a save or a grave, D-038). Call after _ready.
+## Health is set to the new full max; callers adjust it.
+func apply_progress(role: String, levels: Dictionary, xp: Dictionary):
+	for r in levels:
+		role_levels[r] = int(levels[r])
+	for r in xp:
+		role_xp[r] = float(xp[r])
+	if role in available_roles:
+		current_role = role
+		if role == "Healer" and stance == "Aggressive":
+			stance = "Defensive"
+	max_health = _get_max_health_for_role(current_role)
+	health = max_health
+	_refresh_abilities()
 
 func set_role(role: String):
 	if role in available_roles:
