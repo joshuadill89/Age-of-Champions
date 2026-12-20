@@ -331,6 +331,7 @@ func _build_building_buttons(building):
 				cv.add_theme_font_size_override("font_size", BTN_FONT)
 				cv.disabled = not can_train
 				_readable_when_disabled(cv)
+				_explain_pop_cap_on_tap(cv)
 				cv.pressed.connect(func(): _train_villager(building))
 				actions.append(cv)
 			if ungarrison_btn:
@@ -420,6 +421,7 @@ func _add_military_training_buttons(building, btype: int, to_add: Array):
 		btn.add_theme_font_size_override("font_size", BTN_FONT)
 		btn.disabled = not can_train
 		_readable_when_disabled(btn)
+		_explain_pop_cap_on_tap(btn)
 		if level_locked:
 			btn.tooltip_text = "Requires building level %d" % min_level
 		elif missing_sanctum:
@@ -1025,6 +1027,21 @@ func _update_building_live(building):
 const DISABLED_TEXT := Color(0.80, 0.80, 0.76)
 func _readable_when_disabled(btn: Button) -> void:
 	btn.add_theme_color_override("font_disabled_color", DISABLED_TEXT)
+
+# #176 (REQ-START-04, REQ-HOUSE-01): a Train button greyed out because the population cap is full
+# does nothing when tapped, so the player can't tell why. Tapping it shows the same toast as
+# "Not enough resources". A disabled Button still receives gui_input (only `pressed` is suppressed).
+const POP_CAP_MSG := "Population limit reached: build a House"
+func _explain_pop_cap_on_tap(btn: Button) -> void:
+	btn.gui_input.connect(func(ev: InputEvent):
+		if not btn.disabled or not (ev is InputEventMouseButton):
+			return
+		if ev.button_index != MOUSE_BUTTON_LEFT or ev.pressed:
+			return
+		var gm = game_manager if game_manager else get_node_or_null("/root/Main/GameManager")
+		if gm and gm.population >= gm.population_cap:
+			_show_resource_msg(POP_CAP_MSG)
+	)
 
 # ─── Building spells (SPEC §8, D-030) ───
 # A Spells button on the HUD opens the list of unlocked spells; each military building's panel shows its own
