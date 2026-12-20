@@ -165,6 +165,9 @@ func _process(delta):
 	_tick_effects(delta)
 	_update_movement(delta)
 	_ai_tick(delta)
+	# Depth from position every frame, not only while moving: on the 50x50 map (D-041) the ground tiles at the
+	# military buildings have z above the initial z_index of 55, so idle champions were drawn under the ground (#179).
+	z_index = int(global_position.y / 10) + 50
 	_update_visuals()
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -838,7 +841,6 @@ func _update_movement(delta: float):
 	if step.length() > 0.01:
 		_last_move_dir = step
 	global_position += step * minf(move_speed * delta, dist)  # never overshoot the waypoint (low fps = big steps)
-	z_index = int(global_position.y / 10) + 50
 
 func _chase_pos(world_pos: Vector2):
 	# For AI pursuit, called every frame: keep the current path unless it is
