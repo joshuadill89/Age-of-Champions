@@ -7,14 +7,14 @@ difference is listed as an open conflict in `docs/DECISIONS.md`: then nobody cha
 Every requirement has an ID (`REQ-<AREA>-<NN>`). Issues, PRs, tests and QA reports must cite IDs.
 Anything this spec does not settle is a **design decision**: open a `needs-decision` issue; do not guess.
 
-Status column (full re-audit 2026-12-16, evidence per row in [`AUDIT.md`](AUDIT.md); maintained by the planner agent): ✅ implemented · 🟡 partial · ❌ missing · ⚠️ conflicts with code (see DECISIONS.md)
+Status column (full re-audit 2026-12-16, refreshed 2026-12-20 for merged fixes; evidence per row in [`AUDIT.md`](AUDIT.md); maintained by the planner agent): ✅ implemented · 🟡 partial · ❌ missing · ⚠️ conflicts with code (see DECISIONS.md)
 
 ---
 
 ## 1. Concept
 | ID | Requirement | Status |
 |---|---|---|
-| REQ-CORE-01 | RTS combining base building and resource gathering (Age of Empires), hero management (Majesty), and role-based combat (World of Warcraft). *(Umbrella: partial until the Role rows in §9.4 are done.)* | 🟡 |
+| REQ-CORE-01 | RTS combining base building and resource gathering (Age of Empires), hero management (Majesty), and role-based combat (World of Warcraft). *(Umbrella: the Role rows in §9.4 are done.)* | ✅ |
 | REQ-CORE-02 | Platform: Android phone (touch only, landscape). Every feature must be fully usable by touch. *(Owner decision, Dec 2026)* | ✅ |
 
 ## 2. Game flow
@@ -46,8 +46,8 @@ Status column (full re-audit 2026-12-16, evidence per row in [`AUDIT.md`](AUDIT.
 | REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019)*. Animals have **25 HP**; villagers deal **5 damage/s** when hunting, only against animals (they can't attack goblins); an attacked animal does nothing and dies *(D-022)*. | ✅ |
 | REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ✅ |
 | REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**: at least 1 forest visible at game start (inside the starting revealed area) and a second within about 12 tiles *(D-039)*. *(Not built yet: #147.)* | 🟡 |
-| REQ-RES-05 | Gold comes from gold deposits of varying sizes, **at least one close to the starting base**. *(D-034 fallback not built yet: #119, PR #130.)* | 🟡 |
-| REQ-RES-06 | Stone comes from stone deposits of varying sizes, **at least one close to the starting base**. *(D-034: on some seeds no stone is visible at start: #119, PR #130.)* | 🟡 |
+| REQ-RES-05 | Gold comes from gold deposits of varying sizes, **at least one close to the starting base**. *(D-034 fallback: PR #130.)* | ✅ |
+| REQ-RES-06 | Stone comes from stone deposits of varying sizes, **at least one close to the starting base**. *(D-034: kept inside the revealed start area: PR #130.)* | ✅ |
 
 ## 5. Villagers
 | ID | Requirement | Status |
@@ -129,14 +129,14 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 ### 9.3 Combat mechanics
 | ID | Requirement | Status |
 |---|---|---|
-| REQ-CMB-01 | Champion options screen: set Role; view health, level per Role, progress to next level per Role, and Stance. *(Audit: level/progress shown for the current Role only: #131.)* | 🟡 |
+| REQ-CMB-01 | Champion options screen: set Role; view health, level per Role, progress to next level per Role, and Stance. *(Level and progress for every Role: PR #142.)* | ✅ |
 | REQ-CMB-02 | Player controls where each champion moves and whom it attacks; combat style is AI-driven by Role. | ✅ |
 | REQ-CMB-03 | XP is gained when attacking enemies, more for the killing blow; XP and levels are **per Role**. | ✅ |
 | REQ-CMB-04 | Damage numbers float above the target in **red**, scrolling up and fading; healing the same in **green**; critical hits red, **bold** and a bit larger *(D-009)*. | ✅ |
 | REQ-CMB-05 | Champions have a class-appropriate base attack when no ability is ready; it does significantly less damage than abilities. | ✅ |
 | REQ-CMB-06 | Champions and enemies crit 5% of hits by default (double damage); abilities/items/upgrades can raise this. | ✅ |
 | REQ-CMB-07 | Attacks miss 5% of the time by default; upgrades/items/abilities can lower this. | ✅ |
-| REQ-CMB-08 | A dead champion leaves a small grave with a headstone, removed if a Priest resurrects them. A champion revived by Cosmic Rebirth keeps its Role, Role levels and XP; the grave stores them and they are saved *(D-038)*. *(Keeping Role levels not built yet: #146.)* | 🟡 |
+| REQ-CMB-08 | A dead champion leaves a small grave with a headstone, removed if a Priest resurrects them. A champion revived by Cosmic Rebirth keeps its Role, Role levels and XP; the grave stores them and they are saved *(D-038)*. *(Keeping Role levels: PR #163.)* | ✅ |
 | REQ-CMB-09 | Leveling up only levels the Role used to earn the XP. | ✅ |
 
 ### 9.4 Roles
@@ -149,7 +149,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 ### 9.5 Stances
 | ID | Requirement | Status |
 |---|---|---|
-| REQ-STANCE-AGG | Aggressive: attack enemies within range (ranged) or aggro distance (melee). Not available to the Healer Role. Melee aggro distance: 2.5× attack range for DPS, 3× for Tanks *(D-037)*. *(Audit: ranged champions acquire at 2.5× range: #134.)* | 🟡 |
+| REQ-STANCE-AGG | Aggressive: attack enemies within range (ranged) or aggro distance (melee). Not available to the Healer Role. Melee aggro distance: 2.5× attack range for DPS, 3× for Tanks *(D-037)*. *(Ranged champions acquire within range: PR #153.)* | ✅ |
 | REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. Defensive is the default stance for champions *(D-027)*. | ✅ |
 | REQ-STANCE-HOLD | Hold: stay fixed in position. | ✅ |
 

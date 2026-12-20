@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -480,6 +480,22 @@ func _check_villagers_drawn(where: String):
 		if v.z_index <= ground_z:
 			bad.append("%s z %d under ground tiles z %d" % [v.name, v.z_index, ground_z])
 	check(vs.size() >= 2 and bad.is_empty(), "REQ-START-02", "%s: villagers are drawn on the map (%s)" % [where, bad])
+
+## #179: a champion is drawn: node and sprite visible, on the revealed map, and its z above every ground tile around it.
+func _check_champion_drawn(c, req: String, where: String):
+	var bad: Array[String] = []
+	if not c.is_visible_in_tree() or c.sprite_view == null or not c.sprite_view.is_visible_in_tree():
+		bad.append("hidden")
+	if not gm.fog_of_war.is_visible_at(c.global_position):
+		bad.append("under fog")
+	var t: Vector2i = gm.map_generator.world_to_tile(c.global_position)
+	var ground_z := 0
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			ground_z = maxi(ground_z, t.x + dx + t.y + dy + 1)
+	if c.z_index <= ground_z:
+		bad.append("z %d under ground tiles z %d" % [c.z_index, ground_z])
+	check(bad.is_empty(), req, "%s: %s is drawn on the map (%s)" % [where, c.name, bad])
 
 func scenario_boot():
 	await frames(2)
@@ -1856,6 +1872,48 @@ func _watch_kill_gold():
 
 func _on_enemy_died_gold(e):
 	_kill_gold += {Enemy.EnemyType.GOBLIN: 5, Enemy.EnemyType.GOBLIN_WARRIOR: 8, Enemy.EnemyType.GOBLIN_SHAMAN: 10}.get(e.enemy_type, 50)
+
+## #176 (REQ-START-04, REQ-HOUSE-01): with the population cap full, tapping Train Villager or Train Knight
+## shows a message saying why (same toast as "Not enough resources"), and trains nothing.
+func scenario_population_cap_msg():
+	give_resources(500)
+	var tc := town_center()
+	var barracks = _place_building(7, tc.global_position)
+	barracks._complete_construction()
+	await frames(3)
+	gm.population_cap = gm.population
+	gm.emit_signal("population_changed", gm.population, gm.population_cap)
+	var p: Control = ui.resource_msg_panel
+	var l: Label = ui.resource_msg_label
+	for case in [[tc, "Train Villager", "REQ-START-04"], [barracks, "Train Knight", "REQ-START-04"]]:
+		var bld = case[0]
+		var label: String = case[1]
+		p.visible = false
+		await tap_world(bld.global_position)
+		if not check(gm.get_selected_units().has(bld), "REQ-CORE-02", "tapping the building selects it (%s)" % label):
+			continue
+		await frames(4)
+		var btn := find_button(label)
+		if not check(btn != null and btn.disabled, case[2], "%s is disabled at the population cap (%d/%d)" % [label, gm.population, gm.population_cap]):
+			continue
+		var res0: Dictionary = gm.get_resources().duplicate()
+		var pop0: int = gm.population
+		await tap_button(label)
+		await frames(3)
+		if label == "Train Knight":
+			await snap("population_cap_msg")
+		check(p.is_visible_in_tree() and "Population limit reached" in l.text and "House" in l.text, "REQ-HOUSE-01",
+			"tapping %s at the cap shows why: '%s'" % [label, l.text if p.visible else ""])
+		check(gm.population == pop0 and gm.get_resources() == res0, case[2], "%s at the cap trains nothing and spends nothing" % label)
+	# With room again the button trains normally and no pop-cap message appears.
+	gm.update_population_cap(1)
+	p.visible = false
+	await tap_world(tc.global_position)
+	await frames(4)
+	var pop1: int = gm.population
+	if check(await tap_button("Train Villager"), "REQ-VIL-01", "Train Villager visible after the cap rises"):
+		check(gm.population == pop1 + 1, "REQ-VIL-01", "with room under the cap, Train Villager trains (pop %d -> %d)" % [pop1, gm.population])
+		check(not (p.visible and "Population" in l.text), "REQ-CORE-02", "no population message when there is room")
 
 func scenario_champion_cap():
 	## REQ-MIL-01: each military building can create at most 5 champions in total; each costs 20 gold.
@@ -5189,6 +5247,8 @@ func scenario_champion_classes():
 		for n in get_tree().get_nodes_in_group("champions"):
 			if not before.has(n):
 				c = n
+		await frames(2)
+		_check_champion_drawn(c, row[3], "newly trained %s, first frames" % cname)
 		check(c.champion_class == row[2], row[3], "the %s button trains a %s (class enum %d)" % [cname, cname, c.champion_class])
 		var roles: Array = c.available_roles
 		check(roles.size() == row[5].size() and row[5].all(func(x): return x in roles), row[4], "%s Roles are %s (got %s)" % [cname, row[5], roles])
