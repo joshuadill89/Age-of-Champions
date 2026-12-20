@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1089,6 +1089,35 @@ func _check_panels_fit(where: String):
 			"REQ-VIL-04", "%s: Garrison button fully on screen, inside the build panel, >= 48 px (rect=%s)" % [where, gr])
 
 ## #62: re-select a villager after other selections; the Garrison button stays on screen and works.
+## #167: an open building panel follows the resources: a button you couldn't afford becomes enabled
+## as soon as you can, without closing and reopening the panel.
+func scenario_panel_live_update():
+	var tc := town_center()
+	give_resources(0)
+	gm.population_cap = maxi(gm.population_cap, gm.population + 2)
+	gm.emit_signal("population_changed", gm.population, gm.population_cap)
+	await tap_world(tc.global_position)
+	if not check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it"):
+		return
+	await frames(4)
+	var b := find_button("Train Villager")
+	if not check(b != null and b.disabled, "REQ-VIL-01", "Train Villager is disabled with 0 food"):
+		return
+	gm.add_resource("food", 20, true)
+	var ok := await wait_until(func():
+		var nb := find_button("Train Villager")
+		return nb != null and not nb.disabled, 2.0)
+	check(ok, "REQ-VIL-01", "Train Villager becomes enabled once food reaches 20, without reopening the panel (#167)")
+	check(gm.get_selected_units().has(tc) and ui.info_panel.visible, "REQ-CORE-02", "the Town Center panel stayed open")
+	var pop0: int = gm.population
+	if ok and await tap_button("Train Villager"):
+		check(gm.population == pop0 + 1 and gm.get_resources()["food"] == 0, "REQ-VIL-01", "the re-enabled button trains a villager")
+	give_resources(0)
+	var ok2 := await wait_until(func():
+		var nb := find_button("Train Villager")
+		return nb == null or nb.disabled, 12.0)
+	check(ok2, "REQ-VIL-01", "with the food spent, Train Villager is not available")
+
 func scenario_panel_reselect():
 	give_resources(500)
 	var tc := town_center()
