@@ -541,6 +541,8 @@ func _try_place_herd(dir: Vector2, min_d: float, max_d: float) -> Array:
 		var herd: Array = []
 		for t in tiles:
 			herd.append(_place_animal(t))
+		for a in herd:
+			a.herd = herd  # #177: villagers move on through the herd
 		return herd
 	return []
 
