@@ -4788,6 +4788,12 @@ func scenario_dropoff_buildings():
 			"%s is delivered to a nearer Mine (went to %s, delivered %s, %.0f px away)" % [key, _bname(trip.target), trip.delivered, trip.dist])
 
 	# Food from a farm: a Lumber Mill and a Mine next to the farm don't take food; a Granary does.
+	# The wood test's Granary goes first: with a starter forest inside the revealed area (D-039) it can sit
+	# nearer the farm than the Granary placed below.
+	for b in get_tree().get_nodes_in_group("granaries"):
+		if is_instance_valid(b):
+			b.queue_free()
+	await frames(2)
 	var farm_pos := _spot_clear_of_enemies(tc.global_position, 380.0, 600.0, 450.0)
 	var farm = await _qa_building_at(BT.FARM, farm_pos)
 	if farm == null:
@@ -4818,8 +4824,8 @@ func scenario_dropoff_buildings():
 
 func scenario_start_resources():
 	## REQ-RES-05 / REQ-RES-06 (D-034, #119): at least one gold and one stone deposit close to the starting base,
-	## where "close" means inside the area revealed at game start. REQ-RES-04: at least 2 forests close to the base,
-	## read as 2 groups of 3+ trees within 15 tiles of the start (MapGenerator places its starter forests 8-12 tiles out).
+	## where "close" means inside the area revealed at game start. REQ-RES-04 (D-039, #147): at least 2 forests
+	## close to the base: one inside the area revealed at game start, and a second within about 12 tiles.
 	var mg = gm.map_generator
 	var start: Vector2i = mg.start_cell
 	var by_key := {"gold": [], "stone": [], "wood": []}
@@ -4838,32 +4844,41 @@ func scenario_start_resources():
 				seen += 1
 		check(seen >= 1, "REQ-RES-05" if k == "gold" else "REQ-RES-06",
 			"a %s deposit is inside the area revealed at game start (D-034; %d there; nearest %.1f tiles from the start)" % [k, seen, nearest])
-	# Forests: trees within 15 tiles, grouped when within 2 tiles of each other.
+	# Forests (D-039): trees within 12.5 tiles, grouped when within 2 tiles of each other; a forest is 3+ trees.
 	var trees: Array = []
+	var seen_tree: Array = []
 	for n in by_key["wood"]:
 		var t: Vector2i = mg.world_to_tile(n.global_position)
-		if Vector2(t - start).length() <= 15.0:
+		if Vector2(t - start).length() <= 12.5:
 			trees.append(t)
+			seen_tree.append(fog_explored(n.global_position))
 	var group_of: Array = []
 	group_of.resize(trees.size())
 	group_of.fill(-1)
 	var sizes: Array = []
+	var seen: Array = []
 	for i in trees.size():
 		if group_of[i] != -1:
 			continue
 		var gid := sizes.size()
 		sizes.append(0)
+		seen.append(0)
 		var stack := [i]
 		group_of[i] = gid
 		while not stack.is_empty():
 			var j: int = stack.pop_back()
 			sizes[gid] += 1
+			if seen_tree[j]:
+				seen[gid] += 1
 			for k2 in trees.size():
 				if group_of[k2] == -1 and maxi(absi(trees[k2].x - trees[j].x), absi(trees[k2].y - trees[j].y)) <= 2:
 					group_of[k2] = gid
 					stack.append(k2)
 	var forests := sizes.filter(func(s): return s >= 3).size()
-	check(forests >= 2, "REQ-RES-04", "at least 2 forests (3+ trees) within 15 tiles of the start (got %d; group sizes %s)" % [forests, sizes])
+	var visible_forests := seen.filter(func(s): return s >= 3).size()
+	check(visible_forests >= 1, "REQ-RES-04",
+		"a forest (3+ trees) is inside the area revealed at game start (D-039; got %d; seen per group %s)" % [visible_forests, seen])
+	check(forests >= 2, "REQ-RES-04", "at least 2 forests (3+ trees) within ~12 tiles of the start (D-039; got %d; group sizes %s)" % [forests, sizes])
 	await snap("start_resources")
 
 func _spell_icon_tex(b: Button) -> Texture2D:

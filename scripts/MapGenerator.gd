@@ -368,22 +368,33 @@ func _ensure_starting_area():
 						if child.get_meta("tile_x") == cx and child.get_meta("tile_y") == cy:
 							child.queue_free()
 
+## D-039 (REQ-RES-04): the first starter forest lies inside the area revealed at game start, the second within
+## about 12 tiles. Both stay out of the Town Center's carve-out (5.5 tiles).
+const STARTER_FOREST_MIN_R: float = 5.5
+const STARTER_FOREST_SECOND_MAX_R: float = 12.0
+
 func _place_starter_forests():
-	# Per design doc: "at least 2 forests close to the starting base".
-	# Place 3 forest clusters in different directions, 7-12 tiles from start.
+	# Per design doc: "at least 2 forests close to the starting base" (D-039).
 	var directions = [
 		Vector2(1, 0.3),    # East
 		Vector2(-0.3, 1),   # South
 		Vector2(-1, -0.3),  # West-North
+		Vector2(0.3, -1),   # North
 	]
-	for i in range(directions.size()):
-		var dir = directions[i].normalized()
-		var dist = 8 + (i * 2)
-		var center = Vector2i(
-			start_cell.x + int(dir.x * dist),
-			start_cell.y + int(dir.y * dist)
-		)
-		_spawn_forest_cluster(center, 6 + i)
+	# Forest 1: every tree inside the starting revealed area, in the direction with the most room.
+	var reveal_max := float(START_REVEAL_RADIUS) - 0.5
+	var first := _best_forest_center(directions, 7.0, STARTER_FOREST_MIN_R, reveal_max)
+	_spawn_forest_cluster(first, 6, STARTER_FOREST_MIN_R, reveal_max)
+	# Forests 2 and 3: other directions, every tree within ~12 tiles.
+	var first_dir := Vector2(first - start_cell).normalized()
+	var rest := directions.filter(func(d): return d.normalized().dot(first_dir) < 0.7)
+	for i in range(2):
+		var center := _best_forest_center(rest, 9.0 + i * 1.5, STARTER_FOREST_MIN_R, STARTER_FOREST_SECOND_MAX_R)
+		_spawn_forest_cluster(center, 7 + i, STARTER_FOREST_MIN_R, STARTER_FOREST_SECOND_MAX_R)
+		var used := Vector2(center - start_cell).normalized()
+		rest = rest.filter(func(d): return d.normalized().dot(used) < 0.7)
+		if rest.is_empty():
+			rest = directions
 
 	# Also scatter a few more trees in a wider ring (15-18 tiles)
 	for i in range(8):
@@ -392,24 +403,43 @@ func _place_starter_forests():
 		var ty = start_cell.y + int(sin(angle) * 16.0)
 		_spawn_forest_cluster(Vector2i(tx, ty), 3)
 
-func _spawn_forest_cluster(center: Vector2i, count: int):
+## The cluster center `dist` tiles out along one of `dirs` whose 7x7 window has the most free grass tiles between
+## `min_r` and `max_r` tiles from the start (ties keep the earlier direction).
+func _best_forest_center(dirs: Array, dist: float, min_r: float, max_r: float) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_n := -1
+	for d in dirs:
+		var dir: Vector2 = d.normalized()
+		var c := Vector2i(start_cell.x + int(round(dir.x * dist)), start_cell.y + int(round(dir.y * dist)))
+		var n := 0
+		for ox in range(-3, 4):
+			for oy in range(-3, 4):
+				if _forest_tile_ok(c.x + ox, c.y + oy, min_r, max_r):
+					n += 1
+		if n > best_n:
+			best_n = n
+			best = c
+	return best
+
+func _forest_tile_ok(tx: int, ty: int, min_r: float, max_r: float) -> bool:
+	if tx < 1 or tx >= MAP_WIDTH - 1 or ty < 1 or ty >= MAP_HEIGHT - 1:
+		return false
+	if not walkable[tx][ty] or map_data[tx][ty] != TILE_GRASS:
+		return false  # already occupied (water, cliff, prior tree, deposit)
+	var r := Vector2(float(tx - start_cell.x), float(ty - start_cell.y)).length()
+	return r >= min_r and r <= max_r
+
+func _spawn_forest_cluster(center: Vector2i, count: int, min_r: float = STARTER_FOREST_MIN_R, max_r: float = INF):
 	var placed = 0
 	var attempts = 0
-	while placed < count and attempts < 30:
+	while placed < count and attempts < 60:
 		attempts += 1
 		var ox = randi_range(-3, 3)
 		var oy = randi_range(-3, 3)
 		var tx = center.x + ox
 		var ty = center.y + oy
-		if tx < 1 or tx >= MAP_WIDTH - 1 or ty < 1 or ty >= MAP_HEIGHT - 1:
-			continue
-		if not walkable[tx][ty]:
-			continue  # already occupied (water, cliff, prior tree)
-		if map_data[tx][ty] != TILE_GRASS:
-			continue
-		# Don't place inside the starting carve-out
-		var dist_to_start = Vector2(float(tx - start_cell.x), float(ty - start_cell.y)).length()
-		if dist_to_start < 5.5:
+		# Stay out of the starting carve-out and inside `max_r` tiles of the start
+		if not _forest_tile_ok(tx, ty, min_r, max_r):
 			continue
 		# Pick a tree type weighted toward oaks (more wood per tree)
 		var roll = randi() % 100
