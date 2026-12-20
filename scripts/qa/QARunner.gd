@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1089,6 +1089,35 @@ func _check_panels_fit(where: String):
 			"REQ-VIL-04", "%s: Garrison button fully on screen, inside the build panel, >= 48 px (rect=%s)" % [where, gr])
 
 ## #62: re-select a villager after other selections; the Garrison button stays on screen and works.
+## #167: an open building panel follows the resources: a button you couldn't afford becomes enabled
+## as soon as you can, without closing and reopening the panel.
+func scenario_panel_live_update():
+	var tc := town_center()
+	give_resources(0)
+	gm.population_cap = maxi(gm.population_cap, gm.population + 2)
+	gm.emit_signal("population_changed", gm.population, gm.population_cap)
+	await tap_world(tc.global_position)
+	if not check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it"):
+		return
+	await frames(4)
+	var b := find_button("Train Villager")
+	if not check(b != null and b.disabled, "REQ-VIL-01", "Train Villager is disabled with 0 food"):
+		return
+	gm.add_resource("food", 20, true)
+	var ok := await wait_until(func():
+		var nb := find_button("Train Villager")
+		return nb != null and not nb.disabled, 2.0)
+	check(ok, "REQ-VIL-01", "Train Villager becomes enabled once food reaches 20, without reopening the panel (#167)")
+	check(gm.get_selected_units().has(tc) and ui.info_panel.visible, "REQ-CORE-02", "the Town Center panel stayed open")
+	var pop0: int = gm.population
+	if ok and await tap_button("Train Villager"):
+		check(gm.population == pop0 + 1 and gm.get_resources()["food"] == 0, "REQ-VIL-01", "the re-enabled button trains a villager")
+	give_resources(0)
+	var ok2 := await wait_until(func():
+		var nb := find_button("Train Villager")
+		return nb == null or nb.disabled, 12.0)
+	check(ok2, "REQ-VIL-01", "with the food spent, Train Villager is not available")
+
 func scenario_panel_reselect():
 	give_resources(500)
 	var tc := town_center()
@@ -5000,3 +5029,127 @@ func scenario_perf_benchmark():
 		get_tree().get_nodes_in_group("player_units").size(), get_tree().get_nodes_in_group("enemy_units").size()])
 	Engine.time_scale = speed
 	check(n > 0, "REQ-CORE-02", "performance benchmark ran (%.1f fps)" % fps)
+
+## Runs `n` attacks of `dmg` from `attacker` on a dummy and counts misses and crits (REQ-CMB-06/07).
+func _roll_attacks(attacker: Node, dummy: Node, dmg: float, n: int, crit_bonus := 0.0, miss_reduction := 0.0) -> Dictionary:
+	var misses := 0; var crits := 0; var normal := 0; var odd: Array = []
+	for i in n:
+		var hp0: float = dummy.health
+		var dealt: float = gm.combat_manager.resolve_attack(attacker, dummy, dmg, crit_bonus, miss_reduction)
+		dummy.health = dummy.max_health
+		if dealt <= 0.0:
+			misses += 1
+		elif is_equal_approx(dealt, dmg * 2.0):
+			crits += 1
+		elif is_equal_approx(dealt, dmg):
+			normal += 1
+		elif odd.size() < 5:
+			odd.append(dealt)
+		if absf(hp0 - dummy.max_health) > 0.01:
+			odd.append("hp")
+		if i % 200 == 199:
+			await frames(1)  # let the floating numbers expire instead of piling up in one frame
+	return {"n": n, "miss": misses, "crit": crits, "normal": normal, "odd": odd,
+		"miss_rate": float(misses) / n, "crit_rate": float(crits) / maxi(n - misses, 1)}
+
+func scenario_crit_miss_rates():
+	## REQ-CMB-06: champions and enemies crit 5% of hits by default (double damage); abilities/items/upgrades can raise it.
+	## REQ-CMB-07: attacks miss 5% of the time by default; upgrades/items/abilities can lower it.
+	## Statistical: thousands of resolved attacks with the real combat code on an unarmored, non-fighting dummy.
+	## Tolerances are ~5 standard deviations, so a fair 5% never fails by chance.
+	seed(rng.seed)
+	var tc := town_center()
+	var spot := _spot_clear_of_enemies(tc.global_position, 300, 600, 400.0)
+	var dummy = _qa_dummy_goblin(spot)
+	dummy.armor_type = ""  # no armor: a hit deals exactly the base damage, a crit exactly double
+	var knight = _qa_champion(spot + Vector2(-40, 0), Champion.ChampionClass.KNIGHT)
+	knight.set_process(false); knight.set_physics_process(false)
+	var goblin = _qa_dummy_goblin(spot + Vector2(40, 0))
+	var target_c = _qa_champion(spot + Vector2(0, 40), Champion.ChampionClass.ROGUE)
+	target_c.set_process(false); target_c.set_physics_process(false)
+	await frames(2)
+	var N := 4000
+	var r: Dictionary = await _roll_attacks(knight, dummy, 10.0, N)
+	print("[QA]   champion default: %s" % str(r))
+	check(r["odd"].is_empty(), "REQ-CMB-06", "every champion attack is a miss, a normal hit or a double-damage crit (odd: %s)" % str(r["odd"]))
+	check(absf(r["miss_rate"] - 0.05) < 0.018, "REQ-CMB-07", "champion attacks miss ~5%% of the time (%d/%d = %.2f%%)" % [r["miss"], N, r["miss_rate"] * 100])
+	check(absf(r["crit_rate"] - 0.05) < 0.018, "REQ-CMB-06", "champion hits crit ~5%% of the time for double damage (%d/%d hits = %.2f%%)" % [r["crit"], N - r["miss"], r["crit_rate"] * 100])
+	# Enemies use the same rules; a Rogue (Leather) target takes armor and Role modifiers, so measure on the dummy.
+	r = await _roll_attacks(goblin, dummy, 10.0, N)
+	print("[QA]   enemy default: %s" % str(r))
+	check(absf(r["miss_rate"] - 0.05) < 0.018, "REQ-CMB-07", "enemy attacks miss ~5%% of the time (%.2f%%)" % (r["miss_rate"] * 100))
+	check(absf(r["crit_rate"] - 0.05) < 0.018, "REQ-CMB-06", "enemy hits crit ~5%% of the time (%.2f%%)" % (r["crit_rate"] * 100))
+	# An enemy hitting a champion also uses them (the damage number differs by armor, so count misses only).
+	var miss_c := 0
+	for i in 2000:
+		if gm.combat_manager.resolve_attack(goblin, target_c, 10.0) <= 0.0:
+			miss_c += 1
+		target_c.health = target_c.max_health
+		if i % 200 == 199:
+			await frames(1)
+	check(absf(miss_c / 2000.0 - 0.05) < 0.025, "REQ-CMB-07", "enemy attacks on a champion miss ~5%% (%d/2000)" % miss_c)
+	# Bonuses: a crit bonus raises crits, a miss reduction lowers misses.
+	r = await _roll_attacks(knight, dummy, 10.0, N, 0.10, 0.0)
+	print("[QA]   crit bonus +10%%: %s" % str(r))
+	check(absf(r["crit_rate"] - 0.15) < 0.03, "REQ-CMB-06", "a +10%% crit bonus raises crits to ~15%% (%.2f%%)" % (r["crit_rate"] * 100))
+	r = await _roll_attacks(knight, dummy, 10.0, N, 0.0, 0.05)
+	check(r["miss"] == 0, "REQ-CMB-07", "a 5%% miss reduction removes misses (%d misses in %d)" % [r["miss"], N])
+	await snap("crit_miss_rates")
+
+func scenario_champion_classes():
+	## Each military building trains its class through the real UI, and each class has the spec's Roles, damage
+	## type and armor (SPEC §9.1): REQ-ARCH-01, REQ-THIEF-01, REQ-GROVE-01, REQ-SANC-01, REQ-WIZ-01, REQ-BARR-01, REQ-CLS-*.
+	give_resources(500)
+	gm.update_population_cap(40)
+	const C = Champion.ChampionClass
+	# [building type, button class name, class enum, REQ of the building, REQ of the class, roles, damage, armor]
+	var table := [
+		[12, "Priest", C.PRIEST, "REQ-SANC-01", "REQ-CLS-PRIEST", ["Healer", "DPS"], "Magic", "Cloth"],
+		[7, "Knight", C.KNIGHT, "REQ-BARR-01", "REQ-CLS-KNIGHT", ["Tank", "DPS"], "Melee", "Plate"],
+		[7, "Paladin", C.PALADIN, "REQ-BARR-01", "REQ-CLS-PALADIN", ["Tank", "DPS", "Healer"], "Melee & Magic", "Plate"],
+		[8, "Archer", C.ARCHER, "REQ-ARCH-01", "REQ-CLS-ARCHER", ["DPS"], "Ranged", "Leather"],
+		[9, "Mage", C.MAGE, "REQ-WIZ-01", "REQ-CLS-MAGE", ["DPS"], "Magic", "Cloth"],
+		[9, "Warlock", C.WARLOCK, "REQ-WIZ-01", "REQ-CLS-WARLOCK", ["DPS"], "Magic", "Cloth"],
+		[10, "Rogue", C.ROGUE, "REQ-THIEF-01", "REQ-CLS-ROGUE", ["DPS"], "Melee", "Leather"],
+		[11, "Treant", C.TREANT, "REQ-GROVE-01", "REQ-CLS-TREANT", ["Tank", "DPS", "Healer"], "Melee & Magic", "Bark"],
+	]
+	var buildings := {}
+	var dist := 250.0
+	for row in table:
+		var btype: int = row[0]
+		if not buildings.has(btype):
+			var b = await _qa_building_at_level(btype, dist, 2)  # L2: Warlock and Paladin need it (D-008)
+			if b == null:
+				return
+			buildings[btype] = b
+			dist += 70.0
+		var bld = buildings[btype]
+		var cname: String = row[1]
+		var before := get_tree().get_nodes_in_group("champions").duplicate()
+		await tap_world(bld.global_position)
+		await frames(4)
+		if not check(gm.get_selected_units().has(bld), row[3], "tapping the %s's building selects it" % cname):
+			continue
+		var btn := find_button("Train %s" % cname)
+		if not check(btn != null and not btn.disabled, row[3], "Train %s is offered and enabled (%s)" % [cname, btn.text if btn else "missing"]):
+			continue
+		await tap_button("Train %s" % cname)
+		var ok := await wait_until(func(): return get_tree().get_nodes_in_group("champions").size() > before.size(), 40.0)
+		if not check(ok, row[3], "a %s appears after training" % cname):
+			continue
+		var c = null
+		for n in get_tree().get_nodes_in_group("champions"):
+			if not before.has(n):
+				c = n
+		check(c.champion_class == row[2], row[3], "the %s button trains a %s (class enum %d)" % [cname, cname, c.champion_class])
+		var roles: Array = c.available_roles
+		check(roles.size() == row[5].size() and row[5].all(func(x): return x in roles), row[4], "%s Roles are %s (got %s)" % [cname, row[5], roles])
+		var dmg: String = row[6]
+		if dmg == "Melee & Magic":
+			check(c.damage_type == "Melee" and c.deals_magic_damage(), row[4], "%s deals melee and magic damage (type %s, magic %s)" % [cname, c.damage_type, c.deals_magic_damage()])
+		else:
+			check(c.damage_type == dmg and c.deals_magic_damage() == (dmg == "Magic"), row[4], "%s damage type is %s (got %s)" % [cname, dmg, c.damage_type])
+		check(c.armor_type == row[7], row[4], "%s armor is %s (got %s)" % [cname, row[7], c.armor_type])
+		if cname == "Treant":
+			await snap("champion_classes_treant")
+	await snap("champion_classes")
