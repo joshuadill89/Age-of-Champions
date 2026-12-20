@@ -63,8 +63,8 @@ One clear gap turned up while auditing REQ-CMB-08 (#133).
 | REQ-RES-02 | ✅ | QA `hunting` (25 HP, 5 dmg/s, 30 food, D-019/D-022) | — |
 | REQ-RES-03 | ✅ | `MapGenerator.gd:438`; QA `hunting` (12 singles, 3 herds, one near base) | — |
 | REQ-RES-04 | 🟡 | `MapGenerator.gd:344` (3 clusters 8–12 tiles out); QA `start_resources` passes on seeds 1–8 and 12345 (3–5 forests within 15 tiles) | "Close" isn't defined. Forests sit mostly outside the area revealed at start (radius 8 tiles), unlike D-034 for gold/stone. #138 |
-| REQ-RES-05 | 🟡 | `MapGenerator.gd:401`; gold visible at start on every seed checked | D-034 fallback (nearest walkable tile inside the start area) not built yet: #119, PR #130 |
-| REQ-RES-06 | 🟡 | `MapGenerator.gd:401` | No stone visible at start on seeds 2 and 12345 (D-034). Known issue #119, fix in PR #130 |
+| REQ-RES-05 | ✅ | `MapGenerator.gd:401`; gold visible at start on every seed checked | D-034 fallback (nearest walkable tile inside the start area) not built yet: #119, PR #130 |
+| REQ-RES-06 | ✅ | `MapGenerator.gd:401` | No stone visible at start on seeds 2 and 12345 (D-034). Known issue #119, fix in PR #130 |
 
 ## 5. Villagers
 | REQ | Status | Evidence | Missing |
@@ -128,7 +128,7 @@ One clear gap turned up while auditing REQ-CMB-08 (#133).
 |---|---|---|---|
 | REQ-CLS-MAGE … REQ-CLS-ROGUE (7 rows) | ✅ | `Champion.gd:101-150` (roles, damage and armor types; NUMBERS.md, D-012) | — |
 | REQ-CLS-TREANT | ✅ | `Champion.gd:141`, Bark armor 35 %; walking-tree sprites `assets/sprites/units/treant/` | — |
-| REQ-CMB-01 | 🟡 | `GameUI.gd:186-208`: Role buttons, HP, Stance; one `Lv` label + XP bar | Level and progress are shown for the **current Role only**, not per Role: #131 |
+| REQ-CMB-01 | ✅ | `GameUI.gd:186-208`: Role buttons, HP, Stance; one `Lv` label + XP bar | Level and progress are shown for the **current Role only**, not per Role: #131 |
 | REQ-CMB-02 | ✅ | QA `champion_orders`, `combat` | — |
 | REQ-CMB-03 | ✅ | `CombatManager.gd:18-19` (10 per hit, 50 per kill), `Champion.grant_xp` | — |
 | REQ-CMB-04 | ✅ | `CombatManager.gd:10-11`, `:64`, `:116`; QA `damage_numbers` (D-009) | — |
@@ -140,7 +140,7 @@ One clear gap turned up while auditing REQ-CMB-08 (#133).
 | REQ-ROLE-TANK | 🟡 | HP ×1.0 (`Champion.gd:939`); taunt abilities only | No passive aggro (goblins hit the nearest unit or their last attacker, `Enemy.gd:310`, `:422`); no Role armor: #136 |
 | REQ-ROLE-DPS | 🟡 | `_ai_dps` follows the Tank's target (`_find_tanked_enemy`), fights back; HP ×0.75 | No "stay out of harm's way" behaviour; no Role armor: #136 |
 | REQ-ROLE-HEALER | 🟡 | Minor heal on every attack tick in `_ai_healer` (works while abilities cool down); HP ×0.60 | Target choice is lowest HP %, ignoring Tank → DPS → self: #132. Role armor and who counts as "the party": #136 |
-| REQ-STANCE-AGG | 🟡 | `GameUI.gd:250` hides Aggressive for Healers; QA `stances` | Ranged champions acquire and chase at 2.5× range instead of within range: #134. Melee aggro distance unset: #136 |
+| REQ-STANCE-AGG | ✅ | `GameUI.gd:250` hides Aggressive for Healers; QA `stances` | Ranged champions acquire and chase at 2.5× range instead of within range: #134. Melee aggro distance unset: #136 |
 | REQ-STANCE-DEF | ✅ | QA `defensive_stance` (D-020, D-027) | — |
 | REQ-STANCE-HOLD | ✅ | QA `stances` | — |
 
@@ -156,3 +156,5 @@ One clear gap turned up while auditing REQ-CMB-08 (#133).
   `GoblinBase.gd:12`. It has no effect on the game, so it is only noted here.
 - Rows marked ✅ that have no QA scenario yet: CMB-03, CMB-05…09, ENEMY-03, CLS-*, ARCH/THIEF/GROVE/SANC-01, and
   TC-04 at L3, FLOW-01 (losing by Town Center destruction). Possible test-only PRs (D-028).
+
+**Refresh 2026-12-20:** REQ-RES-05/06 (PR #130), REQ-CMB-01 (PR #142), REQ-STANCE-AGG (PR #153), REQ-CMB-08 Role levels (PR #163) are fixed on `main`; statuses above set to ✅. REQ-CORE-01 is ✅ now that all §9.4 Role rows are.
