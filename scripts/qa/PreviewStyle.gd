@@ -101,6 +101,7 @@ func _restyle(n):
 		n.add_theme_color_override("font_disabled_color", Color("4a3826"))
 	if n.name == "ResourceBar" and n is PanelContainer and cfg.has("hpanel"):
 		var hb := _hscroll(6)
+		hb.texture = load(P + "A2_hbar.png")  # plain parchment behind the text: no dark border lines (owner)
 		hb.content_margin_left = 56
 		hb.content_margin_right = 56
 		n.add_theme_stylebox_override("panel", hb)
