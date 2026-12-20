@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -573,6 +573,47 @@ func scenario_gather():
 	await snap("gather_cmd")
 	var ok := await wait_until(func(): return gm.get_resources()["wood"] > wood0, 90.0)
 	check(ok, "REQ-VIL-02", "villager gathers wood and drops it off (wood %d → %d)" % [wood0, gm.get_resources()["wood"]])
+
+## #175 (REQ-RES-04): a felled tree shows a stump, drawn above its ground tile, and stays gatherable until its wood
+## is gone; only then are the tree node and the stump removed. Uses a tree on a tile with x + y > 51, where the stump
+## used to be drawn under the ground (fixed z 51), so the tree looked like it vanished at the first chop.
+func scenario_tree_stump():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var tree = null
+	var bd := INF
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and n.get_resource_key() == "wood" and n.can_gather() and fog_explored(n.global_position) \
+				and int(n.get_meta("tile_x", 0)) + int(n.get_meta("tile_y", 0)) > 51:
+			var d: float = tc.global_position.distance_to(n.global_position)
+			if d < bd:
+				bd = d
+				tree = n
+	if tree == null:
+		tree = nearest_resource("wood", tc.global_position)
+	if not check(tree != null, "REQ-RES-04", "a tree exists to gather"):
+		return
+	var tile_z := int(tree.get_meta("tile_x", 0)) + int(tree.get_meta("tile_y", 0))
+	await tap_world(v.global_position)
+	check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it")
+	await tap_world(tree.global_position)
+	var chopped := await wait_until(func(): return not is_instance_valid(tree) or tree.is_chopped, 90.0)
+	if not check(chopped and is_instance_valid(tree), "REQ-RES-04", "the villager fells the tree (tile x+y %d)" % tile_z):
+		return
+	await frames(2)
+	await snap("tree_stump")
+	var stump: Node2D = tree.stump_node
+	check(stump != null and is_instance_valid(stump) and stump.is_inside_tree() and stump.is_visible_in_tree(),
+		"REQ-RES-04", "a felled tree shows a visible stump (#175)")
+	if stump == null or not is_instance_valid(stump):
+		return
+	check(stump.z_index > tile_z, "REQ-RES-04", "the stump draws above its own ground tile (stump z %d, tile z %d) (#175)" % [stump.z_index, tile_z])
+	check(tree.current_amount > 0 and tree.can_gather() and tree.is_in_group("resource_nodes"), "REQ-RES-04",
+		"the stump stays gatherable while wood is left (%d/%d)" % [tree.current_amount, tree.max_amount])
+	# Leave a little wood so the villager finishes it, then both the tree node and its stump go away.
+	tree.current_amount = mini(tree.current_amount, 2)
+	var gone := await wait_until(func(): return not is_instance_valid(tree) and not is_instance_valid(stump), 90.0)
+	check(gone, "REQ-RES-04", "tree and stump are removed once the wood reaches 0 (#175)")
 
 ## #121 (D-004, REQ-VIL-02): when a tree runs out mid-trip, the villager tops its load up to 5 from the
 ## next tree (not 3 + 5 = 8), and the stockpile rises by exactly what it carried.
