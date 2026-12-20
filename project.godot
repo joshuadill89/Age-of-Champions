@@ -18,6 +18,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+PreviewStyle="*res://scripts/qa/PreviewStyle.gd"
 QA="*res://scripts/qa/QARunner.gd"
 
 [display]

@@ -5213,3 +5213,35 @@ func scenario_champion_classes():
 		if cname == "Treant":
 			await snap("champion_classes_treant")
 	await snap("champion_classes")
+
+## TEMPORARY (#186 previews): screenshots of the HUD pieces the owner asked to see.
+func scenario_ui_preview():
+	Engine.time_scale = 1.0
+	var tc := town_center()
+	camera.position = tc.global_position + Vector2(160, 60)
+	settle_camera()
+	await frames(5)
+	await snap("resource_bar")
+	gm._select_building(tc)
+	await frames(8)
+	await snap("building_panel")
+	var CScript = load("res://scripts/Champion.gd")
+	var k = CScript.new()
+	k.champion_class = 1
+	k.unit_name = "Sir Aldric"
+	main.get_units_layer().add_child(k)
+	k.set_role("Tank")
+	k.global_position = walkable_spot(tc.global_position, 120, 200)
+	await frames(10)
+	gm._deselect_all()
+	gm._select_unit(k)
+	await frames(8)
+	await snap("champion_panel")
+	gm._select_building(tc)
+	ui._show_resource_msg("Population limit reached - build a House")
+	await frames(6)
+	await snap("toast")
+	get_tree().change_scene_to_file(START_SCENE)
+	await _await_start_screen()
+	await frames(6)
+	await snap("start_screen")
