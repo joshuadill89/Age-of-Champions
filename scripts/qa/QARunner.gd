@@ -481,6 +481,22 @@ func _check_villagers_drawn(where: String):
 			bad.append("%s z %d under ground tiles z %d" % [v.name, v.z_index, ground_z])
 	check(vs.size() >= 2 and bad.is_empty(), "REQ-START-02", "%s: villagers are drawn on the map (%s)" % [where, bad])
 
+## #179: a champion is drawn: node and sprite visible, on the revealed map, and its z above every ground tile around it.
+func _check_champion_drawn(c, req: String, where: String):
+	var bad: Array[String] = []
+	if not c.is_visible_in_tree() or c.sprite_view == null or not c.sprite_view.is_visible_in_tree():
+		bad.append("hidden")
+	if not gm.fog_of_war.is_visible_at(c.global_position):
+		bad.append("under fog")
+	var t: Vector2i = gm.map_generator.world_to_tile(c.global_position)
+	var ground_z := 0
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			ground_z = maxi(ground_z, t.x + dx + t.y + dy + 1)
+	if c.z_index <= ground_z:
+		bad.append("z %d under ground tiles z %d" % [c.z_index, ground_z])
+	check(bad.is_empty(), req, "%s: %s is drawn on the map (%s)" % [where, c.name, bad])
+
 func scenario_boot():
 	await frames(2)
 	_check_villagers_drawn("new game, first frames")
@@ -5141,6 +5157,8 @@ func scenario_champion_classes():
 		for n in get_tree().get_nodes_in_group("champions"):
 			if not before.has(n):
 				c = n
+		await frames(2)
+		_check_champion_drawn(c, row[3], "newly trained %s, first frames" % cname)
 		check(c.champion_class == row[2], row[3], "the %s button trains a %s (class enum %d)" % [cname, cname, c.champion_class])
 		var roles: Array = c.available_roles
 		check(roles.size() == row[5].size() and row[5].all(func(x): return x in roles), row[4], "%s Roles are %s (got %s)" % [cname, row[5], roles])
