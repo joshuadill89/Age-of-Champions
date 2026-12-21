@@ -184,11 +184,12 @@ func _setup_visual():
 	# Fortress name label
 	var lbl = Label.new()
 	lbl.text = "Goblin Hall"
-	lbl.add_theme_font_size_override("font_size", 9)
+	lbl.name = "NameLabel"
 	lbl.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
-	lbl.theme_type_variation = &"WorldLabel"  # outlined over the map (#186)
-	lbl.add_theme_constant_override("outline_size", 3)
-	lbl.position = Vector2(-32, -154)
+	lbl.theme_type_variation = &"WorldLabel"  # outlined over the map, 12 px (#186, #195)
+	lbl.z_index = Building.WORLD_LABEL_Z  # above units (#195)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.position = Vector2(-40, -160)
 	add_child(lbl)
 
 	# Fire node (shown on destruction)

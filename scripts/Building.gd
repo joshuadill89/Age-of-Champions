@@ -33,6 +33,9 @@ var trained_count: int = 0  # For military buildings - champions trained so far
 
 # REQ-BLD-04/05/06 (D-017): timed upgrades, no villagers needed.
 const MAX_LEVEL := 3
+## Name labels draw this far above their building, so units (z up to ~y/10 + 50, about 220 on a 50x50 map)
+## never cover them, while fog (z 1000+) still does (#195).
+const WORLD_LABEL_Z := 300
 var upgrade_time_total: float = 0.0  # > 0 while an upgrade runs
 var upgrade_time_left: float = 0.0
 
@@ -121,10 +124,11 @@ func _draw_building():
 	# Name label
 	var lbl = Label.new()
 	lbl.text = building_name
-	lbl.add_theme_font_size_override("font_size", 9)
-	lbl.theme_type_variation = &"WorldLabel"  # light text over the map (#186)
-	lbl.add_theme_constant_override("outline_size", 3)
-	lbl.position = Vector2(-hw, bar_y - 16)
+	lbl.name = "NameLabel"
+	lbl.theme_type_variation = &"WorldLabel"  # light text over the map, 12 px (#186, #195)
+	lbl.z_index = WORLD_LABEL_Z  # drawn above units walking in front of the building (#195)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.position = Vector2(-hw, bar_y - 20)
 	add_child(lbl)
 
 	# Health bar

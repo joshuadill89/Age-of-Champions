@@ -1891,7 +1891,11 @@ func _check_text_fits(where: String, root: Node = null):
 			var sb: StyleBox = c.get_theme_stylebox("normal")
 			avail -= sb.content_margin_left + sb.content_margin_right
 		var wraps: bool = c.autowrap_mode != TextServer.AUTOWRAP_OFF
-		if wraps and c is Label:
+		# A label that cuts long text with "…" fits by design (group-bar names, #195).
+		var trims: bool = c is Label and c.clip_text and c.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING
+		if trims:
+			pass
+		elif wraps and c is Label:
 			if c.get_visible_line_count() < c.get_line_count():
 				bad.append("'%s' wraps past its height (%d of %d lines shown)" % [name, c.get_visible_line_count(), c.get_line_count()])
 		elif not wraps:
@@ -1902,6 +1906,78 @@ func _check_text_fits(where: String, root: Node = null):
 		if c.name == "CostLine" and c.get_line_count() > 2:
 			bad.append("Upgrade cost takes %d lines" % c.get_line_count())
 	check(n > 0 and bad.is_empty(), "REQ-CORE-02", "%s: all %d texts fit (#186) (overflow: %s)" % [where, n, bad])
+
+## #195: building names on the map use >= 12 px text and draw above every unit (but under the fog).
+func _check_world_labels():
+	var max_unit_z := -4096
+	for grp in ["player_units", "enemy_units"]:
+		for u in get_tree().get_nodes_in_group(grp):
+			if u is CanvasItem:
+				max_unit_z = maxi(max_unit_z, u.z_index)
+	# Worst case: a unit at the bottom corner of the map (units use z = y/10 + 50).
+	var far: Vector2 = gm.map_generator.tile_to_world(Vector2i(gm.MAP_WIDTH - 1, gm.MAP_HEIGHT - 1))
+	max_unit_z = maxi(max_unit_z, int(far.y / 10) + 50)
+	# Resource nodes (trees, mines, animals) near a name, at their drawn z: a gold mine on an explored-only tile is
+	# raised above the fog (FogOfWar._shade_by_own_tile), so it is included at that z.
+	var nodes: Array = get_tree().get_nodes_in_group("resource_nodes") + get_tree().get_nodes_in_group("gold_deposits")
+	var small: Array[String] = []
+	var low: Array[String] = []
+	var covered: Array[String] = []
+	var n := 0
+	var near := 0
+	for grp in ["player_buildings", "enemy_buildings"]:
+		for b in get_tree().get_nodes_in_group(grp):
+			var lbl = b.get_node_or_null("NameLabel")
+			if lbl == null:
+				continue
+			n += 1
+			if lbl.get_theme_font_size("font_size") < MIN_BTN_FONT:
+				small.append("%s %d px" % [lbl.text, lbl.get_theme_font_size("font_size")])
+			var z: int = lbl.z_index + (b.z_index if lbl.z_as_relative else 0)
+			if z <= max_unit_z or z >= 1000:
+				low.append("%s z %d" % [lbl.text, z])
+			var mid: Vector2 = lbl.get_global_rect().get_center()
+			for r in nodes:
+				if not (r is CanvasItem) or not r.is_visible_in_tree() or r.global_position.distance_to(mid) > 160.0:
+					continue
+				near += 1
+				var rz: int = r.z_index + (r.get_parent().z_index if r.z_as_relative and r.get_parent() is CanvasItem else 0)
+				if rz >= z:
+					covered.append("%s under %s z %d" % [lbl.text, r.name, rz])
+	check(n > 0 and small.is_empty(), "REQ-CORE-02", "%d building names on the map use >= %d px text (#195) (too small: %s)" % [n, MIN_BTN_FONT, small])
+	check(n > 0 and low.is_empty(), "REQ-CORE-02", "building names draw above units (z > %d) and under the fog (#195) (wrong: %s)" % [max_unit_z, low])
+	check(covered.is_empty(), "REQ-CORE-02", "building names draw above the %d trees, mines and animals near them (#195) (covered: %s)" % [near, covered])
+
+## #195: group-bar cards keep a visible gap, and no name is wider than its card.
+func _check_group_cards():
+	var cards: Array = ui.group_hbox.get_children().filter(func(c): return c is Control and not c.is_queued_for_deletion())
+	var gaps: Array[float] = []
+	var wide: Array[String] = []
+	for i in cards.size():
+		var r: Rect2 = cards[i].get_global_rect()
+		if i > 0:
+			gaps.append(r.position.x - cards[i - 1].get_global_rect().end.x)
+		var n: Label = cards[i].get_node_or_null("UnitName")
+		if n == null:
+			wide.append("card %d has no name" % i)
+			continue
+		var nr := n.get_global_rect()
+		var shown := n.size.x if n.clip_text else n.get_minimum_size().x
+		if nr.position.x < r.position.x - 1.0 or nr.end.x > r.end.x + 1.0 or shown > r.size.x + 1.0:
+			wide.append("'%s' %d px in a %d px card" % [n.text.left(30), shown, r.size.x])
+	var min_gap: float = gaps.min() if not gaps.is_empty() else 0.0
+	check(cards.size() >= 2 and min_gap >= 8.0, "REQ-CORE-02", "group-bar cards have a gap >= 8 px (#195) (%d cards, smallest gap %.0f)" % [cards.size(), min_gap])
+	var widths := cards.map(func(c): return int(c.size.x))
+	check(wide.is_empty() and widths.min() == widths.max(), "REQ-CORE-02", "group-bar names fit their equal-width cards (#195) (widths %s, too wide: %s)" % [widths, wide])
+
+## #195: the save-name field: typed text and placeholder >= 4.5:1 on the field.
+func _check_line_edit_contrast(le: LineEdit):
+	if not check(le != null, "REQ-CORE-02", "save dialog has a name field"):
+		return
+	var bg := panel_bg_color(le.get_theme_stylebox("normal"))
+	var fc := contrast_ratio(le.get_theme_color("font_color"), bg)
+	var pc := contrast_ratio(le.get_theme_color("font_placeholder_color"), bg)
+	check(fc >= 4.5 and pc >= 4.5, "REQ-CORE-02", "save-name text %.1f:1 and placeholder %.1f:1 >= 4.5:1 (#195)" % [fc, pc])
 
 ## #186: the whole panel, scroll rolls included, stays on screen.
 func _check_panel_on_screen(where: String, p: Control):
@@ -1967,6 +2043,7 @@ func scenario_ui_text_fit():
 	await frames(4)
 	_check_text_fits("Wizard's Tower Lv2 panel")
 	_check_panel_on_screen("Wizard's Tower Lv2 panel", ui.info_panel)
+	_check_world_labels()
 	await snap("theme_wizard_panel")
 	if await _open_spells():
 		await frames(3)
@@ -1977,9 +2054,11 @@ func scenario_ui_text_fit():
 	gm._deselect_all()
 	for u in get_tree().get_nodes_in_group("villagers"):
 		gm._select_unit(u)
+	k.unit_name = "Sir Aldric the Unbreakable of Westmarch"  # a long name must not widen its card (#195)
 	gm._select_unit(k)
 	await frames(4)
 	_check_text_fits("Group bar")
+	_check_group_cards()
 	var gs: ScrollContainer = ui.group_panel.get_node("GroupScroll")
 	check(gs.get_v_scroll_bar().max_value <= gs.size.y + 1.0, "REQ-CORE-02", "group bar shows its units without scrolling up and down (#186)")
 	# Toasts: error and info stay distinguishable.
@@ -2008,6 +2087,7 @@ func scenario_ui_text_fit():
 	await frames(4)
 	var dlg = ui.find_children("*", "SaveLoadDialog", true, false)
 	_check_text_fits("Save dialog", dlg[0] if dlg.size() > 0 else ui)
+	_check_line_edit_contrast(dlg[0].name_edit if dlg.size() > 0 else null)
 	await snap("theme_save_dialog")
 	for d in dlg:
 		d.queue_free()
