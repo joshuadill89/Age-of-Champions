@@ -28,6 +28,11 @@ var build_panel: PanelContainer = null
 var resource_msg_label: Label = null
 var resource_msg_panel: PanelContainer = null
 var _resource_msg_serial := 0
+# #181: error messages (red) and success/info messages (gold, like the save dialog) look different.
+var resource_msg_style_error: StyleBoxFlat = null
+var resource_msg_style_info: StyleBoxFlat = null
+const MSG_ERROR_TEXT := Color(1, 0.4, 0.4)
+const MSG_INFO_TEXT := Color(1, 0.94, 0.78)
 var cancel_build_button: Button = null
 var garrison_button: Button = null
 var _is_in_build_mode: bool = false
@@ -679,7 +684,7 @@ func _on_save_pressed():
 	dlg.open_save(func(save_name: String) -> String:
 		var err: String = game_manager.save_game(save_name)
 		if err == "":
-			_show_resource_msg("Game saved: %s" % SaveGame.clean_name(save_name))
+			_show_resource_msg("Game saved: %s" % SaveGame.clean_name(save_name), true)
 		return err)
 
 # REQ-FLOW-09: Load in the pause menu lists the saves; tapping one replaces this game with it.
@@ -863,12 +868,17 @@ func _create_resource_msg():
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(12)
+	resource_msg_style_error = sb
+	# Info/success: the save dialog's dark panel and gold border (SaveLoadDialog.gd).
+	resource_msg_style_info = sb.duplicate()
+	resource_msg_style_info.bg_color = Color(0.1, 0.11, 0.14, 0.92)
+	resource_msg_style_info.border_color = Color(0.949, 0.757, 0.306)
 	resource_msg_panel.add_theme_stylebox_override("panel", sb)
 	resource_msg_panel.visible = false
 	add_child(resource_msg_panel)
 	resource_msg_label = Label.new()
 	resource_msg_label.add_theme_font_size_override("font_size", 22)
-	resource_msg_label.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
+	resource_msg_label.add_theme_color_override("font_color", MSG_ERROR_TEXT)
 	resource_msg_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	resource_msg_label.add_theme_constant_override("outline_size", 4)
 	resource_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -898,9 +908,13 @@ func _try_build(btype: int):
 
 const RESOURCE_MSG_SECONDS := 3.0
 
-func _show_resource_msg(msg: String):
+## Shows a toast under the resource bar. Errors (the default) are red; pass info = true for
+## success/info messages such as "Game saved" (#181).
+func _show_resource_msg(msg: String, info := false):
 	if not resource_msg_panel: return
 	resource_msg_label.text = msg
+	resource_msg_panel.add_theme_stylebox_override("panel", resource_msg_style_info if info else resource_msg_style_error)
+	resource_msg_label.add_theme_color_override("font_color", MSG_INFO_TEXT if info else MSG_ERROR_TEXT)
 	# Size to the new text and keep it centred under the resource bar.
 	var w: float = resource_msg_panel.get_combined_minimum_size().x
 	resource_msg_panel.offset_left = -w / 2.0
