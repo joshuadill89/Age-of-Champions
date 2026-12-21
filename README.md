@@ -34,3 +34,6 @@ the owner. See [LICENSE](LICENSE). To ask for permission, open an issue.
 
 ## Asset license
 Tiny Swords by Pixel Frog: free for commercial use, modification allowed. Do not redistribute the raw pack as a standalone asset pack, and do not extract the Tiny Swords art from this repository: get it from Pixel Frog.
+
+Cinzel font (`assets/ui/theme/Cinzel.ttf`) by The Cinzel Project Authors: SIL Open Font License 1.1, see
+`assets/ui/theme/Cinzel-OFL.txt`. The parchment UI art in `assets/ui/theme/` is drawn by `tools/ui/gen_parchment.py`.

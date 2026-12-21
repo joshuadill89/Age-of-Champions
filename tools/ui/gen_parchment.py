@@ -119,22 +119,24 @@ v = make(); v.save(f"{out}/scroll.png")
 v.transpose(Image.Transpose.ROTATE_90).save(f"{out}/hscroll.png")
 make(plain=True).transpose(Image.Transpose.ROTATE_90).save(f"{out}/hbar.png")
 
-# Buttons: a small framed parchment plaque (16x16 source px, drawn 4x; 9-slice margin 20).
+# Buttons: a parchment plaque with a thin frame right at the edge, so it never runs behind the text
+# (32x32 source px, drawn 2x; 9-slice margin 6).
 def button(base, seed):
-    b = Image.new("RGBA", (16, 16), (0, 0, 0, 0)); bp = b.load(); r = random.Random(seed)
-    for y in range(1, 15):
-        for x in range(1, 15):
-            d = r.randint(-6, 6)
+    n = 32
+    b = Image.new("RGBA", (n, n), (0, 0, 0, 0)); bp = b.load(); r = random.Random(seed)
+    for y in range(1, n-1):
+        for x in range(1, n-1):
+            d = r.randint(-5, 5)
             bp[x, y] = tuple(max(0, min(255, c + d)) for c in base) + (255,)
-    for i in range(1, 15):
-        for (x, y) in ((i, 0), (i, 15), (0, i), (15, i)):
+    for i in range(1, n-1):                        # dark outline (corners left open: rounded look)
+        for (x, y) in ((i, 0), (i, n-1), (0, i), (n-1, i)):
             bp[x, y] = (92, 58, 30, 255)
-    for i, c in enumerate([(176, 132, 78), (205, 172, 115)]):
-        for x in range(1+i, 15-i):
-            bp[x, 1+i] = c + (255,); bp[x, 14-i] = c + (255,)
-        for y in range(1+i, 15-i):
-            bp[1+i, y] = c + (255,); bp[14-i, y] = c + (255,)
-    return b.resize((64, 64), Image.NEAREST)
+    hi = tuple(min(255, c + 28) for c in base) + (255,)   # 1 px bevel just inside the outline
+    lo = tuple(max(0, c - 40) for c in base) + (255,)
+    for i in range(1, n-1):
+        bp[i, 1] = hi; bp[1, i] = hi
+        bp[i, n-2] = lo; bp[n-2, i] = lo
+    return b.resize((n*2, n*2), Image.NEAREST)
 
 for name, base in (("normal", (214, 178, 120)), ("pressed", (170, 128, 74)), ("disabled", (176, 166, 146))):
     button(base, 11).save(f"{out}/button_{name}.png")

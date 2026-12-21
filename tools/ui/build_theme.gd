@@ -37,11 +37,12 @@ func _init():
 	t.set_stylebox("panel", "SelectionBox", sel)
 
 	# Buttons: framed parchment plaques.
-	var bn := _box("button_normal.png", 20, 20)
-	var bp := _box("button_pressed.png", 20, 20)
-	var bd := _box("button_disabled.png", 20, 20)
+	# Thin frame at the very edge (6 px), so the border never runs behind the text.
+	var bn := _box("button_normal.png", 6, 6)
+	var bp := _box("button_pressed.png", 6, 6)
+	var bd := _box("button_disabled.png", 6, 6)
 	for b in [bn, bp, bd]:
-		_content(b, 10, 6, 10, 6)
+		_content(b, 8, 4, 8, 4)
 	var bh: StyleBoxTexture = bn.duplicate()
 	bh.modulate_color = Color(1.08, 1.08, 1.08)
 	for st in [["normal", bn], ["hover", bh], ["pressed", bp], ["hover_pressed", bp], ["disabled", bd], ["focus", StyleBoxEmpty.new()]]:
