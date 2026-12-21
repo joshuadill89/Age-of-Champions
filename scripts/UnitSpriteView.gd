@@ -18,8 +18,11 @@ var unit_class: String = ""
 var _alias: Dictionary = {}
 
 signal anim_finished(logical_name: String)
+## A one-shot attack swing started (play_swing), at `speed` times the sheet's fps.
+signal swing_started(speed: float)
 
 var _current_logical: String = ""
+var _last_swing: String = ""
 
 
 static func _load_manifest() -> void:
@@ -102,6 +105,35 @@ func play_anim(logical: String) -> void:
 		return
 	_current_logical = logical
 	play(target)
+
+
+## Plays the attack animation once: one swing per attack (#178). It runs at the sheet's own fps and is sped up
+## only when a whole swing would not fit in `interval` (the seconds until the next attack), so swings never
+## pile up or restart mid-swing. Warrior-style sheets alternate attack1 / attack2 between swings.
+func play_swing(interval: float) -> void:
+	if sprite_frames == null:
+		return
+	var target: String = _alias.get("attack", "")
+	if target == "attack1" and _last_swing == "attack1" and sprite_frames.has_animation("attack2"):
+		target = "attack2"
+	if not sprite_frames.has_animation(target):
+		return
+	_last_swing = target
+	var fps := sprite_frames.get_animation_speed(target)
+	var length := sprite_frames.get_frame_count(target) / fps if fps > 0.0 else 0.0
+	var spd := 1.0
+	if interval > 0.0 and length > interval:
+		spd = length / interval
+	_current_logical = "attack"
+	play(target, spd)
+	set_frame_and_progress(0, 0.0)
+	swing_started.emit(spd)
+
+
+## True while a one-shot attack swing is still playing.
+func is_swinging() -> bool:
+	return _current_logical == "attack" and is_playing() and sprite_frames != null \
+			and sprite_frames.has_animation(animation) and not sprite_frames.get_animation_loop(animation)
 
 
 func set_facing(direction: Vector2) -> void:
