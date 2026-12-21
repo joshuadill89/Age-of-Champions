@@ -147,7 +147,7 @@ func _destroy():
 	# Visual destruction effect
 	if fire_node:
 		fire_node.visible = true
-	get_tree().create_timer(3.0).timeout.connect(func():
+	get_tree().create_timer(3.0, false).timeout.connect(func():
 		if is_instance_valid(self): queue_free()
 	)
 

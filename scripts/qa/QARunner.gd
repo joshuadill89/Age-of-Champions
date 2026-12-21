@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "long_press_box_select", "quick_drag_pans", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "long_press_box_select", "quick_drag_pans", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -75,7 +75,12 @@ func _exit_expected(source: String, closes_app: bool) -> bool:
 	var scen: String = current.get("scenario", "")
 	if not closes_app and scen in ["start_screen", "save_load"]:
 		return true
+	if scen == "game_over_freeze" and source == "game-over Exit":
+		_game_over_exit_taps += 1
+		return true
 	return scen == "monkey" and source == "game-over Exit" and is_instance_valid(gm) and (gm.game_lost or gm.game_won)
+
+var _game_over_exit_taps := 0  # game-over Exit presses seen by game_over_freeze (#215)
 
 func _parse_args() -> Dictionary:
 	var d := {}
@@ -2421,9 +2426,71 @@ func scenario_game_over_pause():
 	check(not ui.pause_button.is_visible_in_tree(), "REQ-CORE-02", "Pause button hidden after game over")
 	ui._on_pause_pressed()  # even if a stale press arrives, the menu must not open
 	await frames(3)
-	check(not ui.pause_menu.visible and not get_tree().paused, "REQ-CORE-02", "pause menu stays closed and game not paused after game over")
+	check(not ui.pause_menu.visible, "REQ-CORE-02", "pause menu stays closed after game over")
+	check(get_tree().paused, "REQ-CORE-02", "game stays paused after game over (#215)")
 	check(find_button("Resume") == null and find_button("Quit to Menu") == null, "REQ-CORE-02", "no pause-menu buttons over the game-over screen")
 	check(ui.game_over_screen.visible, "REQ-CORE-02", "game-over screen shown")
+
+## #215 (REQ-CORE-02): when the game ends it pauses. Units, goblins, arrows and gathering stop behind the
+## Victory/Defeat screen, the pause menu can't resume it, and New Game / Exit still respond to taps.
+func _world_state() -> Dictionary:
+	var pos := {}
+	for g in ["player_units", "enemy_units"]:
+		for u in get_tree().get_nodes_in_group(g):
+			if is_instance_valid(u):
+				pos[u.get_instance_id()] = [u.global_position, u.get("health")]
+	return {"pos": pos, "res": gm.get_resources().duplicate(), "time": gm.game_time}
+
+func scenario_game_over_freeze():
+	var tc := town_center()
+	# Get the world moving: a villager gathers wood and a goblin attacks the Town Center (arrows fly).
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var tree := nearest_resource("wood", tc.global_position)
+	if tree:
+		await tap_world(v.global_position)
+		await tap_world(tree.global_position)
+	var EScript = load("res://scripts/Enemy.gd")
+	var g = EScript.new()
+	g.enemy_type = 0
+	main.get_units_layer().add_child(g)
+	g.global_position = walkable_spot(tc.global_position, 120, 220)
+	await wait(1.5)
+	var s0 := _world_state()
+	await wait(1.5)
+	var s1 := _world_state()
+	check(s1["time"] > s0["time"] and s1["pos"] != s0["pos"], "REQ-CORE-02", "world is moving before game over")
+	gm.notify_game_over(false)
+	await frames(3)
+	await snap("game_over_freeze")
+	check(get_tree().paused and gm.is_paused, "REQ-CORE-02", "game pauses on game over (#215)")
+	check(ui.game_over_screen.visible, "REQ-CORE-02", "game-over screen shown")
+	var a := _world_state()
+	await wait(3.0)  # QA timers keep running while paused (process_always)
+	var b := _world_state()
+	check(b["time"] == a["time"], "REQ-CORE-02", "game clock stops after game over (%.2f → %.2f)" % [a["time"], b["time"]])
+	check(b["pos"] == a["pos"], "REQ-CORE-02", "units and goblins don't move or take damage after game over")
+	check(b["res"] == a["res"], "REQ-CORE-02", "resources don't change after game over (%s → %s)" % [a["res"], b["res"]])
+	# Pause menu paths must not resume a finished game.
+	ui._on_pause_pressed()
+	gm.resume_game()
+	await frames(3)
+	check(get_tree().paused and not ui.pause_menu.visible, "REQ-CORE-02", "pause menu can't open or resume a finished game")
+	# Exit still responds (QA records it instead of closing the app).
+	_game_over_exit_taps = 0
+	check(await tap_button("Exit"), "REQ-CORE-02", "game-over screen shows Exit")
+	check(_game_over_exit_taps == 1, "REQ-CORE-02", "tapping Exit on the paused game-over screen responds")
+	# New Game still responds and starts an unpaused game.
+	var old_scene = get_tree().current_scene
+	if not check(await tap_button("New Game"), "REQ-CORE-02", "game-over screen shows New Game"):
+		return
+	if not check(await _await_game(old_scene), "REQ-CORE-02", "tapping New Game on the paused game-over screen starts a new game"):
+		return
+	await wait(0.5)
+	var t0: float = gm.game_time
+	await wait(1.0)
+	check(not get_tree().paused and not gm.is_paused and gm.game_time > t0, "REQ-CORE-02", "new game runs, not paused")
+	check(not (gm.game_won or gm.game_lost) and not ui.game_over_screen.visible, "REQ-CORE-02", "new game has no game-over screen")
+	Engine.time_scale = speed
 
 func scenario_win_condition():
 	## REQ-FLOW-02 (D-007): victory once all enemy buildings and bosses are destroyed, even with
