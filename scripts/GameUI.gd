@@ -77,6 +77,7 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_menu.process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	game_over_screen.process_mode = Node.PROCESS_MODE_ALWAYS  # New Game / Exit work while the finished game is paused (#215)
 	apply_safe_area()
 	get_viewport().size_changed.connect(apply_safe_area)
 	await get_tree().process_frame
@@ -667,6 +668,10 @@ func show_game_over(won: bool):
 	if spells_button:
 		spells_button.visible = false
 	game_over_screen.visible = true
+	if game_manager:
+		game_manager.pause_game()
+	else:
+		get_tree().paused = true
 	$GameOverScreen/VBox/GameOverTitle.text = "VICTORY!" if won else "DEFEAT"
 	$GameOverScreen/VBox/GameOverMessage.text = "You defeated all enemies!" if won else "Your town center was destroyed!"
 
@@ -705,7 +710,9 @@ func _on_load_pressed():
 		if not SaveGame.load_game(get_tree(), save_name):
 			_show_resource_msg("Could not load %s" % save_name))
 
-func _on_new_game_pressed(): get_tree().reload_current_scene()
+func _on_new_game_pressed():
+	get_tree().paused = false  # the finished game was paused (#215); the new one must run
+	get_tree().reload_current_scene()
 func _on_exit_pressed():
 	if QA.exit_requested("game-over Exit", true):
 		return
