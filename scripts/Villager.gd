@@ -248,8 +248,8 @@ func _update_action(delta):
 				current_resource.take_hunt_damage(HUNT_DPS * delta)
 				return
 			gather_timer += delta
-			var duration = gather_duration * (2.0 if carry_type == "food" else 1.0)
-			if gather_timer >= duration:
+			# Every resource, food included, takes one gather_duration per load (D-042, #200).
+			if gather_timer >= gather_duration:
 				gather_timer = 0.0
 				# Never more than a full load: after a tree runs out mid-trip, the next one only tops it up (#121, D-004).
 				var amount = current_resource.gather(carry_capacity - carry_amount)
