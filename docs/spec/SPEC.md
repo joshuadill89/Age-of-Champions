@@ -43,7 +43,7 @@ Status column (full re-audit 2026-12-16, refreshed 2026-12-20 for merged fixes; 
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-RES-01 | Four resources: Food, Wood, Gold, Stone. | ✅ |
-| REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019)*. Animals have **25 HP**; villagers deal **5 damage/s** when hunting, only against animals (they can't attack goblins); an attacked animal does nothing and dies *(D-022)*. | ✅ |
+| REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019)*. Animals have **25 HP**; villagers deal **5 damage/s** when hunting, only against animals (they can't attack goblins); an attacked animal does nothing and dies *(D-022)*. Food gathers at the same speed as wood, gold and stone *(D-042)*. | ✅ |
 | REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ✅ |
 | REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**: at least 1 forest visible at game start (inside the starting revealed area) and a second within about 12 tiles *(D-039)*. *(Not built yet: #147.)* | 🟡 |
 | REQ-RES-05 | Gold comes from gold deposits of varying sizes, **at least one close to the starting base**. *(D-034 fallback: PR #130.)* | ✅ |
@@ -150,7 +150,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-STANCE-AGG | Aggressive: attack enemies within range (ranged) or aggro distance (melee). Not available to the Healer Role. Melee aggro distance: 2.5× attack range for DPS, 3× for Tanks *(D-037)*. *(Ranged champions acquire within range: PR #153.)* | ✅ |
-| REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. A ranged DPS also fires on an enemy that has targeted it once that enemy is within its attack range, without waiting to be hit *(D-020 follow-up, #182)*. Defensive is the default stance for champions *(D-027)*. | ✅ |
+| REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. A ranged DPS also fires on an enemy that has targeted it once that enemy is within its attack range, without waiting to be hit *(D-020 follow-up, #182)*. A Tank-Role champion also attacks an enemy that is attacking a player building, champion or villager within 300 px of it *(D-020 follow-up, #201)*. Defensive is the default stance for champions *(D-027)*. | ✅ |
 | REQ-STANCE-HOLD | Hold: stay fixed in position. | ✅ |
 
 ## 10. Enemies
