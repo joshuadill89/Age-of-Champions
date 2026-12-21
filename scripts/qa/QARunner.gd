@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -597,6 +597,39 @@ func scenario_gather():
 	await snap("gather_cmd")
 	var ok := await wait_until(func(): return gm.get_resources()["wood"] > wood0, 90.0)
 	check(ok, "REQ-VIL-02", "villager gathers wood and drops it off (wood %d → %d)" % [wood0, gm.get_resources()["wood"]])
+
+## #200 (REQ-RES-02, D-042): food from a farm gathers as fast as wood, gold and stone (one gather_duration per load).
+## Before, food took twice as long (D-004).
+func scenario_food_gather_speed():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var farm = gm.build_manager._create_building_instance(2)
+	main.get_buildings_layer().add_child(farm)
+	farm.global_position = walkable_spot(tc.global_position, 160, 400)
+	farm._complete_construction()
+	await frames(3)
+	var food = null
+	for c in farm.get_children():
+		if c.has_method("get_resource_key"):
+			food = c
+	if not check(food != null, "REQ-FARM-01", "completed farm has food to gather"):
+		return
+	await tap_world(v.global_position)
+	check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it")
+	await tap_world(farm.global_position + Vector2(24, 10))
+	var arrived := await wait_until(func(): return v.get("current_resource") == food and v.carry_amount == 0 \
+		and v.global_position.distance_to(food.global_position) < v.arrival_radius, 60.0)
+	if not check(arrived, "REQ-RES-02", "villager reaches the farm to gather food"):
+		return
+	var start: float = gm.game_time
+	var n := 0
+	while v.carry_amount < v.carry_capacity and gm.game_time - start < 30.0 and n < 20000:
+		n += 1
+		await frames(1)
+	var took: float = gm.game_time - start
+	await snap("food_gather_speed")
+	check(v.carry_amount >= v.carry_capacity and took < v.gather_duration * 1.4, "D-042",
+		"a full load of food takes about one gather time, same as wood/gold/stone (%.1f s, gather time %.1f s)" % [took, v.gather_duration])
 
 ## #175 (REQ-RES-04): a felled tree shows a stump, drawn above its ground tile, and stays gatherable until its wood
 ## is gone; only then are the tree node and the stump removed. Uses a tree on a tile with x + y > 51, where the stump
@@ -1421,6 +1454,46 @@ func scenario_defensive_stance():
 			if is_instance_valid(n):
 				n.queue_free()
 		await frames(5)
+
+func scenario_defensive_fight_back_all_classes():
+	## #198 (REQ-STANCE-DEF, D-020): every class on Defensive fights back against a goblin that
+	## walks up and attacks it, in every Role that fights (Healers heal instead). The goblin stops
+	## at its own attack range, which is beyond a Rogue's reach (melee goblin 65 px vs 60 px) and a
+	## Mage's or Warlock's (shaman 150 px vs 140 px), so the champion has to close in to hit back.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 450)
+	var dir: Vector2 = (spot - tc.global_position).normalized()
+	for cls in Champion.ChampionClass.values():
+		var probe = _qa_champion(spot, cls)
+		await frames(2)
+		var roles: Array = probe.available_roles.filter(func(r): return r != "Healer")
+		probe.queue_free()
+		gm.update_population(-1)
+		await frames(2)
+		for role in roles:
+			var c = _qa_champion(spot, cls)
+			await frames(2)
+			c.set_role(role)
+			c.set_stance("Defensive")
+			c.max_health = 100000.0; c.health = 100000.0
+			var g = load("res://scripts/Enemy.gd").new()
+			g.enemy_type = Enemy.EnemyType.GOBLIN_SHAMAN if c.is_ranged() else Enemy.EnemyType.GOBLIN
+			main.get_units_layer().add_child(g)
+			g.global_position = spot + dir * (g.attack_range + 50.0)
+			g.max_health = 100000.0; g.health = 100000.0
+			g.current_target = c
+			g.state = Enemy.State.CHASE
+			var ghp0: float = g.health
+			var chp0: float = c.health
+			var ok := await wait_until(func(): return g.health < ghp0, 15.0)
+			check(ok, "REQ-STANCE-DEF",
+				"Defensive %s (%s, range %d) fights back against a %s (range %d) that comes to attack it (champion HP %.0f -> %.0f, goblin HP %.0f -> %.0f, %d px apart)" % [
+					Champion.class_name_from_enum(cls), role, int(c.attack_range), g.unit_name, int(g.attack_range),
+					chp0, c.health, ghp0, g.health, int(c.global_position.distance_to(g.global_position))])
+			g.queue_free()
+			c.queue_free()
+			gm.update_population(-1)
+			await frames(3)
 
 func scenario_defensive_ranged_dps():
 	## #182 (D-020 follow-up, REQ-STANCE-DEF): a ranged DPS on Defensive fires on an
