@@ -14,7 +14,7 @@ const FONT_SIZE_CRIT: int   = 16
 
 # ── XP Tables ─────────────────────────────────────────────────────────────
 # XP needed to reach level N+1 (index 0 = level 1→2, index 9 = level 10→cap)
-const XP_PER_LEVEL: Array = [50, 100, 175, 275, 400, 550, 750, 1000, 1300, 9999]  # halved (D-042, #202); last entry = level-10 cap
+const XP_PER_LEVEL: Array = [50, 100, 175, 275, 400, 550, 750, 1000, 1300, 9999]  # halved (D-043, #202); last entry = level-10 cap
 const XP_HIT: float    = 10.0
 const XP_KILL: float   = 50.0
 const XP_HEAL: float   = 8.0   # per point of healing done

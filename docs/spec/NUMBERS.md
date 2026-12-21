@@ -50,7 +50,7 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 |---|---|
 | Villager HP / move speed | 50 / 80 |
 | Carry per trip | 5 (D-004) |
-| Food gather time | 2× wood (D-004) |
+| Food gather time | Same as wood, gold and stone (D-042; was 2× wood under D-004) |
 | Wood per tree | 15–60 by tree type |
 | Farm total food | 30 *(D-010)* |
 | Villager training time | 8 s |
@@ -59,6 +59,6 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 
 ## Not yet specified anywhere (the owner sets these, or accepts the agents' defaults)
 - Damage numbers for every ability ("small", "medium", "large", "massive" in the doc).
-- XP per hit or kill. *(XP needed per level: D-042.)*
+- XP per hit or kill. *(XP needed per level: D-043.)*
 - Building HP for every building, and how HP grows with level (Town Center: D-023).
 - Construction time per building.

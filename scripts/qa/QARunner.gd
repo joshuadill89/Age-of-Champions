@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -597,6 +597,39 @@ func scenario_gather():
 	await snap("gather_cmd")
 	var ok := await wait_until(func(): return gm.get_resources()["wood"] > wood0, 90.0)
 	check(ok, "REQ-VIL-02", "villager gathers wood and drops it off (wood %d → %d)" % [wood0, gm.get_resources()["wood"]])
+
+## #200 (REQ-RES-02, D-042): food from a farm gathers as fast as wood, gold and stone (one gather_duration per load).
+## Before, food took twice as long (D-004).
+func scenario_food_gather_speed():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var farm = gm.build_manager._create_building_instance(2)
+	main.get_buildings_layer().add_child(farm)
+	farm.global_position = walkable_spot(tc.global_position, 160, 400)
+	farm._complete_construction()
+	await frames(3)
+	var food = null
+	for c in farm.get_children():
+		if c.has_method("get_resource_key"):
+			food = c
+	if not check(food != null, "REQ-FARM-01", "completed farm has food to gather"):
+		return
+	await tap_world(v.global_position)
+	check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it")
+	await tap_world(farm.global_position + Vector2(24, 10))
+	var arrived := await wait_until(func(): return v.get("current_resource") == food and v.carry_amount == 0 \
+		and v.global_position.distance_to(food.global_position) < v.arrival_radius, 60.0)
+	if not check(arrived, "REQ-RES-02", "villager reaches the farm to gather food"):
+		return
+	var start: float = gm.game_time
+	var n := 0
+	while v.carry_amount < v.carry_capacity and gm.game_time - start < 30.0 and n < 20000:
+		n += 1
+		await frames(1)
+	var took: float = gm.game_time - start
+	await snap("food_gather_speed")
+	check(v.carry_amount >= v.carry_capacity and took < v.gather_duration * 1.4, "D-042",
+		"a full load of food takes about one gather time, same as wood/gold/stone (%.1f s, gather time %.1f s)" % [took, v.gather_duration])
 
 ## #175 (REQ-RES-04): a felled tree shows a stump, drawn above its ground tile, and stays gatherable until its wood
 ## is gone; only then are the tree node and the stump removed. Uses a tree on a tile with x + y > 51, where the stump
@@ -1422,6 +1455,46 @@ func scenario_defensive_stance():
 				n.queue_free()
 		await frames(5)
 
+func scenario_defensive_fight_back_all_classes():
+	## #198 (REQ-STANCE-DEF, D-020): every class on Defensive fights back against a goblin that
+	## walks up and attacks it, in every Role that fights (Healers heal instead). The goblin stops
+	## at its own attack range, which is beyond a Rogue's reach (melee goblin 65 px vs 60 px) and a
+	## Mage's or Warlock's (shaman 150 px vs 140 px), so the champion has to close in to hit back.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 450)
+	var dir: Vector2 = (spot - tc.global_position).normalized()
+	for cls in Champion.ChampionClass.values():
+		var probe = _qa_champion(spot, cls)
+		await frames(2)
+		var roles: Array = probe.available_roles.filter(func(r): return r != "Healer")
+		probe.queue_free()
+		gm.update_population(-1)
+		await frames(2)
+		for role in roles:
+			var c = _qa_champion(spot, cls)
+			await frames(2)
+			c.set_role(role)
+			c.set_stance("Defensive")
+			c.max_health = 100000.0; c.health = 100000.0
+			var g = load("res://scripts/Enemy.gd").new()
+			g.enemy_type = Enemy.EnemyType.GOBLIN_SHAMAN if c.is_ranged() else Enemy.EnemyType.GOBLIN
+			main.get_units_layer().add_child(g)
+			g.global_position = spot + dir * (g.attack_range + 50.0)
+			g.max_health = 100000.0; g.health = 100000.0
+			g.current_target = c
+			g.state = Enemy.State.CHASE
+			var ghp0: float = g.health
+			var chp0: float = c.health
+			var ok := await wait_until(func(): return g.health < ghp0, 15.0)
+			check(ok, "REQ-STANCE-DEF",
+				"Defensive %s (%s, range %d) fights back against a %s (range %d) that comes to attack it (champion HP %.0f -> %.0f, goblin HP %.0f -> %.0f, %d px apart)" % [
+					Champion.class_name_from_enum(cls), role, int(c.attack_range), g.unit_name, int(g.attack_range),
+					chp0, c.health, ghp0, g.health, int(c.global_position.distance_to(g.global_position))])
+			g.queue_free()
+			c.queue_free()
+			gm.update_population(-1)
+			await frames(3)
+
 func scenario_defensive_ranged_dps():
 	## #182 (D-020 follow-up, REQ-STANCE-DEF): a ranged DPS on Defensive fires on an
 	## enemy that has targeted it once that enemy is within its attack range, without
@@ -1555,7 +1628,7 @@ func scenario_healer_priority():
 		[{tank: 1.00, dps: 1.00, other: 1.00, priest: 0.50, vil: 0.20}, priest, "itself once no other champion is hurt"],
 		[{tank: 1.00, dps: 1.00, other: 1.00, priest: 0.90, vil: 0.20}, vil, "a villager only when no champion needs healing"],
 	]
-	# Healing grants XP; with D-042's halved thresholds the Priest can level up mid-scenario, and a level-up resets
+	# Healing grants XP; with D-043's halved thresholds the Priest can level up mid-scenario, and a level-up resets
 	# its max HP to the Role value (a full heal). Count that as its HP rising when it heals itself.
 	var leveled := [false]
 	priest.level_up.connect(func(_r, _l): leveled[0] = true)
@@ -3177,6 +3250,109 @@ func _spot_clear_of_enemies(near: Vector2, min_d: float, max_d: float, clear: fl
 					return p
 	return walkable_spot(near, min_d, max_d)
 
+func scenario_defensive_tank_guard():
+	## #201 (D-020 follow-up, REQ-STANCE-DEF): a Tank-Role champion on Defensive attacks an
+	## enemy that is attacking a player champion, villager or building within 300 px of it.
+	## (The Tank must target the goblin: the Town Center arrows also hit goblins near it.)
+	## It leaves alone an enemy attacking something farther away, and an idle enemy.
+	## Other Roles on Defensive don't guard allies.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 450)
+	var dir: Vector2 = (spot - tc.global_position).normalized()
+	var side: Vector2 = dir.orthogonal()
+	var tank = _qa_champion(spot)
+	await frames(3)
+	tank.set_role("Tank")
+	tank.set_stance("Defensive")
+	tank.max_health = 100000.0; tank.health = 100000.0
+	var ally = _qa_champion(walkable_spot(spot + side * 120.0, 0, 60), Champion.ChampionClass.PRIEST)
+	await frames(3)
+	ally.set_role("Healer")
+	ally.set_stance("Hold")  # stays put, so the distances below hold
+	ally.max_health = 100000.0; ally.health = 100000.0
+	var g = _qa_dummy_goblin(ally.global_position + dir * 30.0)
+	await frames(5)
+	var ghp0: float = g.health
+	# An idle goblin next to the ally: left alone.
+	await wait(3.0)
+	check(g.health >= ghp0 and tank.current_target != g, "REQ-STANCE-DEF",
+		"Defensive Tank leaves an idle enemy near an ally alone (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	# The goblin attacks the ally (within 300 px of the Tank): the Tank engages it.
+	g.current_target = ally
+	g.state = Enemy.State.ATTACK
+	var ok := await wait_until(func(): return tank.current_target == g and g.health < ghp0, 12.0)
+	await snap("defensive_tank_guard_ally")
+	check(ok, "REQ-STANCE-DEF",
+		"Defensive Tank attacks an enemy attacking a champion %d px away (goblin HP %.0f -> %.0f)" % [int(tank.global_position.distance_to(ally.global_position)), ghp0, g.health])
+	g.queue_free()
+	await frames(3)
+	# Same for an enemy attacking a villager near the Tank.
+	tank.current_target = null
+	if tank.state == Champion.State.ATTACKING or tank.state == Champion.State.MOVING:
+		tank.set_state(Champion.State.IDLE)
+	var v = await _qa_villager()
+	await frames(3)
+	v.set_process(false)  # stays put
+	v.max_health = 100000.0; v.health = 100000.0
+	tank.global_position = walkable_spot(v.global_position, 100, 200)
+	await frames(3)
+	g = _qa_dummy_goblin(v.global_position + Vector2(25, 0))
+	g.current_target = v
+	g.state = Enemy.State.ATTACK
+	ghp0 = g.health
+	ok = await wait_until(func(): return tank.current_target == g and g.health < ghp0, 12.0)
+	check(ok, "REQ-STANCE-DEF",
+		"Defensive Tank attacks an enemy attacking a villager %d px away (goblin HP %.0f -> %.0f)" % [int(tank.global_position.distance_to(v.global_position)), ghp0, g.health])
+	g.queue_free()
+	await frames(3)
+	# And for an enemy attacking a building near the Tank.
+	tank.current_target = null
+	if tank.state == Champion.State.ATTACKING or tank.state == Champion.State.MOVING:
+		tank.set_state(Champion.State.IDLE)
+	tank.global_position = walkable_spot(tc.global_position, 150, 250)
+	await frames(3)
+	g = _qa_dummy_goblin(tc.global_position + (tank.global_position - tc.global_position).normalized() * 70.0)
+	g.current_target = tc
+	g.state = Enemy.State.ATTACK
+	ghp0 = g.health
+	ok = await wait_until(func(): return tank.current_target == g and g.health < ghp0, 12.0)
+	check(ok, "REQ-STANCE-DEF",
+		"Defensive Tank attacks an enemy attacking a building %d px away (goblin HP %.0f -> %.0f)" % [int(tank.global_position.distance_to(tc.global_position)), ghp0, g.health])
+	g.queue_free()
+	await frames(3)
+	# An ally attacked farther than 300 px away: the Tank stays out of it.
+	tank.current_target = null
+	if tank.state == Champion.State.ATTACKING or tank.state == Champion.State.MOVING:
+		tank.set_state(Champion.State.IDLE)
+	tank.global_position = walkable_spot(ally.global_position, 380, 500)
+	await frames(3)
+	var tpos: Vector2 = tank.global_position
+	g = _qa_dummy_goblin(ally.global_position + dir * 30.0)
+	g.current_target = ally
+	g.state = Enemy.State.ATTACK
+	ghp0 = g.health
+	await wait(3.0)
+	check(g.health >= ghp0 and tank.current_target != g and tank.global_position.distance_to(tpos) < 20.0, "REQ-STANCE-DEF",
+		"Defensive Tank ignores an enemy attacking an ally %d px away (> 300 px) (goblin HP %.0f -> %.0f)" % [int(tpos.distance_to(ally.global_position)), ghp0, g.health])
+	# A Defensive DPS next to the attacked ally doesn't guard it (only Tanks do).
+	tank.queue_free()
+	var dps = _qa_champion(walkable_spot(ally.global_position, 80, 150))
+	await frames(3)
+	dps.set_role("DPS")
+	dps.set_stance("Defensive")
+	dps.max_health = 100000.0; dps.health = 100000.0
+	dps.current_target = null  # it was a Knight (Tank by default) for the frames before set_role
+	if dps.state == Champion.State.ATTACKING or dps.state == Champion.State.MOVING:
+		dps.set_state(Champion.State.IDLE)
+	ghp0 = g.health
+	await wait(3.0)
+	check(g.health >= ghp0 and dps.current_target != g, "REQ-STANCE-DEF",
+		"Defensive DPS doesn't guard an attacked ally (only Tanks do) (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	for n in [g, dps, ally, v]:
+		if is_instance_valid(n):
+			n.queue_free()
+	await frames(5)
+
 func scenario_defensive_arrows():
 	var tc := town_center()
 	camera.global_position = tc.global_position
@@ -3729,12 +3905,12 @@ func scenario_role_levels():
 	if not check(roles.size() >= 2, "REQ-CMB-01", "the Paladin has several Roles (%s)" % [roles]):
 		p.queue_free()
 		return
-	# D-042 (#202): the halved XP table, levels 1→2 … 9→10, plus the level-10 cap entry.
+	# D-043 (#202): the halved XP table, levels 1→2 … 9→10, plus the level-10 cap entry.
 	var xp_table: Array = []
 	for lv in range(1, 11):
 		xp_table.append(int(CombatManager.xp_needed_for_level(lv)))
 	check(xp_table == [50, 100, 175, 275, 400, 550, 750, 1000, 1300, 9999], "REQ-CMB-03",
-		"D-042: XP needed per level is halved (%s)" % [xp_table])
+		"D-043: XP needed per level is halved (%s)" % [xp_table])
 	# XP in two Roles: Tank to level 3 with some progress, DPS to level 2 (changed through the Set Role button).
 	p.grant_xp(CombatManager.xp_needed_for_level(1) + CombatManager.xp_needed_for_level(2) + 40.0)
 	await tap_world(p.global_position)

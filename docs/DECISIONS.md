@@ -22,7 +22,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-004: Economy corrections from earlier playtests (owner, May 2026 chat "Building Age of Champions Android app")
 - Villagers carry **5** resources per trip.
-- Gathering **food takes twice as long** as gathering wood.
+- ~~Gathering **food takes twice as long** as gathering wood.~~ Replaced by **D-042**: food gathers at the same speed.
 - Farms are **double the original size**.
 - **Villagers and buildings have no stance options** (stances are for champions only).
 
@@ -82,6 +82,8 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** Option A, **follow the spec**. Defensive champions never start a fight: they only fight back against whoever attacks them, or an enemy the player taps (REQ-STANCE-DEF). The current 1.5× attack-range guard radius goes: #75.
 - **Follow-up (owner, 2026-12-20, in chat, [#182](https://github.com/joshuadill89/Age-of-Champions/issues/182)):** "Ranged DPS in defensive should attack when an enemy has targeted them and they are in range."
   - A **ranged DPS** champion on Defensive fires on an enemy that has targeted it as soon as that enemy is within its attack range, without waiting to be hit. It does not chase it. Melee champions and other Roles are unchanged. The D-037 step-back still comes first.
+- **Follow-up (owner, 2026-12-20, in chat, [#201](https://github.com/joshuadill89/Age-of-Champions/issues/201), from #196):** "Tanks in defensive should also attack enemies that attack other nearby buildings, champions, or villagers."
+  - A **Tank-Role** champion on Defensive engages an enemy that is attacking a player building, champion or villager within **300 px** of the Tank (the same 300 px as "Tank present" in D-037). Other Roles on Defensive are unchanged (apart from #182).
 
 ### D-021: Discovered goblin base in explored fog (owner, 2026-12-13, #74)
 - **Decision:** Option 1. Once discovered, the goblin base **stays drawn, greyed out, in explored fog** (last-seen memory). Enemy units around it stay hidden (REQ-FLOW-04). No code change.
@@ -189,7 +191,10 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Everything else stays as decided: starting forests (D-039), visible gold and stone (D-034), the starting revealed area, raid rules, and Far Sight's reach (~853 px, D-033).
   - The minimap, fog of war, camera limits and map generation scale with the map size.
 
-### D-042: Faster leveling (owner, 2026-12-20, in chat, [#202](https://github.com/joshuadill89/Age-of-Champions/issues/202))
+### D-042: Food gathers as fast as other resources (owner, 2026-12-20, in chat, [#200](https://github.com/joshuadill89/Age-of-Champions/issues/200))
+- **Decision:** food (farms and animal carcasses) gathers at the **same speed** as wood, gold and stone: one gather time per load. Replaces D-004's "food takes twice as long". Owner, playtesting v0.1.302: "Villagers should harvest food faster. Right now it's the slowest resource to collect."
+
+### D-043: Faster leveling (owner, 2026-12-20, in chat, [#202](https://github.com/joshuadill89/Age-of-Champions/issues/202))
 - **Decision:** halve the XP needed for every level (REQ-CMB-03). Owner, after playtesting v0.1.302: "Experience should be gained faster. Leveling takes too long right now, especially at lower levels."
   - XP needed per level (levels 1→2 … 9→10): **50, 100, 175, 275, 400, 550, 750, 1000, 1300** (was 100, 200, 350, 550, 800, 1100, 1500, 2000, 2600). Level 10 stays the cap.
   - XP per hit, kill and heal is unchanged. XP stays stored per Role, so saves keep working.
