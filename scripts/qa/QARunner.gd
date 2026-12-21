@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1590,6 +1590,40 @@ func scenario_role_behaviour():
 	check(stepped, "REQ-ROLE-DPS", "a ranged DPS steps back from a goblin within 60 px to about its attack range (now %d px, range %d)" % [int(archer.global_position.distance_to(g.global_position)), int(archer.attack_range)])
 	g.queue_free()
 	archer.queue_free()
+	await frames(3)
+
+func scenario_healer_step_back():
+	## #180, D-037: a Healer steps back from a goblin within ~60 px (like a ranged DPS), unless on Hold,
+	## to a spot still within healing range (150 px) of the ally it heals, and keeps healing it (REQ-ROLE-HEALER).
+	var tc := town_center()
+	gm.update_population_cap(8)
+	var spot := _spot_clear_of_arrows(tc.global_position, 260, 1200, 450.0)
+	var priest = _qa_champion(spot, Champion.ChampionClass.PRIEST)
+	priest.set_role("Healer")
+	var tank = _qa_champion(spot + Vector2(80, 0))
+	tank.set_role("Tank")
+	tank.set_process(false)  # stands and holds the goblin
+	tank.max_health = 1000.0; tank.health = 500.0
+	await frames(3)
+	priest.set_stance("Hold")
+	var g = _qa_dummy_goblin(spot + Vector2(40, 0))
+	await wait(2.0)
+	check(priest.global_position.distance_to(spot) < 16.0, "REQ-ROLE-HEALER",
+		"#180: a Healer on Hold doesn't step back (moved %d px)" % int(priest.global_position.distance_to(spot)))
+	priest.set_stance("Defensive")
+	var hp0: float = tank.health
+	var stepped := await wait_until(func(): return priest.global_position.distance_to(g.global_position) >= 100.0 and priest.state != Champion.State.MOVING, 8.0)
+	await snap("healer_step_back")
+	check(stepped, "REQ-ROLE-HEALER", "#180: a Healer steps back from a goblin within 60 px (now %d px from it)" % int(priest.global_position.distance_to(g.global_position)))
+	var d_tank: float = priest.global_position.distance_to(tank.global_position)
+	check(d_tank <= Champion.HEAL_RANGE + 8.0, "REQ-ROLE-HEALER",
+		"#180: it stays within healing range of the Tank it heals (%d px, range %d)" % [int(d_tank), int(Champion.HEAL_RANGE)])
+	await wait(2.0)
+	check(priest.global_position.distance_to(g.global_position) >= 100.0, "REQ-ROLE-HEALER",
+		"#180: it doesn't walk back into the fight (%d px from the goblin)" % int(priest.global_position.distance_to(g.global_position)))
+	check(tank.health > hp0, "REQ-ROLE-HEALER", "#180: it keeps healing the Tank (%.0f -> %.0f)" % [hp0, tank.health])
+	for n in [g, tank, priest]:
+		n.queue_free()
 	await frames(3)
 
 func scenario_cosmic_rebirth():

@@ -65,8 +65,9 @@ var waypoint_index: int = 0
 var _chase_goal: Vector2 = Vector2.INF
 const CHASE_REPATH_DIST := 32.0
 var is_moving_to_target: bool = false
-var _stepping_back: bool   = false   # ranged DPS walking away from a goblin (D-037)
+var _stepping_back: bool   = false   # ranged DPS or Healer walking away from a goblin (D-037, #180)
 const STEP_BACK_TRIGGER: float = 60.0    # D-037: "about 60 px"
+const HEAL_RANGE: float = 150.0          # a Healer walks to its heal target when farther than this (#180)
 const TANK_NEARBY_RADIUS: float = 300.0  # how close a Tank must be to count as present (D-037)
 var _ordered_move: bool    = false   # player tapped a spot: walk there, AI waits
 var _ordered_target: Node  = null    # player tapped an enemy: chase and fight it
@@ -267,12 +268,15 @@ func is_ranged() -> bool:
 
 ## REQ-ROLE-DPS (D-037): a ranged DPS steps back to about its attack range when a
 ## goblin gets within STEP_BACK_TRIGGER px, unless on Hold. Returns true while stepping back.
-func _step_back_from_goblin() -> bool:
+## REQ-ROLE-HEALER (#180): a Healer does the same, to about its healing range, but only to a spot
+## within HEAL_RANGE of `keep_near` (the ally it is healing) when one is given.
+func _step_back_from_goblin(keep_near: Node = null) -> bool:
 	if _stepping_back:
 		if state == State.MOVING and not waypoints.is_empty():
 			return true
 		_stepping_back = false
-	if not is_ranged() or stance == "Hold" or is_rooted:
+	var healer := current_role == "Healer"
+	if not (is_ranged() or healer) or stance == "Hold" or is_rooted:
 		return false
 	var goblin := _find_nearest_enemy(STEP_BACK_TRIGGER)
 	if goblin == null:
@@ -280,19 +284,27 @@ func _step_back_from_goblin() -> bool:
 	var away: Vector2 = global_position - goblin.global_position
 	if away.length() < 0.01:
 		away = Vector2.RIGHT
-	var spot: Vector2 = goblin.global_position + away.normalized() * attack_range * 0.9
+	var back_dist: float = HEAL_RANGE * 0.9 if healer else attack_range * 0.9
+	var anchor = keep_near if (keep_near != null and is_instance_valid(keep_near) and keep_near != self) else null
 	var map_gen = _get_map_gen()
-	if map_gen and not map_gen.is_walkable(map_gen.world_to_tile(spot)):
-		# Try sideways directions before giving up and fighting where it stands.
-		var found := false
-		for ang in [PI / 4, -PI / 4, PI / 2, -PI / 2]:
-			var alt: Vector2 = goblin.global_position + away.normalized().rotated(ang) * attack_range * 0.9
-			if map_gen.is_walkable(map_gen.world_to_tile(alt)):
-				spot = alt; found = true
-				break
-		if not found:
-			return false
+	# Straight away first, then sideways; a Healer may also go further round to stay near its ally.
+	var angles: Array = [0.0, PI / 4, -PI / 4, PI / 2, -PI / 2]
+	if healer:
+		angles += [3 * PI / 4, -3 * PI / 4]
+	var spot := Vector2.INF
+	for ang in angles:
+		var alt: Vector2 = goblin.global_position + away.normalized().rotated(ang) * back_dist
+		if map_gen and not map_gen.is_walkable(map_gen.world_to_tile(alt)):
+			continue
+		if anchor != null and alt.distance_to(anchor.global_position) > HEAL_RANGE:
+			continue
+		spot = alt
+		break
+	if spot == Vector2.INF:
+		return false  # nowhere safe and in reach: fight (or heal) where it stands
 	_move_to_pos(spot)
+	if healer and not waypoints.is_empty():
+		waypoints[waypoints.size() - 1] = spot  # end on the spot, not its tile centre, to stay in healing range
 	set_state(State.MOVING)
 	_stepping_back = true
 	return true
@@ -313,6 +325,7 @@ func _ai_healer():
 		ai_search_timer = AI_SEARCH_INTERVAL
 		heal_target = _find_lowest_ally(170.0)
 		current_target = heal_target
+	var stepping_back := _step_back_from_goblin(heal_target)
 
 	# Base heals using attack timer
 	attack_timer -= get_process_delta_time()
@@ -326,10 +339,15 @@ func _ai_healer():
 		var ab = _pick_heal_ability()
 		if ab:
 			_use_ability(ab, heal_target)
-		elif not is_rooted:
+		elif not is_rooted and not stepping_back:
 			var dist = global_position.distance_to(heal_target.global_position)
-			if dist > 150.0:
+			if dist > HEAL_RANGE:
 				_chase_pos(heal_target.global_position)
+			elif is_moving_to_target and not _ordered_move and dist <= HEAL_RANGE * 0.8:
+				# #180: back in healing range - stop here instead of walking into the fight.
+				waypoints.clear(); waypoint_index = 0; is_moving_to_target = false
+				if state == State.MOVING:
+					set_state(State.IDLE)
 
 # Attack the target when in reach, otherwise walk to it (if allowed to) or
 # wait. The attack animation only plays while the champion is actually in
