@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "ui_text_fit", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -5533,3 +5533,63 @@ func scenario_champion_classes():
 		if cname == "Treant":
 			await snap("champion_classes_treant")
 	await snap("champion_classes")
+
+
+func scenario_attack_animation():
+	## #178 (REQ-CMB-05): a champion's base attack plays ONE swing per attack, at the sprite sheet's own speed
+	## (sped up only when a whole swing would not fit before the next attack). The Knight used to restart its
+	## swing every frame, and other classes looped the swing regardless of the attack rate.
+	var tc := town_center()
+	const C = Champion.ChampionClass
+	var classes := [C.KNIGHT, C.PALADIN, C.ROGUE, C.TREANT, C.ARCHER, C.MAGE, C.PRIEST, C.WARLOCK]
+	var dur := 3.0
+	var i := 0
+	for cls in classes:
+		var pos := walkable_spot(tc.global_position, 200, 450)
+		var c = _qa_champion(pos, cls)
+		await frames(2)
+		c.abilities = []  # basic attacks only, so swings can be counted against the attack rate
+		var dummy = _qa_dummy_goblin(pos + Vector2(40, 0))
+		camera.global_position = pos
+		var swings: Array = []
+		var on_swing := func(spd: float): swings.append({"t": gm.game_time, "spd": spd, "anim": String(c.sprite_view.animation)})
+		c.sprite_view.swing_started.connect(on_swing)
+		c.set_attack_target(dummy)
+		await frames(1)
+		var t0: float = gm.game_time
+		var swinging_frames := 0
+		var total_frames := 0
+		while gm.game_time - t0 < dur:
+			await frames(1)
+			total_frames += 1
+			if c.sprite_view.is_swinging():
+				swinging_frames += 1
+			if cls == C.KNIGHT and i == 0 and swings.size() == 2 and c.sprite_view.frame == 2:
+				i = 1
+				await snap("attack_animation_knight_mid_swing")
+		var cname: String = c.unit_name
+		var rate: float = c.base_attack_speed * c.attack_speed_mult
+		var interval := 1.0 / rate
+		var expected := dur * rate
+		check(swings.size() >= expected * 0.6 and swings.size() <= expected + 1.5, "REQ-CMB-05",
+			"%s swings once per attack: %d swings in %.0f s at %.2f attacks/s (expected ~%.1f)" % [cname, swings.size(), dur, rate, expected])
+		var frames_res: SpriteFrames = c.sprite_view.sprite_frames
+		var bad_speed: Array = []
+		for sw in swings:
+			var anim: String = sw["anim"]
+			var length: float = frames_res.get_frame_count(anim) / frames_res.get_animation_speed(anim)
+			var want := maxf(1.0, length / interval)
+			if absf(sw["spd"] - want) > 0.01:
+				bad_speed.append("%s x%.2f (want x%.2f)" % [anim, sw["spd"], want])
+		check(not swings.is_empty() and bad_speed.is_empty(), "REQ-CMB-05",
+			"%s swing plays at the sheet's natural speed unless it must fit the %.2f s attack interval (%s)" % [cname, interval, bad_speed])
+		# Between swings the champion stands ready instead of looping the attack.
+		if swings.size() >= 2:
+			var gaps: float = (swings[-1]["t"] - swings[0]["t"]) / float(swings.size() - 1)
+			check(gaps >= 0.9 * interval and gaps <= interval + 0.25, "REQ-CMB-05",  # + a frame of timer overshoot at low fps
+				"%s swings are spaced by its attack interval (mean %.2f s, interval %.2f s; swinging %d/%d frames)" % [cname, gaps, interval, swinging_frames, total_frames])
+		c.sprite_view.swing_started.disconnect(on_swing)
+		c.queue_free()
+		dummy.queue_free()
+		gm.update_population(-1)
+		await frames(2)
