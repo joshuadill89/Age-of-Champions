@@ -171,6 +171,8 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - **Follow-ups (owner, 2026-12-17, in chat, relayed on [#162](https://github.com/joshuadill89/Age-of-Champions/pull/162)):** "Keep at 300px for a, but for b enemies should prefer the tank first over buildings".
     - A Tank counts as present for a melee DPS when it is within **300 px** of that DPS.
     - A goblin prefers a Tank-Role champion in its aggro radius over a closer player **building** too, not only over other units.
+  - **Follow-up (owner, 2026-12-20, in chat, [#199](https://github.com/joshuadill89/Age-of-Champions/issues/199)):** "Healers should retreat when attacked."
+    - A Healer-Role champion that takes damage from a goblin retreats from that attacker, wherever it is (not only within ~60 px), unless on Hold. It keeps healing when it can (it prefers a spot within healing range of its ally), but getting away comes first.
 
 ### D-038: Counting champions (owner, 2026-12-16, in chat, [#137](https://github.com/joshuadill89/Age-of-Champions/issues/137))
 - **Decision:** 1A 2A 3A.

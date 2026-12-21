@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1689,6 +1689,61 @@ func scenario_healer_step_back():
 	for n in [g, tank, priest]:
 		n.queue_free()
 	await frames(3)
+
+func scenario_healer_retreat():
+	## #199 (owner: "Healers should retreat when attacked", follow-up to D-037): a Healer that takes damage
+	## retreats from its attacker even when it is beyond the ~60 px step-back trigger, unless on Hold.
+	## It keeps healing when it can, but getting away comes first (REQ-ROLE-HEALER).
+	var tc := town_center()
+	gm.update_population_cap(8)
+	# [tank offset, what the layout tests]: behind the Healer (it can retreat and keep healing), or just past
+	# the goblin (no spot away from the goblin is within healing range of the Tank).
+	for layout in [[Vector2(-80, 0), "can keep healing"], [Vector2(140, 0), "must leave healing range"]]:
+		var spot := _spot_clear_of_arrows(tc.global_position, 260, 1200, 450.0)
+		var priest = _qa_champion(spot, Champion.ChampionClass.PRIEST)
+		priest.set_role("Healer")
+		priest.max_health = 1000.0; priest.health = 1000.0
+		var tank = _qa_champion(spot + layout[0])
+		tank.set_role("Tank")
+		tank.set_process(false)
+		tank.max_health = 1000.0; tank.health = 500.0
+		await frames(3)
+		var g = _qa_dummy_goblin(spot + Vector2(90, 0))  # beyond the 60 px step-back trigger
+		if layout[1] == "can keep healing":
+			priest.set_stance("Hold")
+			priest.take_damage(5.0, g)
+			await wait(1.5)
+			check(priest.global_position.distance_to(spot) < 16.0, "REQ-ROLE-HEALER",
+				"#199: a Healer on Hold doesn't retreat when hit (moved %d px)" % int(priest.global_position.distance_to(spot)))
+			await wait(Champion.HEALER_HIT_ALERT)  # let the hit alert run out
+			priest.set_stance("Defensive")
+			await wait(1.5)
+			check(priest.global_position.distance_to(spot) < 16.0, "REQ-ROLE-HEALER",
+				"#199: a Healer that isn't hit doesn't retreat from a goblin 90 px away (moved %d px)" % int(priest.global_position.distance_to(spot)))
+		else:
+			priest.set_stance("Defensive")
+		var d0: float = priest.global_position.distance_to(g.global_position)
+		var hp0: float = tank.health
+		var ticks := [0]
+		var retreated := await wait_until(func():
+			var away: bool = priest.global_position.distance_to(g.global_position) >= d0 + 40.0
+			if ticks[0] % 4 == 0 and not away:
+				priest.take_damage(2.0, g)  # the (standing) goblin hits it about once a second until it is away
+			ticks[0] += 1
+			return away and priest.state != Champion.State.MOVING, 6.0)
+		await snap("healer_retreat")
+		check(retreated, "REQ-ROLE-HEALER", "#199 (%s): a Healer that takes damage retreats from its attacker (%d -> %d px from it)" % [layout[1], int(d0), int(priest.global_position.distance_to(g.global_position))])
+		var d_tank: float = priest.global_position.distance_to(tank.global_position)
+		if layout[1] == "can keep healing":
+			check(d_tank <= Champion.HEAL_RANGE + 8.0 and tank.health > hp0, "REQ-ROLE-HEALER",
+				"#199: it retreats to a spot in healing range and keeps healing the Tank (%d px; %.0f -> %.0f HP)" % [int(d_tank), hp0, tank.health])
+		else:
+			await wait(1.0)
+			check(priest.global_position.distance_to(g.global_position) >= d0 + 40.0, "REQ-ROLE-HEALER",
+				"#199: getting away comes first: it doesn't walk back towards the Tank while under attack (%d px from the goblin, %d px from the Tank)" % [int(priest.global_position.distance_to(g.global_position)), int(d_tank)])
+		for n in [g, tank, priest]:
+			n.queue_free()
+		await frames(3)
 
 func scenario_cosmic_rebirth():
 	## #133: Cosmic Rebirth (level-10 Healer Priest) revives a dead champion at 50 % HP next to the Priest
