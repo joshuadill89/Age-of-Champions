@@ -204,6 +204,10 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-044: Building names above the fog (owner, 2026-12-21, in chat, [#211](https://github.com/joshuadill89/Age-of-Champions/issues/211))
 - **Decision:** option 1 (REQ-CORE-02, REQ-FLOW-03/04). Each building's name draws **above the fog**, shaded by its building's **own tile**, the way gold mines are (#82): full colour while that tile is in vision, greyed as a whole while it is only explored, hidden while it is unexplored. Fog never cuts off part of a visible building's name, and an undiscovered enemy building's name (the Goblin Hall) stays hidden.
 
+### D-045: Long-press then drag to box-select (owner, 2026-12-21, in chat, [#217](https://github.com/joshuadill89/Age-of-Champions/issues/217))
+- **Decision:** long-press then drag (REQ-CORE-02). Holding one finger still (within the drag threshold) for **about 0.4 s** arms box-select: a small selection-box square appears under the finger, and the drag that follows draws the selection box and selects the units in it on release, **whether or not anything is selected**. A long-press without a drag does nothing (it is not a tap).
+  - A quick one-finger drag keeps its old behaviour: it pans with nothing selected and box-selects with something selected. Two-finger pan/pinch, taps, spell aiming and build placement are unchanged (no long-press while aiming a spell or placing a building).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
