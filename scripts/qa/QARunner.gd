@@ -2567,6 +2567,11 @@ func scenario_touch_targets_more():
 	ui.game_over_screen.visible = false
 
 # ─── REQ-BLD-04/05/06, REQ-MIL-01, REQ-TC-04, REQ-WIZ-01, REQ-BARR-01 (D-008, D-017), #58 ───
+## Everything the Upgrade button shows: its title and (#186) the cost line under it.
+func _upgrade_text(ub: Button) -> String:
+	var cost: Label = ub.get_node_or_null("CostLine")
+	return ub.text.replace("\n", " ") + (" " + cost.text if cost else "")
+
 func _qa_building(btype: int, min_d: float) -> Node:
 	var b = gm.build_manager._create_building_instance(btype) if gm.get("build_manager") else load("res://scripts/Building.gd").new()
 	b.building_type = btype
@@ -2671,7 +2676,8 @@ func scenario_building_upgrade():
 	ub = await _upgrade_btn()
 	check(ub != null and ub.disabled, "REQ-BLD-04", "Lumber Mill L3 blocked while TC is L2")
 	if ub:
-		check(ub.text.contains("90 Wood"), "REQ-BLD-05", "L3 cost shown as 90 wood (3x 30): '%s'" % ub.text.replace("\n", " "))
+		var shown := _upgrade_text(ub)
+		check(shown.contains("90 Wood"), "REQ-BLD-05", "L3 cost shown as 90 wood (3x 30): '%s'" % shown)
 
 	# Wizard's Tower and Barracks to L2 (40 wood + 40 stone each, REQ-MIL-01)
 	give_resources(500)
