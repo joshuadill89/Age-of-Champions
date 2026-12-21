@@ -19,6 +19,9 @@ var is_dragging: bool = false
 var selection_box_active: bool = false
 var selection_start: Vector2 = Vector2.ZERO
 var last_touch_pos: Vector2 = Vector2.ZERO
+# D-045 (#217): hold a finger still for LONG_PRESS_TIME, then drag to box-select (whatever is selected).
+var press_down: bool = false          # one finger (or the left mouse button) is down on the map
+var long_press_armed: bool = false
 
 # Two-finger pan/zoom
 var touch_points: Dictionary = {}  # index -> position
@@ -30,6 +33,8 @@ var is_two_finger: bool = false
 
 const DRAG_THRESHOLD: float = 14.0
 const TAP_TIME_THRESHOLD: float = 0.28
+const LONG_PRESS_TIME: float = 0.4
+const LONG_PRESS_MARKER: float = 14.0  # half-size of the square that shows a long-press has armed
 const MIN_ZOOM: float = 0.3
 const MAX_ZOOM: float = 2.5
 const PAN_SPEED: float = 400.0
@@ -43,6 +48,64 @@ func _ready():
 
 func _process(delta):
 	_handle_keyboard_camera(delta)
+	_check_long_press()
+
+## D-045: a finger held still on the map for LONG_PRESS_TIME arms box-select; a small selection-box square
+## at the finger shows it. Not while aiming a spell or placing a building: those keep their own drag.
+func _check_long_press():
+	if not press_down or long_press_armed or is_dragging or is_two_finger:
+		return
+	if Time.get_ticks_msec() / 1000.0 - touch_start_time < LONG_PRESS_TIME:
+		return
+	if last_touch_pos.distance_to(touch_start_pos) > DRAG_THRESHOLD:
+		return
+	var sm = game_manager.get("spell_manager")
+	if sm and sm.is_aiming():
+		return
+	var bm = game_manager.get("build_manager")
+	if bm and bm.is_in_build_mode:
+		return
+	long_press_armed = true
+	if game_ui:
+		var m = Vector2(LONG_PRESS_MARKER, LONG_PRESS_MARKER)
+		game_ui.update_selection_box(touch_start_pos - m, touch_start_pos + m)
+
+## First move past DRAG_THRESHOLD of a one-finger drag: box-select after a long-press or with units
+## selected, otherwise pan.
+func _start_drag():
+	is_dragging = true
+	if long_press_armed or game_manager.get_selected_units().size() > 0:
+		selection_box_active = true
+		selection_start = touch_start_pos
+	else:
+		selection_box_active = false
+
+func _begin_press(pos: Vector2):
+	touch_start_pos = pos
+	touch_start_time = Time.get_ticks_msec() / 1000.0
+	is_dragging = false
+	selection_box_active = false
+	long_press_armed = false
+	press_down = true
+	last_touch_pos = pos
+
+## Finger or left button lifted: finish the box, or tap. A long-press without a drag does nothing.
+func _end_press(pos: Vector2):
+	var elapsed = Time.get_ticks_msec() / 1000.0 - touch_start_time
+	var dist = pos.distance_to(touch_start_pos)
+	if selection_box_active:
+		_finish_selection_box(pos)
+	elif not long_press_armed and dist < DRAG_THRESHOLD and elapsed < TAP_TIME_THRESHOLD:
+		_handle_tap(pos)
+	_cancel_press()
+
+func _cancel_press():
+	is_dragging = false
+	selection_box_active = false
+	long_press_armed = false
+	press_down = false
+	if game_ui:
+		game_ui.hide_selection_box()
 
 func _unhandled_input(event):
 	_handle_input(event)
@@ -69,22 +132,9 @@ func _handle_input(event):
 			MOUSE_BUTTON_LEFT:
 				if event.pressed:
 					_aim_spell_at(event.position)
-					touch_start_pos = event.position
-					touch_start_time = Time.get_ticks_msec() / 1000.0
-					is_dragging = false
-					selection_box_active = false
-					last_touch_pos = event.position
+					_begin_press(event.position)
 				else:
-					var elapsed = Time.get_ticks_msec() / 1000.0 - touch_start_time
-					var dist = event.position.distance_to(touch_start_pos)
-					if selection_box_active:
-						_finish_selection_box(event.position)
-					elif dist < DRAG_THRESHOLD and elapsed < TAP_TIME_THRESHOLD:
-						_handle_tap(event.position)
-					is_dragging = false
-					selection_box_active = false
-					if game_ui:
-						game_ui.hide_selection_box()
+					_end_press(event.position)
 
 			MOUSE_BUTTON_RIGHT:
 				if event.pressed:
@@ -105,15 +155,10 @@ func _handle_input(event):
 
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			var dist = event.position.distance_to(touch_start_pos)
+			last_touch_pos = event.position
 			if dist > DRAG_THRESHOLD:
 				if not is_dragging:
-					is_dragging = true
-					# If units selected → selection box; else → pan
-					if game_manager.get_selected_units().size() > 0:
-						selection_box_active = true
-						selection_start = touch_start_pos
-					else:
-						selection_box_active = false
+					_start_drag()
 
 				if selection_box_active:
 					if game_ui:
@@ -137,17 +182,15 @@ func _handle_input(event):
 
 		if event.index == 0 and event.pressed:
 			_aim_spell_at(event.position)
-			touch_start_pos = event.position
-			touch_start_time = Time.get_ticks_msec() / 1000.0
-			is_dragging = false
-			selection_box_active = false
-			last_touch_pos = event.position
+			_begin_press(event.position)
 			is_two_finger = false
 
 		if active >= 2 and not is_two_finger:
 			# Switched to two-finger - cancel any single-finger action
 			is_two_finger = true
 			selection_box_active = false
+			long_press_armed = false
+			press_down = false
 			if game_ui:
 				game_ui.hide_selection_box()
 			var pts = touch_points.values()
@@ -157,16 +200,7 @@ func _handle_input(event):
 			cam_pos_at_pan_start = camera.position
 
 		if not event.pressed and event.index == 0 and not is_two_finger:
-			var elapsed = Time.get_ticks_msec() / 1000.0 - touch_start_time
-			var dist = event.position.distance_to(touch_start_pos)
-			if selection_box_active:
-				_finish_selection_box(event.position)
-			elif dist < DRAG_THRESHOLD and elapsed < TAP_TIME_THRESHOLD:
-				_handle_tap(event.position)
-			is_dragging = false
-			selection_box_active = false
-			if game_ui:
-				game_ui.hide_selection_box()
+			_end_press(event.position)
 
 		if active < 2:
 			is_two_finger = false
@@ -194,10 +228,7 @@ func _handle_input(event):
 			var dist = event.position.distance_to(touch_start_pos)
 			if dist > DRAG_THRESHOLD:
 				if not is_dragging:
-					is_dragging = true
-					if game_manager.get_selected_units().size() > 0:
-						selection_box_active = true
-						selection_start = touch_start_pos
+					_start_drag()
 				if selection_box_active:
 					if game_ui:
 						game_ui.update_selection_box(selection_start, event.position)

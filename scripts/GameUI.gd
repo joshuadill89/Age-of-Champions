@@ -36,7 +36,7 @@ const MSG_INFO_TEXT := Color("2f5a1a")    # #186: dark green ink on plain parchm
 const MSG_ERROR_TINT := Color(1.0, 0.84, 0.8)
 var cancel_build_button: Button = null
 var garrison_button: Button = null
-var deselect_button: Button = null  # #216 (D-045): clears the selection; ground taps stay move orders
+var deselect_button: Button = null  # #216 (D-046): clears the selection; ground taps stay move orders
 var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
@@ -619,7 +619,7 @@ func _ungarrison_all(building):
 	if building.has_method("ungarrison_all"):
 		building.ungarrison_all()
 
-# #216 (D-045): a Deselect button on the selection panel. A tap on the ground is a move order while units are
+# #216 (D-046): a Deselect button on the selection panel. A tap on the ground is a move order while units are
 # selected, so this is the way to clear the selection. It sits outside the panel's top-right corner (single
 # unit or building: top-left info panel) or above the right end of the bottom group bar, so it never covers
 # a panel button, and it shows only while something is selected.

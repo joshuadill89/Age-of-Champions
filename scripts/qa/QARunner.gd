@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2932,7 +2932,7 @@ func scenario_raid_timing():
 	check(gap >= 85.0 and gap <= 95.0, "REQ-ENEMY-01", "second goblin wave ~90 s after the first (gap %.1f s)" % gap)
 
 ## More touch-target coverage (D-015, #2): champion role/stance, Barracks training, group panel, Cancel Build, game over.
-# ─── #216 (D-045, REQ-CORE-02): Deselect button on the selection panel ───
+# ─── #216 (D-046, REQ-CORE-02): Deselect button on the selection panel ───
 ## The Deselect button shows while something is selected, is on screen, touch-sized and clear of every other
 ## button and panel; tapping it empties the selection and hides the panels.
 func _check_deselect_button(where: String) -> BaseButton:
@@ -2987,7 +2987,7 @@ func scenario_deselect_button():
 		if await _check_deselect_button("champion"):
 			await snap("deselect_champion")
 			await _tap_deselect("champion")
-	# A tap on the ground with a unit selected stays a move order (D-045).
+	# A tap on the ground with a unit selected stays a move order (D-046).
 	await tap_world(ks[0].global_position)
 	var ground := walkable_spot(ks[0].global_position, 140, 260)
 	await tap_world(ground)
@@ -6418,3 +6418,71 @@ func scenario_goblin_attack_animation():
 		target.queue_free()
 		gm.update_population(-1)
 		await frames(2)
+
+## Holds one finger still for `hold_s` seconds of real time (Main.gd times a long-press in real time),
+## then drags it to `to` and lifts it.
+func long_press_drag(from: Vector2, to: Vector2, hold_s := 0.6, steps := 8):
+	settle_camera()
+	touch(from, true)
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(hold_s * 1000.0):
+		await frames(1)
+	var armed: bool = ui.selection_box.visible
+	var prev := from
+	for i in range(1, steps + 1):
+		var p := from.lerp(to, float(i) / steps)
+		drag(0, p, p - prev)
+		prev = p
+		await frames(1)
+	touch(to, false)
+	await frames(2)
+	return armed
+
+func scenario_long_press_box_select():
+	## #217 (D-045, REQ-CORE-02): hold a finger still ~0.4 s, then drag: the selection box selects the units
+	## in it even with nothing selected. A long-press with no drag is not a tap.
+	Engine.time_scale = 1.0  # keep the villagers where they are during the gesture
+	var tc := town_center()
+	var vs = get_tree().get_nodes_in_group("villagers")
+	var v = vs[0]
+	var other = vs[1]
+	v.global_position = walkable_spot(tc.global_position, 260, 420)
+	other.global_position = v.global_position + Vector2(400, 0)
+	gm._deselect_all()
+	camera.position = v.global_position
+	await frames(2)
+	settle_camera()
+	var cam_before := camera.position
+	var vp := world_to_screen(v.global_position)
+	var box := Vector2(110, 110) * camera.zoom
+	var armed = await long_press_drag(vp - box, vp + box)
+	check(armed, "REQ-CORE-02", "holding a finger still shows the selection-box marker (long-press armed)")
+	var sel: Array = gm.get_selected_units()
+	check(sel.has(v), "REQ-CORE-02", "long-press then drag with nothing selected selects the unit in the box (selected=%s)" % str(sel))
+	check(not sel.has(other), "REQ-CORE-02", "the box does not select a unit outside it")
+	check(camera.position.distance_to(cam_before) < 1.0, "REQ-CORE-02", "long-press then drag does not pan the camera")
+	check(not ui.selection_box.visible, "REQ-CORE-02", "the selection box hides when the finger lifts")
+	# A long-press on a unit with no drag is not a tap: nothing gets selected.
+	gm._deselect_all()
+	settle_camera()
+	vp = world_to_screen(v.global_position)
+	await long_press_drag(vp, vp, 0.6, 1)
+	check(gm.get_selected_units().is_empty(), "REQ-CORE-02",
+		"a long-press without a drag does not count as a tap (selected=%s)" % str(gm.get_selected_units()))
+	check(not ui.selection_box.visible, "REQ-CORE-02", "the long-press marker hides when the finger lifts")
+	Engine.time_scale = speed
+
+func scenario_quick_drag_pans():
+	## #217 (D-045, REQ-CORE-02): a quick one-finger drag with nothing selected still pans the map.
+	var tc := town_center()
+	gm._deselect_all()
+	camera.position = tc.global_position
+	await frames(2)
+	settle_camera()
+	var cam_before := camera.position
+	var vs := get_viewport().get_visible_rect().size
+	await swipe(vs / 2.0, vs / 2.0 + Vector2(-240, -120))
+	var moved := camera.position - cam_before
+	check(moved.x > 100.0 and moved.y > 50.0, "REQ-CORE-02", "a quick drag with nothing selected pans the camera (moved %s)" % str(moved))
+	check(gm.get_selected_units().is_empty(), "REQ-CORE-02", "a quick drag with nothing selected selects nothing")
+	check(not ui.selection_box.visible, "REQ-CORE-02", "no selection box after a quick drag")
