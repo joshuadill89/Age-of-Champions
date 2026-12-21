@@ -6,15 +6,15 @@ usage: tools/ui/gen_parchment.py [OUTDIR]   (default assets/ui/theme)
   hscroll.png  the same turned sideways (rolls at the left and right ends) for toasts and thin bars
   hbar.png     plain sideways scroll for the resource bar: no dark lines behind the text
   button_normal/pressed/disabled.png  parchment buttons
-Margins used by tools/ui/build_theme.gd: scroll 36 (left/right) x 48 (top/bottom); hscroll 48 x 36.
+Margins used by tools/ui/build_theme.gd: scroll 36 (left/right) x 40 (top/bottom); hscroll 40 x 36.
 """
 import sys, math, random
 from PIL import Image
 out = sys.argv[1] if len(sys.argv) > 1 else "assets/ui/theme"; S = 2
 W, H = 124, 152            # source pixels
-ML, MT = 18, 24          # 9-slice margins (source px): left/right, top/bottom
+ML, MT = 18, 20          # 9-slice margins (source px): left/right, top/bottom
 PX, PY = W - 2*ML, H - 2*MT   # centre size = noise period, so tiles join seamlessly
-RH, INS = 16, 5          # roll height, sheet inset from the roll ends
+RH, INS = 12, 5          # roll height, sheet inset from the roll ends
 
 def h(ix, iy, seed):     # periodic integer hash -> [0,1)
     ix %= 997; iy %= 991
@@ -79,9 +79,9 @@ def make(plain=False):
             px[x, RH] = shade(paper(x, RH), 2) + (255,)
             px[x, H-RH-1] = shade(paper(x, H-RH-1), 1) + (255,)
     # rolls (wider than the sheet), cylinder shading + texture
-    band = [OUT, (150, 112, 64), (196, 160, 108), (236, 214, 166), (250, 238, 206), (246, 232, 196), (238, 220, 178),
-            (228, 204, 156), (216, 188, 136), (204, 170, 116), (190, 154, 100), (174, 136, 84), (156, 116, 68),
-            (134, 96, 54), (108, 72, 38), OUT]
+    band = [OUT, (170, 130, 80), (236, 214, 166), (250, 238, 206), (242, 226, 186), (230, 206, 158),
+            (216, 188, 136), (200, 164, 110), (180, 142, 88), (156, 116, 68), (120, 82, 44), OUT]
+    assert len(band) == RH
     def roll(y0, flip):
         rows = band[::-1] if flip else band
         for i, c in enumerate(rows):
@@ -134,10 +134,6 @@ def button(base, seed):
             bp[x, 1+i] = c + (255,); bp[x, 14-i] = c + (255,)
         for y in range(1+i, 15-i):
             bp[1+i, y] = c + (255,); bp[14-i, y] = c + (255,)
-    for x in range(4, 12):
-        bp[x, 4] = (150, 105, 60, 255); bp[x, 11] = (150, 105, 60, 255)
-    for y in range(4, 12):
-        bp[4, y] = (150, 105, 60, 255); bp[11, y] = (150, 105, 60, 255)
     return b.resize((64, 64), Image.NEAREST)
 
 for name, base in (("normal", (214, 178, 120)), ("pressed", (170, 128, 74)), ("disabled", (176, 166, 146))):

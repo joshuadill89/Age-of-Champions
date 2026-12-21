@@ -18,17 +18,17 @@ func _init():
 	t.default_font_size = 16
 
 	# Panels: parchment sheet between two rolls.
-	var scroll := _box("scroll.png", 36, 48)
-	_content(scroll, 34, 42, 34, 40)
+	var scroll := _box("scroll.png", 36, 40)
+	_content(scroll, 34, 28, 34, 22)
 	t.set_stylebox("panel", "PanelContainer", scroll)
 	t.set_stylebox("panel", "Panel", scroll)
 	# Sideways scroll (rolls at the ends) for toasts, the spell aim banner and the bottom group bar.
-	var hscroll := _box("hscroll.png", 48, 36)
-	_content(hscroll, 52, 20, 52, 20)
+	var hscroll := _box("hscroll.png", 40, 36)
+	_content(hscroll, 46, 12, 46, 12)
 	_variation(t, "HScroll", "PanelContainer", hscroll)
 	# Resource bar: plain parchment, rolls at the ends, no dark lines behind the text.
-	var bar := _box("hbar.png", 48, 20)
-	_content(bar, 56, 6, 56, 6)
+	var bar := _box("hbar.png", 40, 20)
+	_content(bar, 50, 6, 50, 6)
 	_variation(t, "ResourceBar", "PanelContainer", bar)
 	# Drag-selection rectangle keeps the plain translucent box (tinted green by the node's modulate).
 	var sel := StyleBoxFlat.new()

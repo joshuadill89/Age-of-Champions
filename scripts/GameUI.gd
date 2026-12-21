@@ -29,10 +29,11 @@ var resource_msg_label: Label = null
 var resource_msg_panel: PanelContainer = null
 var _resource_msg_serial := 0
 # #181: error messages (red) and success/info messages (gold, like the save dialog) look different.
-var resource_msg_style_error: StyleBoxFlat = null
-var resource_msg_style_info: StyleBoxFlat = null
-const MSG_ERROR_TEXT := Color(1, 0.4, 0.4)
-const MSG_INFO_TEXT := Color(1, 0.94, 0.78)
+var resource_msg_style_error: StyleBox = null
+var resource_msg_style_info: StyleBox = null
+const MSG_ERROR_TEXT := Color("8b1a10")   # #186: dark red ink on reddened parchment
+const MSG_INFO_TEXT := Color("2f5a1a")    # #186: dark green ink on plain parchment
+const MSG_ERROR_TINT := Color(1.0, 0.84, 0.8)
 var cancel_build_button: Button = null
 var garrison_button: Button = null
 var _is_in_build_mode: bool = false
@@ -578,20 +579,20 @@ func _add_upgrade_ui(building, to_add: Array, actions: Array):
 ## #186: the Upgrade cost sits on its own smaller line under the title, wrapping to at most two lines,
 ## so it fits inside the button on a phone.
 const COST_FONT := 11
-const COST_LINES_H := 30
+const COST_LINES_H := 26
 func _add_cost_line(btn: Button, cost_txt: String) -> void:
-	btn.custom_minimum_size.y = TOUCH_MIN + COST_LINES_H
+	btn.custom_minimum_size.y = TOUCH_MIN + 16
 	var lbl := Label.new()
 	lbl.name = "CostLine"
 	lbl.text = cost_txt
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.add_theme_font_size_override("font_size", COST_FONT)
-	lbl.add_theme_constant_override("line_spacing", -2)
+	lbl.add_theme_constant_override("line_spacing", -3)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.anchor_left = 0.0; lbl.anchor_right = 1.0; lbl.anchor_top = 1.0; lbl.anchor_bottom = 1.0
-	lbl.offset_left = 8; lbl.offset_right = -8
-	lbl.offset_top = -COST_LINES_H - 8; lbl.offset_bottom = -6
+	lbl.offset_left = 14; lbl.offset_right = -14
+	lbl.offset_top = -COST_LINES_H - 6; lbl.offset_bottom = -4
 	btn.add_child(lbl)
 	btn.ready.connect(func():  # themed styleboxes are known once the button is in the tree
 		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
@@ -862,25 +863,22 @@ func _create_resource_msg():
 	resource_msg_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	resource_msg_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resource_msg_panel.z_index = 50
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.12, 0.02, 0.02, 0.9)
-	sb.border_color = Color(1, 0.3, 0.3)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(12)
+	# #186: both kinds are sideways parchment scrolls. Errors: reddened parchment and dark red ink;
+	# info/success (#181): plain parchment and dark green ink, so the two stay easy to tell apart.
+	resource_msg_panel.theme_type_variation = &"HScroll"
+	resource_msg_panel.custom_minimum_size.y = 72  # tall enough for the scroll's rolled ends
+	var scroll: StyleBox = ThemeDB.get_project_theme().get_stylebox("panel", "HScroll")
+	var sb: StyleBox = scroll.duplicate()
+	if sb is StyleBoxTexture:
+		sb.modulate_color = MSG_ERROR_TINT
 	resource_msg_style_error = sb
-	# Info/success: the save dialog's dark panel and gold border (SaveLoadDialog.gd).
-	resource_msg_style_info = sb.duplicate()
-	resource_msg_style_info.bg_color = Color(0.1, 0.11, 0.14, 0.92)
-	resource_msg_style_info.border_color = Color(0.949, 0.757, 0.306)
+	resource_msg_style_info = scroll.duplicate()
 	resource_msg_panel.add_theme_stylebox_override("panel", sb)
 	resource_msg_panel.visible = false
 	add_child(resource_msg_panel)
 	resource_msg_label = Label.new()
 	resource_msg_label.add_theme_font_size_override("font_size", 22)
 	resource_msg_label.add_theme_color_override("font_color", MSG_ERROR_TEXT)
-	resource_msg_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	resource_msg_label.add_theme_constant_override("outline_size", 4)
 	resource_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	resource_msg_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resource_msg_panel.add_child(resource_msg_label)
@@ -1096,6 +1094,7 @@ const SPELL_DIM := Color(0.62, 0.62, 0.62)
 ## an icon file still gets a text-only button. Rows are as tall as the icon.
 const SPELL_ICON_DIR := "res://assets/ui/spell_icons/"
 const SPELL_ROW_H := 64
+const PANEL_SPELL_ROW_H := 56  # #186: a little shorter in building panels so they fit under the parchment rolls
 const SPELL_DRAG_DEADZONE := 12.0  # px a finger moves before a touch on the list scrolls it instead of tapping
 var _spell_icons := {}  # "id" / "id:grey" -> Texture2D (or null when the spell has no icon)
 var _spell_drag_index := -1        # touch that started on the Spells list, or -1
@@ -1159,6 +1158,7 @@ func _create_spell_ui():
 	aim_banner = PanelContainer.new()
 	aim_banner.name = "SpellAimBanner"
 	aim_banner.theme_type_variation = &"HScroll"
+	aim_banner.custom_minimum_size.y = 72
 	aim_banner.anchor_left = 0.5
 	aim_banner.anchor_right = 0.5
 	aim_banner.offset_top = 112
@@ -1239,7 +1239,7 @@ func _spell_icon(id: String, grey: bool) -> Texture2D:
 	_spell_icons[key] = tex
 	return tex
 
-func _make_spell_button(id: String) -> Button:
+func _make_spell_button(id: String, row_h := SPELL_ROW_H) -> Button:
 	var b := Button.new()
 	b.name = "Spell_" + id
 	b.set_meta("spell_id", id)
@@ -1248,7 +1248,7 @@ func _make_spell_button(id: String) -> Button:
 	_readable_when_disabled(b)
 	if _spell_icon(id, false):
 		# D-033: icon flush left, filling the row's height; the name sits beside it.
-		b.custom_minimum_size.y = SPELL_ROW_H
+		b.custom_minimum_size.y = row_h
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var icon := TextureRect.new()
@@ -1256,7 +1256,7 @@ func _make_spell_button(id: String) -> Button:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_SCALE
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		icon.size = Vector2(SPELL_ROW_H, SPELL_ROW_H)
+		icon.size = Vector2(row_h, row_h)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(icon)
 		var secs := Label.new()  # seconds left, over the greyed icon while the spell cools down
@@ -1273,7 +1273,7 @@ func _make_spell_button(id: String) -> Button:
 		b.ready.connect(func():  # themed styleboxes are known once the button is in the tree
 			for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 				var sb: StyleBox = b.get_theme_stylebox(st).duplicate()
-				sb.content_margin_left = SPELL_ROW_H + 10
+				sb.content_margin_left = row_h + 10
 				b.add_theme_stylebox_override(st, sb), CONNECT_ONE_SHOT)
 	b.add_to_group("spell_buttons")
 	b.pressed.connect(func(): _on_spell_button(id))
@@ -1387,4 +1387,4 @@ func _add_building_spell_buttons(building, btype: int, actions: Array):
 	lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 	actions.append(lbl)
 	for id in ids:
-		actions.append(_make_spell_button(id))
+		actions.append(_make_spell_button(id, PANEL_SPELL_ROW_H))
