@@ -47,7 +47,8 @@ var _spells_sig := "?"  # unlocked spells the list was built for; "?" = rebuild
 
 # D-015 / REQ-CORE-02: every button at least 48 px at 1280x720; button text at least 12.
 const TOUCH_MIN := 48
-const BTN_FONT := 12
+const BTN_FONT := 14  # #186: Cinzel needs 14 px to stay readable on a phone
+const SMALL_FONT := 14  # smallest panel text (#186)
 # #57: the resource bar starts inside the phone's safe area (camera cutout, rounded corners) plus padding.
 const BAR_PAD := 16
 const BAR_GAP := 32
@@ -98,9 +99,10 @@ func apply_safe_area():
 
 func layout_resource_bar(left_inset: float, right_inset: float):
 	var bar: PanelContainer = $ResourceBar
+	bar.remove_theme_stylebox_override("panel")  # start from the theme's bar (#186), not a previous inset
 	var sb: StyleBox = bar.get_theme_stylebox("panel").duplicate()
-	sb.content_margin_left = left_inset + BAR_PAD
-	sb.content_margin_right = right_inset + BAR_PAD
+	sb.content_margin_left = left_inset + maxf(BAR_PAD, sb.content_margin_left)
+	sb.content_margin_right = right_inset + maxf(BAR_PAD, sb.content_margin_right)
 	bar.add_theme_stylebox_override("panel", sb)
 	$ResourceBar/HBoxContainer.add_theme_constant_override("separation", BAR_GAP)
 	pause_button.offset_left = -88 - right_inset
@@ -268,7 +270,7 @@ func _build_building_buttons(building):
 
 	var status_lbl = Label.new()
 	status_lbl.name = "ConstructionLbl"
-	status_lbl.add_theme_font_size_override("font_size", 11)
+	status_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 	if bstate == 1:
 		var pct = int(float(building.health) / float(building.max_health) * 100.0)
 		status_lbl.text = "Construction: %d%%" % pct
@@ -283,7 +285,7 @@ func _build_building_buttons(building):
 			var gcount = garr.size() if garr != null else 0
 			var g_lbl = Label.new()
 			g_lbl.text = "Garrison: %d/%d" % [gcount, max_g]
-			g_lbl.add_theme_font_size_override("font_size", 11)
+			g_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 			to_add.append(g_lbl)
 			if gcount > 0:
 				var ug = Button.new()
@@ -299,7 +301,7 @@ func _build_building_buttons(building):
 					if child.get_resource_key() == "food":
 						var fl = Label.new()
 						fl.text = "Food remaining: %d" % child.current_amount
-						fl.add_theme_font_size_override("font_size", 11)
+						fl.add_theme_font_size_override("font_size", SMALL_FONT)
 						to_add.append(fl)
 						break
 
@@ -315,7 +317,7 @@ func _build_building_buttons(building):
 				var prog_lbl = Label.new()
 				prog_lbl.name = "TrainingLbl"
 				prog_lbl.text = "Training villager... %.1fs" % timer_node.time_left
-				prog_lbl.add_theme_font_size_override("font_size", 11)
+				prog_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 				actions.append(prog_lbl)
 				var prog_bar = ProgressBar.new()
 				prog_bar.name = "TrainingBar"
@@ -374,7 +376,7 @@ func _add_military_training_buttons(building, btype: int, to_add: Array):
 	var max_champions = 5
 	var count_lbl = Label.new()
 	count_lbl.text = "Champions trained: %d/%d" % [trained, max_champions]
-	count_lbl.add_theme_font_size_override("font_size", 10)
+	count_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 	to_add.append(count_lbl)
 
 	# Check if training in progress
@@ -384,7 +386,7 @@ func _add_military_training_buttons(building, btype: int, to_add: Array):
 		var prog_lbl = Label.new()
 		prog_lbl.name = "TrainingLbl"
 		prog_lbl.text = "Training %s... %.1fs" % [which_class, timer_node.time_left]
-		prog_lbl.add_theme_font_size_override("font_size", 10)
+		prog_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 		to_add.append(prog_lbl)
 		var prog_bar = ProgressBar.new()
 		prog_bar.name = "TrainingBar"
@@ -528,13 +530,13 @@ func _add_upgrade_ui(building, to_add: Array, actions: Array):
 	var lv_lbl = Label.new()
 	lv_lbl.name = "BuildingLevelLbl"
 	lv_lbl.text = "Level %d/%d" % [building.level, building.MAX_LEVEL]
-	lv_lbl.add_theme_font_size_override("font_size", 11)
+	lv_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 	to_add.append(lv_lbl)  # status line
 	if building.is_upgrading():
 		var prog_lbl = Label.new()
 		prog_lbl.name = "UpgradeLbl"
 		prog_lbl.text = "Upgrading to Lv%d... %.0fs" % [building.level + 1, max(building.upgrade_time_left, 0.0)]
-		prog_lbl.add_theme_font_size_override("font_size", 11)
+		prog_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 		actions.append(prog_lbl)
 		var bar = ProgressBar.new()
 		bar.name = "UpgradeBar"
@@ -547,15 +549,16 @@ func _add_upgrade_ui(building, to_add: Array, actions: Array):
 		return
 	var cost = building.get_upgrade_cost()
 	var reason = building.upgrade_block_reason()
-	var txt = "Upgrade Lv%d→%d\n%s" % [building.level, building.level + 1, _cost_text(cost)]
+	var cost_txt: String = _cost_text(cost)
 	var need = building.get_upgrade_champions_needed()
 	if need > 0:
-		txt += ", %d champions" % need
+		cost_txt += ", %d champions" % need
 	var up = Button.new()
 	up.name = "UpgradeButton"
-	up.text = txt
+	up.text = "Upgrade Lv%d→%d" % [building.level, building.level + 1]
 	up.custom_minimum_size = Vector2(180, TOUCH_MIN)
 	up.add_theme_font_size_override("font_size", BTN_FONT)
+	_add_cost_line(up, cost_txt)
 	up.disabled = reason != ""
 	up.tooltip_text = reason
 	_readable_when_disabled(up)
@@ -564,8 +567,34 @@ func _add_upgrade_ui(building, to_add: Array, actions: Array):
 	if reason.begins_with("Needs"):
 		var why = Label.new()
 		why.text = reason
-		why.add_theme_font_size_override("font_size", 10)
+		why.add_theme_font_size_override("font_size", SMALL_FONT)
 		actions.append(why)
+
+## #186: the Upgrade cost sits on its own smaller line under the title, wrapping to at most two lines,
+## so it fits inside the button on a phone.
+const COST_FONT := 11
+const COST_LINES_H := 30
+func _add_cost_line(btn: Button, cost_txt: String) -> void:
+	btn.custom_minimum_size.y = TOUCH_MIN + COST_LINES_H
+	var lbl := Label.new()
+	lbl.name = "CostLine"
+	lbl.text = cost_txt
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_size_override("font_size", COST_FONT)
+	lbl.add_theme_constant_override("line_spacing", -2)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.anchor_left = 0.0; lbl.anchor_right = 1.0; lbl.anchor_top = 1.0; lbl.anchor_bottom = 1.0
+	lbl.offset_left = 8; lbl.offset_right = -8
+	lbl.offset_top = -COST_LINES_H - 8; lbl.offset_bottom = -6
+	btn.add_child(lbl)
+	btn.ready.connect(func():  # themed styleboxes are known once the button is in the tree
+		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var sb: StyleBox = btn.get_theme_stylebox(st).duplicate()
+			sb.content_margin_bottom += COST_LINES_H  # title text sits above the cost line
+			btn.add_theme_stylebox_override(st, sb)
+		lbl.add_theme_color_override("font_color", btn.get_theme_color("font_disabled_color" if btn.disabled else "font_color")),
+		CONNECT_ONE_SHOT)
 
 func _upgrade_building(building):
 	if not is_instance_valid(building):
@@ -591,7 +620,7 @@ func _show_group_panel(units: Array):
 		var uname_raw = unit.get_property("unit_name") if unit.has_method("get_property") else null
 		n.text = str(uname_raw) if uname_raw != null else str(unit.name)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		n.add_theme_font_size_override("font_size", 10)
+		n.add_theme_font_size_override("font_size", SMALL_FONT)
 		c.add_child(n)
 		var hp = ProgressBar.new()
 		hp.max_value = unit.get_property("max_health") if unit.has_method("get_property") else 100
@@ -713,13 +742,13 @@ func _create_build_panel():
 
 	var title = Label.new()
 	title.text = "Build"
-	title.add_theme_font_size_override("font_size", 12)
+	title.add_theme_font_size_override("font_size", SMALL_FONT)
 	vbox.add_child(title)
 
 	# Civilian buildings
 	var civ_lbl = Label.new()
 	civ_lbl.text = "Civilian"
-	civ_lbl.add_theme_font_size_override("font_size", 10)
+	civ_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 	civ_lbl.modulate = Color(0.7, 0.9, 0.7)
 	vbox.add_child(civ_lbl)
 
@@ -745,7 +774,7 @@ func _create_build_panel():
 	# Military buildings
 	var mil_lbl = Label.new()
 	mil_lbl.text = "Military (30W+30S)"
-	mil_lbl.add_theme_font_size_override("font_size", 10)
+	mil_lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 	mil_lbl.modulate = Color(0.9, 0.8, 0.7)
 	vbox.add_child(mil_lbl)
 
@@ -1022,9 +1051,9 @@ func _update_building_live(building):
 			var pct = int(float(building.health) / float(building.max_health) * 100.0)
 			status_lbl.text = "Construction: %d%%" % pct
 
-# Disabled panel buttons keep their text readable on a phone (owner playtest): a light grey
-# instead of the theme's faint default, so the cost and label can still be read.
-const DISABLED_TEXT := Color(0.80, 0.80, 0.76)
+# Disabled panel buttons keep their text readable on a phone (owner playtest): dark ink on the greyed
+# parchment button (#186) instead of a faint default, so the cost and label can still be read.
+const DISABLED_TEXT := Color("4a3826")
 func _readable_when_disabled(btn: Button) -> void:
 	btn.add_theme_color_override("font_disabled_color", DISABLED_TEXT)
 
@@ -1115,6 +1144,7 @@ func _create_spell_ui():
 
 	aim_banner = PanelContainer.new()
 	aim_banner.name = "SpellAimBanner"
+	aim_banner.theme_type_variation = &"HScroll"
 	aim_banner.anchor_left = 0.5
 	aim_banner.anchor_right = 0.5
 	aim_banner.offset_top = 112
@@ -1221,6 +1251,7 @@ func _make_spell_button(id: String) -> Button:
 		secs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		secs.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		secs.add_theme_font_size_override("font_size", 18)
+		secs.add_theme_color_override("font_color", Color("fff6e0"))
 		secs.add_theme_color_override("font_outline_color", Color("161c2e"))
 		secs.add_theme_constant_override("outline_size", 6)
 		secs.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1328,7 +1359,7 @@ func _rebuild_spells_list(sm):
 		var none := Label.new()
 		none.name = "NoSpells"
 		none.text = "No spells yet.\nUpgrade a military building\nto Lv2 to unlock one."
-		none.add_theme_font_size_override("font_size", 12)
+		none.add_theme_font_size_override("font_size", SMALL_FONT)
 		spells_list.add_child(none)
 	for id in ids:
 		spells_list.add_child(_make_spell_button(id))
@@ -1339,7 +1370,7 @@ func _add_building_spell_buttons(building, btype: int, actions: Array):
 		return
 	var lbl := Label.new()
 	lbl.text = "Spells"
-	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_font_size_override("font_size", SMALL_FONT)
 	actions.append(lbl)
 	for id in ids:
 		actions.append(_make_spell_button(id))
