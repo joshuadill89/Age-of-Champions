@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1356,6 +1356,70 @@ func scenario_defensive_stance():
 			if is_instance_valid(n):
 				n.queue_free()
 		await frames(5)
+
+func scenario_defensive_ranged_dps():
+	## #182 (D-020 follow-up, REQ-STANCE-DEF): a ranged DPS on Defensive fires on an
+	## enemy that has targeted it once that enemy is within its attack range, without
+	## waiting to be hit. It still leaves alone an enemy that hasn't targeted it, and
+	## one that has but is out of range. Melee DPS are unchanged. The D-037 step-back
+	## still happens first.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 450)
+	var dir: Vector2 = (spot - tc.global_position).normalized()
+	var archer = _qa_champion(spot, Champion.ChampionClass.ARCHER)
+	await frames(3)
+	archer.set_role("DPS")
+	archer.set_stance("Defensive")
+	archer.max_health = 100000.0; archer.health = 100000.0
+	var g = _qa_dummy_goblin(spot + dir * archer.attack_range * 0.8)
+	await frames(5)
+	var ghp0: float = g.health
+	await wait(3.0)
+	check(g.health >= ghp0, "REQ-STANCE-DEF",
+		"Defensive ranged DPS leaves an enemy in range that hasn't targeted it alone (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	g.global_position = archer.global_position + dir * archer.attack_range * 1.3
+	g.current_target = archer
+	await wait(3.0)
+	check(g.health >= ghp0, "REQ-STANCE-DEF",
+		"Defensive ranged DPS doesn't chase an enemy that targets it from outside its attack range (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	var ahp0: float = archer.health
+	g.global_position = archer.global_position + dir * archer.attack_range * 0.8
+	var ok := await wait_until(func(): return g.health < ghp0, 5.0)
+	await snap("defensive_ranged_dps_fires")
+	check(ok and archer.health >= ahp0, "REQ-STANCE-DEF",
+		"Defensive ranged DPS fires on an enemy that targets it once it is in range, without being hit (goblin HP %.0f -> %.0f, archer HP %.0f -> %.0f)" % [ghp0, g.health, ahp0, archer.health])
+	g.queue_free()
+	await frames(3)
+	# D-037: a goblin that targets it from within ~60 px: it steps back first, then fires.
+	archer.current_target = null
+	if archer.state == Champion.State.ATTACKING:
+		archer.set_state(Champion.State.IDLE)
+	g = _qa_dummy_goblin(archer.global_position + Vector2(40, 0))
+	g.current_target = archer
+	ghp0 = g.health
+	var stepped := await wait_until(func(): return archer.global_position.distance_to(g.global_position) >= archer.attack_range * 0.7, 8.0)
+	check(stepped, "REQ-ROLE-DPS",
+		"Defensive ranged DPS still steps back from a goblin that targets it within 60 px (now %d px, range %d)" % [int(archer.global_position.distance_to(g.global_position)), int(archer.attack_range)])
+	ok = await wait_until(func(): return g.health < ghp0, 5.0)
+	check(ok, "REQ-STANCE-DEF", "after stepping back it fires on that goblin (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	g.queue_free()
+	archer.queue_free()
+	await frames(3)
+	# Melee DPS on Defensive still waits to be hit.
+	var k = _qa_champion(spot, Champion.ChampionClass.KNIGHT)
+	await frames(3)
+	k.set_role("DPS")
+	k.set_stance("Defensive")
+	k.max_health = 100000.0; k.health = 100000.0
+	g = _qa_dummy_goblin(spot + dir * k.attack_range * 0.8)
+	g.current_target = k
+	ghp0 = g.health
+	await wait(3.0)
+	check(g.health >= ghp0, "REQ-STANCE-DEF",
+		"Defensive melee DPS still waits to be hit by an enemy that targets it (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	g.queue_free()
+	k.queue_free()
+	await frames(3)
 
 func scenario_other_stances_unchanged():
 	## #75 acceptance: only Defensive changed (D-020). An Aggressive champion still
