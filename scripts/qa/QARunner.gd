@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -3171,6 +3171,109 @@ func _spot_clear_of_enemies(near: Vector2, min_d: float, max_d: float, clear: fl
 				if ok:
 					return p
 	return walkable_spot(near, min_d, max_d)
+
+func scenario_defensive_tank_guard():
+	## #201 (D-020 follow-up, REQ-STANCE-DEF): a Tank-Role champion on Defensive attacks an
+	## enemy that is attacking a player champion, villager or building within 300 px of it.
+	## (The Tank must target the goblin: the Town Center arrows also hit goblins near it.)
+	## It leaves alone an enemy attacking something farther away, and an idle enemy.
+	## Other Roles on Defensive don't guard allies.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 450)
+	var dir: Vector2 = (spot - tc.global_position).normalized()
+	var side: Vector2 = dir.orthogonal()
+	var tank = _qa_champion(spot)
+	await frames(3)
+	tank.set_role("Tank")
+	tank.set_stance("Defensive")
+	tank.max_health = 100000.0; tank.health = 100000.0
+	var ally = _qa_champion(walkable_spot(spot + side * 120.0, 0, 60), Champion.ChampionClass.PRIEST)
+	await frames(3)
+	ally.set_role("Healer")
+	ally.set_stance("Hold")  # stays put, so the distances below hold
+	ally.max_health = 100000.0; ally.health = 100000.0
+	var g = _qa_dummy_goblin(ally.global_position + dir * 30.0)
+	await frames(5)
+	var ghp0: float = g.health
+	# An idle goblin next to the ally: left alone.
+	await wait(3.0)
+	check(g.health >= ghp0 and tank.current_target != g, "REQ-STANCE-DEF",
+		"Defensive Tank leaves an idle enemy near an ally alone (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	# The goblin attacks the ally (within 300 px of the Tank): the Tank engages it.
+	g.current_target = ally
+	g.state = Enemy.State.ATTACK
+	var ok := await wait_until(func(): return tank.current_target == g and g.health < ghp0, 12.0)
+	await snap("defensive_tank_guard_ally")
+	check(ok, "REQ-STANCE-DEF",
+		"Defensive Tank attacks an enemy attacking a champion %d px away (goblin HP %.0f -> %.0f)" % [int(tank.global_position.distance_to(ally.global_position)), ghp0, g.health])
+	g.queue_free()
+	await frames(3)
+	# Same for an enemy attacking a villager near the Tank.
+	tank.current_target = null
+	if tank.state == Champion.State.ATTACKING or tank.state == Champion.State.MOVING:
+		tank.set_state(Champion.State.IDLE)
+	var v = await _qa_villager()
+	await frames(3)
+	v.set_process(false)  # stays put
+	v.max_health = 100000.0; v.health = 100000.0
+	tank.global_position = walkable_spot(v.global_position, 100, 200)
+	await frames(3)
+	g = _qa_dummy_goblin(v.global_position + Vector2(25, 0))
+	g.current_target = v
+	g.state = Enemy.State.ATTACK
+	ghp0 = g.health
+	ok = await wait_until(func(): return tank.current_target == g and g.health < ghp0, 12.0)
+	check(ok, "REQ-STANCE-DEF",
+		"Defensive Tank attacks an enemy attacking a villager %d px away (goblin HP %.0f -> %.0f)" % [int(tank.global_position.distance_to(v.global_position)), ghp0, g.health])
+	g.queue_free()
+	await frames(3)
+	# And for an enemy attacking a building near the Tank.
+	tank.current_target = null
+	if tank.state == Champion.State.ATTACKING or tank.state == Champion.State.MOVING:
+		tank.set_state(Champion.State.IDLE)
+	tank.global_position = walkable_spot(tc.global_position, 150, 250)
+	await frames(3)
+	g = _qa_dummy_goblin(tc.global_position + (tank.global_position - tc.global_position).normalized() * 70.0)
+	g.current_target = tc
+	g.state = Enemy.State.ATTACK
+	ghp0 = g.health
+	ok = await wait_until(func(): return tank.current_target == g and g.health < ghp0, 12.0)
+	check(ok, "REQ-STANCE-DEF",
+		"Defensive Tank attacks an enemy attacking a building %d px away (goblin HP %.0f -> %.0f)" % [int(tank.global_position.distance_to(tc.global_position)), ghp0, g.health])
+	g.queue_free()
+	await frames(3)
+	# An ally attacked farther than 300 px away: the Tank stays out of it.
+	tank.current_target = null
+	if tank.state == Champion.State.ATTACKING or tank.state == Champion.State.MOVING:
+		tank.set_state(Champion.State.IDLE)
+	tank.global_position = walkable_spot(ally.global_position, 380, 500)
+	await frames(3)
+	var tpos: Vector2 = tank.global_position
+	g = _qa_dummy_goblin(ally.global_position + dir * 30.0)
+	g.current_target = ally
+	g.state = Enemy.State.ATTACK
+	ghp0 = g.health
+	await wait(3.0)
+	check(g.health >= ghp0 and tank.current_target != g and tank.global_position.distance_to(tpos) < 20.0, "REQ-STANCE-DEF",
+		"Defensive Tank ignores an enemy attacking an ally %d px away (> 300 px) (goblin HP %.0f -> %.0f)" % [int(tpos.distance_to(ally.global_position)), ghp0, g.health])
+	# A Defensive DPS next to the attacked ally doesn't guard it (only Tanks do).
+	tank.queue_free()
+	var dps = _qa_champion(walkable_spot(ally.global_position, 80, 150))
+	await frames(3)
+	dps.set_role("DPS")
+	dps.set_stance("Defensive")
+	dps.max_health = 100000.0; dps.health = 100000.0
+	dps.current_target = null  # it was a Knight (Tank by default) for the frames before set_role
+	if dps.state == Champion.State.ATTACKING or dps.state == Champion.State.MOVING:
+		dps.set_state(Champion.State.IDLE)
+	ghp0 = g.health
+	await wait(3.0)
+	check(g.health >= ghp0 and dps.current_target != g, "REQ-STANCE-DEF",
+		"Defensive DPS doesn't guard an attacked ally (only Tanks do) (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	for n in [g, dps, ally, v]:
+		if is_instance_valid(n):
+			n.queue_free()
+	await frames(5)
 
 func scenario_defensive_arrows():
 	var tc := town_center()

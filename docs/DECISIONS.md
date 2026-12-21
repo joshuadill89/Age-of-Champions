@@ -82,6 +82,8 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** Option A, **follow the spec**. Defensive champions never start a fight: they only fight back against whoever attacks them, or an enemy the player taps (REQ-STANCE-DEF). The current 1.5× attack-range guard radius goes: #75.
 - **Follow-up (owner, 2026-12-20, in chat, [#182](https://github.com/joshuadill89/Age-of-Champions/issues/182)):** "Ranged DPS in defensive should attack when an enemy has targeted them and they are in range."
   - A **ranged DPS** champion on Defensive fires on an enemy that has targeted it as soon as that enemy is within its attack range, without waiting to be hit. It does not chase it. Melee champions and other Roles are unchanged. The D-037 step-back still comes first.
+- **Follow-up (owner, 2026-12-20, in chat, [#201](https://github.com/joshuadill89/Age-of-Champions/issues/201), from #196):** "Tanks in defensive should also attack enemies that attack other nearby buildings, champions, or villagers."
+  - A **Tank-Role** champion on Defensive engages an enemy that is attacking a player building, champion or villager within **300 px** of the Tank (the same 300 px as "Tank present" in D-037). Other Roles on Defensive are unchanged (apart from #182).
 
 ### D-021: Discovered goblin base in explored fog (owner, 2026-12-13, #74)
 - **Decision:** Option 1. Once discovered, the goblin base **stays drawn, greyed out, in explored fog** (last-seen memory). Enemy units around it stay hidden (REQ-FLOW-04). No code change.

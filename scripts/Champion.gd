@@ -69,6 +69,7 @@ var _stepping_back: bool   = false   # ranged DPS or Healer walking away from a 
 const STEP_BACK_TRIGGER: float = 60.0    # D-037: "about 60 px"
 const HEAL_RANGE: float = 150.0          # a Healer walks to its heal target when farther than this (#180)
 const TANK_NEARBY_RADIUS: float = 300.0  # how close a Tank must be to count as present (D-037)
+const TANK_GUARD_RADIUS: float = 300.0   # a Defensive Tank protects allies within this distance (#201)
 var _ordered_move: bool    = false   # player tapped a spot: walk there, AI waits
 var _ordered_target: Node  = null    # player tapped an enemy: chase and fight it
 var arrival_radius: float     = 36.0
@@ -217,6 +218,9 @@ func _ai_tank():
 				current_target = _find_nearest_enemy(attack_range * 3.0)
 			elif stance != "Defensive":  # Defensive never starts a fight (D-020)
 				current_target = _find_nearest_enemy(attack_range * 1.5)
+			else:
+				# #201 (D-020 follow-up): a Defensive Tank protects what is near it.
+				current_target = _find_enemy_attacking_near(TANK_GUARD_RADIUS)
 		# Switch from building to a threatening unit if one is within attack range
 		elif stance != "Defensive" and current_target != null and current_target.is_in_group("enemy_buildings"):
 			var threat = _find_nearest_enemy(attack_range * 1.2)
@@ -807,6 +811,23 @@ func _find_enemy_targeting_me(max_dist: float) -> Node:
 		if not is_instance_valid(e) or e.get("current_target") != self: continue
 		var d = global_position.distance_to(e.global_position)
 		if d <= closest_dist:
+			closest_dist = d; closest = e
+	return closest
+
+## REQ-STANCE-DEF (#201): the nearest enemy unit that is attacking a player building,
+## champion or villager within `radius` of this champion.
+func _find_enemy_attacking_near(radius: float) -> Node:
+	var closest: Node = null
+	var closest_dist := INF
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if not is_instance_valid(e) or e.get("state") != Enemy.State.ATTACK: continue
+		var victim = e.get("current_target")
+		# Not itself: being attacked is the fight-back rule (D-020), which waits for the hit.
+		if victim == null or victim == self or not is_instance_valid(victim) or not victim is Node2D: continue
+		if not (victim.is_in_group("player_units") or victim.is_in_group("player_buildings")): continue
+		if global_position.distance_to(victim.global_position) > radius: continue
+		var d = global_position.distance_to(e.global_position)
+		if d < closest_dist:
 			closest_dist = d; closest = e
 	return closest
 
