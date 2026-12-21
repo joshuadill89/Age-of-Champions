@@ -66,6 +66,7 @@ var _chase_goal: Vector2 = Vector2.INF
 const CHASE_REPATH_DIST := 32.0
 var is_moving_to_target: bool = false
 var _stepping_back: bool   = false   # ranged DPS or Healer walking away from a goblin (D-037, #180)
+var _fight_back_target: Node = null  # the enemy that last hit this champion while it was its target (REQ-STANCE-DEF, #198)
 const STEP_BACK_TRIGGER: float = 60.0    # D-037: "about 60 px"
 const HEAL_RANGE: float = 150.0          # a Healer walks to its heal target when farther than this (#180)
 const TANK_NEARBY_RADIUS: float = 300.0  # how close a Tank must be to count as present (D-037)
@@ -260,7 +261,9 @@ func _ai_dps():
 		if state == State.ATTACKING:
 			set_state(State.IDLE)
 		return
-	_engage(current_target, stance == "Aggressive")
+	# REQ-STANCE-DEF (#198): on Defensive it closes in on whoever hit it. Goblins stop at their own
+	# attack range (65-150 px), beyond a Rogue's 60 px or a Mage's 140 px, so without closing in it never hit back.
+	_engage(current_target, stance == "Aggressive" or (stance == "Defensive" and current_target == _fight_back_target))
 
 ## Ranged champions (Ranged or Magic damage) fight from a distance.
 func is_ranged() -> bool:
@@ -742,6 +745,8 @@ func take_damage(amount: float, attacker):
 	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
 		if stance == "Aggressive" or (stance == "Defensive" and (current_target == null or not is_instance_valid(current_target))):
 			current_target = attacker
+		if current_target == attacker:
+			_fight_back_target = attacker
 	if health <= 0:
 		# Divine Intervention (REQ-SANC-03): the first champion that would die is restored instead.
 		var sm = game_manager.get("spell_manager") if game_manager else null
