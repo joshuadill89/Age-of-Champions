@@ -10,7 +10,7 @@ func _ready():
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--style="):
 			style = a.substr(8)
-	if not style in ["A", "B", "C", "A2"]:
+	if not style in ["A", "B", "C", "A2", "A3"]:
 		return
 	cfg = {
 		"A": {"font": "Cinzel.ttf", "wght": 700, "text": Color("3b2412"), "btn_text": Color("2e1a0c"), "outline": 0, "oc": Color(0,0,0,0),
@@ -23,6 +23,11 @@ func _ready():
 	# A2: option A on rolled-parchment scrolls (owner's pick, revised).
 	cfg["A2"] = cfg["A"].duplicate()
 	cfg["A2"].merge({"panel": "A2_scroll.png", "hpanel": "A2_hscroll.png", "btn": "A"}, true)
+	# A3: A2 with detailed aged parchment (mottling, stains, creases, ragged burnt edges, spiral roll ends).
+	cfg["A3"] = cfg["A2"].duplicate()
+	cfg["A3"].merge({"panel": "A3_scroll.png", "hpanel": "A3_hscroll.png", "hbar": "A3_hbar.png",
+		"pm": [36, 48, 40, 54, 50], "hm": [48, 36, 54], "two_line_cost": true}, true)
+	cfg["A2"]["hbar"] = "A2_hbar.png"
 	cfg = cfg[style]
 	theme = _build()
 	get_tree().root.theme = theme
@@ -52,10 +57,11 @@ func _build() -> Theme:
 	var panel: StyleBoxTexture
 	if cfg.has("panel"):
 		panel = _tex_box(cfg["panel"], 0, 0)
-		panel.texture_margin_left = 24; panel.texture_margin_right = 24
-		panel.texture_margin_top = 40; panel.texture_margin_bottom = 40
-		panel.content_margin_left = 28; panel.content_margin_right = 28
-		panel.content_margin_top = 46; panel.content_margin_bottom = 42
+		var pm: Array = cfg.get("pm", [24, 40, 28, 46, 42])  # tex L/R, tex T/B, content L/R, content T, content B
+		panel.texture_margin_left = pm[0]; panel.texture_margin_right = pm[0]
+		panel.texture_margin_top = pm[1]; panel.texture_margin_bottom = pm[1]
+		panel.content_margin_left = pm[2]; panel.content_margin_right = pm[2]
+		panel.content_margin_top = pm[3]; panel.content_margin_bottom = pm[4]
 	else:
 		panel = _tex_box(style + "_panel.png", 20, cfg["margin"])
 	for cls in ["PanelContainer", "Panel"]:
@@ -94,14 +100,17 @@ func _restyle(n):
 	if not is_instance_valid(n):
 		return
 	# Readability floor for small labels/buttons (implementation would raise these sizes in GameUI.gd).
-	if (n is Label or n is Button) and n.get_theme_font_size("font_size") < 14:
+	if (n is Label or n is Button) and not n.has_meta("preview_keep_size") and n.get_theme_font_size("font_size") < 14:
 		n.add_theme_font_size_override("font_size", 14)
-	if n is Button and _in_info_panel(n) and n.text.length() > 24:
+	if n is Button and _in_info_panel(n) and cfg.get("two_line_cost", false) and "\n" in n.text:
+		_two_line_button(n)
+	elif n is Button and _in_info_panel(n) and n.text.length() > 24:
 		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # long cost lines wrap inside the button
 		n.add_theme_color_override("font_disabled_color", Color("4a3826"))
 	if n.name == "ResourceBar" and n is PanelContainer and cfg.has("hpanel"):
 		var hb := _hscroll(6)
-		hb.texture = load(P + "A2_hbar.png")  # plain parchment behind the text: no dark border lines (owner)
+		hb.texture = load(P + cfg["hbar"])  # plain parchment behind the text: no dark border lines (owner)
+		hb.texture_margin_top = 20; hb.texture_margin_bottom = 20
 		hb.content_margin_left = 56
 		hb.content_margin_right = 56
 		n.add_theme_stylebox_override("panel", hb)
@@ -154,9 +163,10 @@ func _in_info_panel(n: Node) -> bool:
 ## Sideways scroll (rolls at the left and right ends) for the thin resource bar and the toast.
 func _hscroll(vpad: int) -> StyleBoxTexture:
 	var sb := _tex_box(cfg["hpanel"], 0, 0)
-	sb.texture_margin_left = 40; sb.texture_margin_right = 40
-	sb.texture_margin_top = 24; sb.texture_margin_bottom = 24
-	sb.content_margin_left = 46; sb.content_margin_right = 46
+	var hm: Array = cfg.get("hm", [40, 24, 46])  # tex L/R, tex T/B, content L/R
+	sb.texture_margin_left = hm[0]; sb.texture_margin_right = hm[0]
+	sb.texture_margin_top = hm[1]; sb.texture_margin_bottom = hm[1]
+	sb.content_margin_left = hm[2]; sb.content_margin_right = hm[2]
 	sb.content_margin_top = vpad; sb.content_margin_bottom = vpad
 	return sb
 
@@ -179,3 +189,28 @@ func _wrap_menu_in_scroll(n: Node):
 			inner.add_child(bb)
 	vb.add_child(pc)
 	vb.move_child(pc, max(idx, 0))
+
+## A3 preview: first line at the normal size, the cost line smaller so it fits on two lines.
+func _two_line_button(b: Button):
+	var lines: PackedStringArray = b.text.split("\n", true, 1)
+	var dis := b.disabled
+	b.text = ""
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.offset_left = 14; vb.offset_right = -14; vb.offset_top = 8; vb.offset_bottom = -8
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 0)
+	var col: Color = Color("4a3826") if dis else cfg["btn_text"]
+	for i in lines.size():
+		var l := Label.new()
+		l.text = lines[i]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_theme_font_size_override("font_size", 15 if i == 0 else 11)
+		l.add_theme_color_override("font_color", col)
+		l.set_meta("preview_keep_size", true)
+		vb.add_child(l)
+	b.add_child(vb)
+	b.custom_minimum_size.y = 82
