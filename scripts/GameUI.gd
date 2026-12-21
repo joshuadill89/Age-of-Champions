@@ -36,6 +36,7 @@ const MSG_INFO_TEXT := Color("2f5a1a")    # #186: dark green ink on plain parchm
 const MSG_ERROR_TINT := Color(1.0, 0.84, 0.8)
 var cancel_build_button: Button = null
 var garrison_button: Button = null
+var deselect_button: Button = null  # #216 (D-045): clears the selection; ground taps stay move orders
 var _is_in_build_mode: bool = false
 var _rebuild_target = null
 var _rebuild_frame: int = 0  # Countdown frames before rebuild
@@ -68,6 +69,7 @@ func _ready():
 	game_over_screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	pause_button.pressed.connect(_on_pause_pressed)
+	_create_deselect_button()
 	$PauseMenu/PauseVBox/ResumeButton.pressed.connect(_on_resume_pressed)
 	$PauseMenu/PauseVBox/QuitButton.pressed.connect(_on_quit_pressed)
 	$PauseMenu/PauseVBox/SaveButton.pressed.connect(_on_save_pressed)
@@ -616,6 +618,55 @@ func _ungarrison_all(building):
 	if building.has_method("ungarrison_all"):
 		building.ungarrison_all()
 
+# #216 (D-045): a Deselect button on the selection panel. A tap on the ground is a move order while units are
+# selected, so this is the way to clear the selection. It sits outside the panel's top-right corner (single
+# unit or building: top-left info panel) or above the right end of the bottom group bar, so it never covers
+# a panel button, and it shows only while something is selected.
+const DESELECT_GAP := 6
+
+func _create_deselect_button():
+	deselect_button = Button.new()
+	deselect_button.name = "DeselectButton"
+	deselect_button.text = "Deselect"
+	deselect_button.tooltip_text = "Clear the selection"
+	deselect_button.custom_minimum_size = Vector2(TOUCH_MIN * 2, TOUCH_MIN)
+	deselect_button.add_theme_font_size_override("font_size", BTN_FONT)
+	deselect_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	deselect_button.focus_mode = Control.FOCUS_NONE
+	deselect_button.visible = false
+	deselect_button.pressed.connect(_on_deselect_pressed)
+	add_child(deselect_button)
+
+func _on_deselect_pressed():
+	if game_manager and game_manager.has_method("_deselect_all"):
+		game_manager._deselect_all()
+	deselect_button.visible = false
+
+func _place_deselect_button():
+	if not deselect_button:
+		return
+	var has_sel: bool = game_manager != null and game_manager.get_selected_units().any(func(u): return is_instance_valid(u))
+	var anchor: Control = null
+	if has_sel and info_panel.visible:
+		anchor = info_panel
+	elif has_sel and group_panel.visible:
+		anchor = group_panel
+	deselect_button.visible = anchor != null and not game_over_screen.visible
+	if not deselect_button.visible:
+		return
+	var vs := get_viewport_rect().size
+	var bsize: Vector2 = deselect_button.get_combined_minimum_size()
+	deselect_button.size = bsize
+	var r: Rect2 = anchor.get_global_rect()
+	var pos: Vector2
+	if anchor == info_panel:
+		pos = Vector2(r.end.x + DESELECT_GAP, r.position.y)
+	else:
+		pos = Vector2(r.end.x - bsize.x, r.position.y - bsize.y - DESELECT_GAP)
+	pos.x = clampf(pos.x, 0.0, vs.x - bsize.x)
+	pos.y = clampf(pos.y, 0.0, vs.y - bsize.y)
+	deselect_button.position = pos
+
 const GROUP_CARD_W := 112   # bottom group bar: card width (#195)
 const GROUP_CARD_GAP := 14  # visible gap between cards (#195)
 
@@ -938,6 +989,7 @@ func _show_resource_msg(msg: String, info := false):
 
 func _process(_delta):
 	_update_spell_ui()
+	_place_deselect_button()
 	# Safe panel rebuild using frame countdown
 	if _rebuild_target != null:
 		if _rebuild_frame > 0:

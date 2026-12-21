@@ -204,6 +204,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-044: Building names above the fog (owner, 2026-12-21, in chat, [#211](https://github.com/joshuadill89/Age-of-Champions/issues/211))
 - **Decision:** option 1 (REQ-CORE-02, REQ-FLOW-03/04). Each building's name draws **above the fog**, shaded by its building's **own tile**, the way gold mines are (#82): full colour while that tile is in vision, greyed as a whole while it is only explored, hidden while it is unexplored. Fog never cuts off part of a visible building's name, and an undiscovered enemy building's name (the Goblin Hall) stays hidden.
 
+### D-045: Deselect button (owner, 2026-12-21, in chat, [#216](https://github.com/joshuadill89/Age-of-Champions/issues/216))
+- **Decision:** add a **Deselect** button on the selection panel that clears the current selection (REQ-CORE-02). Owner playtest: "there's no good way to easily unselect a character."
+  - It shows whenever units or a building are selected, in the parchment button style, at least 48 px (D-015), and never covers another panel button: beside the top-right corner of the info panel (one unit or building), or above the right end of the bottom group bar (several units).
+  - A tap on empty ground with units selected **stays a move order**.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
