@@ -1917,9 +1917,14 @@ func _check_world_labels():
 	# Worst case: a unit at the bottom corner of the map (units use z = y/10 + 50).
 	var far: Vector2 = gm.map_generator.tile_to_world(Vector2i(gm.MAP_WIDTH - 1, gm.MAP_HEIGHT - 1))
 	max_unit_z = maxi(max_unit_z, int(far.y / 10) + 50)
+	# Resource nodes (trees, mines, animals) near a name, at their drawn z: a gold mine on an explored-only tile is
+	# raised above the fog (FogOfWar._shade_by_own_tile), so it is included at that z.
+	var nodes: Array = get_tree().get_nodes_in_group("resource_nodes") + get_tree().get_nodes_in_group("gold_deposits")
 	var small: Array[String] = []
 	var low: Array[String] = []
+	var covered: Array[String] = []
 	var n := 0
+	var near := 0
 	for grp in ["player_buildings", "enemy_buildings"]:
 		for b in get_tree().get_nodes_in_group(grp):
 			var lbl = b.get_node_or_null("NameLabel")
@@ -1931,8 +1936,17 @@ func _check_world_labels():
 			var z: int = lbl.z_index + (b.z_index if lbl.z_as_relative else 0)
 			if z <= max_unit_z or z >= 1000:
 				low.append("%s z %d" % [lbl.text, z])
+			var mid: Vector2 = lbl.get_global_rect().get_center()
+			for r in nodes:
+				if not (r is CanvasItem) or not r.is_visible_in_tree() or r.global_position.distance_to(mid) > 160.0:
+					continue
+				near += 1
+				var rz: int = r.z_index + (r.get_parent().z_index if r.z_as_relative and r.get_parent() is CanvasItem else 0)
+				if rz >= z:
+					covered.append("%s under %s z %d" % [lbl.text, r.name, rz])
 	check(n > 0 and small.is_empty(), "REQ-CORE-02", "%d building names on the map use >= %d px text (#195) (too small: %s)" % [n, MIN_BTN_FONT, small])
 	check(n > 0 and low.is_empty(), "REQ-CORE-02", "building names draw above units (z > %d) and under the fog (#195) (wrong: %s)" % [max_unit_z, low])
+	check(covered.is_empty(), "REQ-CORE-02", "building names draw above the %d trees, mines and animals near them (#195) (covered: %s)" % [near, covered])
 
 ## #195: group-bar cards keep a visible gap, and no name is wider than its card.
 func _check_group_cards():
