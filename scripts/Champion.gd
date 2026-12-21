@@ -761,8 +761,8 @@ func take_damage(amount: float, attacker):
 		if attacker.has_method("take_damage"):
 			attacker.take_damage(reflected, self)
 	health -= remaining
-	# #199: a Healer retreats from whoever hit it (see _step_back_from_goblin).
-	if current_role == "Healer" and remaining > 0.0 and attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
+	# #199: a Healer retreats from whoever hit it (see _step_back_from_goblin), even when a shield absorbed the hit.
+	if current_role == "Healer" and amount > 0.0 and attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
 		if _hit_by != attacker:
 			_stepping_back = false  # a new attacker: pick a new spot away from it
 		_hit_by = attacker
