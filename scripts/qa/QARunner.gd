@@ -738,6 +738,7 @@ func _check_not_enough_resources_msg():
 	check(covered.is_empty() and p.z_index > ui.build_panel.z_index, "REQ-CORE-02", "message not behind or under other panels (overlaps %s)" % [covered])
 	var fs := l.get_theme_font_size("font_size")
 	check(fs >= 18, "REQ-CORE-02", "message text large enough for a phone (%d px)" % fs)
+	check(p.get_theme_stylebox("panel") == ui.resource_msg_style_error, "REQ-CORE-02", "not-enough-resources keeps the red error style (#181)")
 	var fg: Color = l.get_theme_color("font_color")
 	var bg: Color = (p.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
 	var lum := func(c: Color): return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
@@ -3403,6 +3404,19 @@ func type_text(text: String):
 		await frames(1)
 
 ## Taps the name field, types `save_name`, taps Save. Returns the dialog's message ("" if it closed).
+## #181: "Game saved" is a success message, so it must not look like an error (red text, red border).
+func _check_saved_msg_style():
+	var p: PanelContainer = ui.resource_msg_panel
+	var l: Label = ui.resource_msg_label
+	if not check(p != null and p.is_visible_in_tree() and l.text.begins_with("Game saved"), "REQ-FLOW-08",
+			"'Game saved' message shown after saving ('%s')" % (l.text if l else "")):
+		return
+	var err_sb: StyleBox = ui.resource_msg_style_error
+	var sb: StyleBox = p.get_theme_stylebox("panel")
+	var fc: Color = l.get_theme_color("font_color")
+	check(sb != err_sb and fc != ui.MSG_ERROR_TEXT and fc.r - fc.g < 0.3, "REQ-FLOW-08",
+		"'Game saved' uses the info style, not the red error style (text %s)" % fc.to_html(false))
+
 func _save_via_dialog(save_name: String) -> String:
 	if not await tap_button("Save Game"):
 		check(false, "REQ-FLOW-08", "Save Game button in the pause menu")
@@ -3632,6 +3646,8 @@ func scenario_save_load():
 		await frames(2)
 	msg = await _save_via_dialog(QA_SAVE)
 	check(msg == "" and SaveGame.exists(QA_SAVE), "REQ-FLOW-08", "saved as '%s' under user:// (message: '%s')" % [QA_SAVE, msg])
+	await snap("game_saved_msg")
+	_check_saved_msg_style()
 	var snap0 := _snapshot()
 	msg = await _save_via_dialog(QA_SAVE)
 	check(msg == "Name already used", "REQ-FLOW-08", "saving under an existing name is refused, not overwritten (#66) (message: '%s')" % msg)
