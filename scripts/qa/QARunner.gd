@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1454,6 +1454,46 @@ func scenario_defensive_stance():
 			if is_instance_valid(n):
 				n.queue_free()
 		await frames(5)
+
+func scenario_defensive_fight_back_all_classes():
+	## #198 (REQ-STANCE-DEF, D-020): every class on Defensive fights back against a goblin that
+	## walks up and attacks it, in every Role that fights (Healers heal instead). The goblin stops
+	## at its own attack range, which is beyond a Rogue's reach (melee goblin 65 px vs 60 px) and a
+	## Mage's or Warlock's (shaman 150 px vs 140 px), so the champion has to close in to hit back.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 450)
+	var dir: Vector2 = (spot - tc.global_position).normalized()
+	for cls in Champion.ChampionClass.values():
+		var probe = _qa_champion(spot, cls)
+		await frames(2)
+		var roles: Array = probe.available_roles.filter(func(r): return r != "Healer")
+		probe.queue_free()
+		gm.update_population(-1)
+		await frames(2)
+		for role in roles:
+			var c = _qa_champion(spot, cls)
+			await frames(2)
+			c.set_role(role)
+			c.set_stance("Defensive")
+			c.max_health = 100000.0; c.health = 100000.0
+			var g = load("res://scripts/Enemy.gd").new()
+			g.enemy_type = Enemy.EnemyType.GOBLIN_SHAMAN if c.is_ranged() else Enemy.EnemyType.GOBLIN
+			main.get_units_layer().add_child(g)
+			g.global_position = spot + dir * (g.attack_range + 50.0)
+			g.max_health = 100000.0; g.health = 100000.0
+			g.current_target = c
+			g.state = Enemy.State.CHASE
+			var ghp0: float = g.health
+			var chp0: float = c.health
+			var ok := await wait_until(func(): return g.health < ghp0, 15.0)
+			check(ok, "REQ-STANCE-DEF",
+				"Defensive %s (%s, range %d) fights back against a %s (range %d) that comes to attack it (champion HP %.0f -> %.0f, goblin HP %.0f -> %.0f, %d px apart)" % [
+					Champion.class_name_from_enum(cls), role, int(c.attack_range), g.unit_name, int(g.attack_range),
+					chp0, c.health, ghp0, g.health, int(c.global_position.distance_to(g.global_position))])
+			g.queue_free()
+			c.queue_free()
+			gm.update_population(-1)
+			await frames(3)
 
 func scenario_defensive_ranged_dps():
 	## #182 (D-020 follow-up, REQ-STANCE-DEF): a ranged DPS on Defensive fires on an
