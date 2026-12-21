@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2099,7 +2099,8 @@ func _check_text_fits(where: String, root: Node = null):
 			bad.append("Upgrade cost takes %d lines" % c.get_line_count())
 	check(n > 0 and bad.is_empty(), "REQ-CORE-02", "%s: all %d texts fit (#186) (overflow: %s)" % [where, n, bad])
 
-## #195: building names on the map use >= 12 px text and draw above every unit (but under the fog).
+## #195: building names on the map use >= 12 px text and draw above every unit; #211: and above the fog, which
+## FogOfWar shades them by their building's own tile instead (scenario fog_building_names).
 func _check_world_labels():
 	var max_unit_z := -4096
 	for grp in ["player_units", "enemy_units"]:
@@ -2117,6 +2118,7 @@ func _check_world_labels():
 	var covered: Array[String] = []
 	var n := 0
 	var near := 0
+	var fog_z: int = gm.fog_of_war.absolute_z(gm.fog_of_war._fog_canvas)
 	for grp in ["player_buildings", "enemy_buildings"]:
 		for b in get_tree().get_nodes_in_group(grp):
 			var lbl = b.get_node_or_null("NameLabel")
@@ -2125,8 +2127,8 @@ func _check_world_labels():
 			n += 1
 			if lbl.get_theme_font_size("font_size") < MIN_BTN_FONT:
 				small.append("%s %d px" % [lbl.text, lbl.get_theme_font_size("font_size")])
-			var z: int = lbl.z_index + (b.z_index if lbl.z_as_relative else 0)
-			if z <= max_unit_z or z >= 1000:
+			var z: int = gm.fog_of_war.absolute_z(lbl)
+			if z <= max_unit_z or z <= fog_z:
 				low.append("%s z %d" % [lbl.text, z])
 			var mid: Vector2 = lbl.get_global_rect().get_center()
 			for r in nodes:
@@ -2137,7 +2139,7 @@ func _check_world_labels():
 				if rz >= z:
 					covered.append("%s under %s z %d" % [lbl.text, r.name, rz])
 	check(n > 0 and small.is_empty(), "REQ-CORE-02", "%d building names on the map use >= %d px text (#195) (too small: %s)" % [n, MIN_BTN_FONT, small])
-	check(n > 0 and low.is_empty(), "REQ-CORE-02", "building names draw above units (z > %d) and under the fog (#195) (wrong: %s)" % [max_unit_z, low])
+	check(n > 0 and low.is_empty(), "REQ-CORE-02", "building names draw above units (z > %d) and above the fog tiles (z > %d) (#195, #211) (wrong: %s)" % [max_unit_z, fog_z, low])
 	check(covered.is_empty(), "REQ-CORE-02", "building names draw above the %d trees, mines and animals near them (#195) (covered: %s)" % [near, covered])
 
 ## #195: group-bar cards keep a visible gap, and no name is wider than its card.
@@ -4556,6 +4558,134 @@ func _gold_mine_shading_ok(dep: Node) -> Dictionary:
 	else:  # in vision or unexplored: as before (full colour, normal depth under the overlay)
 		ok = dep.modulate.is_equal_approx(Color.WHITE) and abs_z < fog_z
 	return {"ok": ok, "state": st, "modulate": dep.modulate, "z": abs_z}
+
+func _name_shading_ok(b: Node) -> Dictionary:
+	## #211 (D-044): how a building's name should look for its building's own tile, and whether it does. It always
+	## draws above the fog tiles; full colour in vision, greyed as a whole while only explored, hidden while unexplored.
+	var fog = gm.fog_of_war
+	var lbl = b.get_node_or_null("NameLabel")
+	if lbl == null:
+		return {"ok": false, "why": "no NameLabel"}
+	var st: int = fog.building_tile_state(b)
+	var z: int = fog.absolute_z(lbl)
+	var fog_z: int = fog.absolute_z(fog._fog_canvas)
+	var ok: bool
+	match st:
+		fog.FOG_VISIBLE:
+			ok = lbl.is_visible_in_tree() and lbl.modulate.is_equal_approx(Color.WHITE) and z > fog_z
+		fog.FOG_EXPLORED:
+			ok = lbl.is_visible_in_tree() and lbl.modulate.is_equal_approx(Color(0.5, 0.5, 0.5, 1.0)) and z > fog_z
+		_:
+			ok = not lbl.is_visible_in_tree()
+	return {"ok": ok, "name": lbl.text, "state": st, "shown": lbl.is_visible_in_tree(), "modulate": lbl.modulate, "z": z, "fog_z": fog_z}
+
+func _all_names_shading_bad() -> Array:
+	var bad: Array = []
+	for grp in ["player_buildings", "enemy_buildings"]:
+		for b in get_tree().get_nodes_in_group(grp):
+			if is_instance_valid(b) and b.get_node_or_null("NameLabel") != null:
+				var r := _name_shading_ok(b)
+				if not r.ok:
+					bad.append(r)
+	return bad
+
+func scenario_fog_building_names():
+	## #211 (D-044), REQ-CORE-02 / REQ-FLOW-03/04: building names draw above the fog, shaded by their building's own
+	## tile, so the fog never cuts off part of a visible building's name. An undiscovered goblin base's name stays
+	## hidden; in vision it is readable; out of vision but explored it is greyed as a whole.
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var tc := town_center()
+	var bases := get_tree().get_nodes_in_group("enemy_base")
+	if not check(fog != null and bases.size() >= 1 and tc != null, "REQ-FLOW-04", "fog of war, a Town Center and a goblin base exist"):
+		return
+	var base = bases[0]
+	var bp: Vector2 = base.global_position
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: goblins hold still so they don't kill the scout or the house
+	await frames(3)
+	# Unexplored: the Goblin Hall's name is hidden with the hall.
+	var r := _name_shading_ok(base)
+	check(r.ok and r.state == fog.FOG_HIDDEN and not r.shown, "REQ-FLOW-03", "an undiscovered goblin base's name stays hidden in black fog (%s)" % str(r))
+	camera.position = bp
+	camera.reset_smoothing()
+	await frames(3)
+	await snap("names_hall_unexplored")
+	# In vision: the Town Center's name, and a house at the edge of the explored area (the case from #211: the
+	# name spans tiles behind it that are unexplored), are drawn in full above the fog.
+	var edge := Vector2.INF
+	var tct: Vector2i = fog._world_to_tile(tc.global_position)
+	for d in range(5, 16):  # clear of the Town Center
+		for dx in range(-d, d + 1):
+			for dy in [-d, d]:
+				for t in [Vector2i(tct.x + dx, tct.y + dy), Vector2i(tct.x + dy, tct.y + dx)]:
+					if t.x < 3 or t.y < 3 or t.x >= fog.map_width or t.y >= fog.map_height:
+						continue
+					if fog.fog_state[t.x][t.y] == fog.FOG_VISIBLE and mg.is_walkable(t) \
+							and fog.fog_state[t.x - 3][t.y - 3] == fog.FOG_HIDDEN:
+						edge = mg.tile_to_world(t)
+						break
+				if edge != Vector2.INF:
+					break
+			if edge != Vector2.INF:
+				break
+		if edge != Vector2.INF:
+			break
+	if check(edge != Vector2.INF, "REQ-CORE-02", "found a seen tile at the edge of the explored area"):
+		var house = await _qa_building_at(Building.BuildingType.HOUSE, edge)
+		if house:
+			await frames(3)
+			r = _name_shading_ok(house)
+			check(r.ok and r.state == fog.FOG_VISIBLE, "REQ-CORE-02", "a house at the edge of the explored area shows its whole name above the fog (#211) (%s)" % str(r))
+			camera.position = edge
+			camera.reset_smoothing()
+			await frames(3)
+			await snap("names_house_edge_of_vision")
+	r = _name_shading_ok(tc)
+	check(r.ok and r.state == fog.FOG_VISIBLE and r.shown, "REQ-CORE-02", "the Town Center's name is drawn in full colour above the fog (#211) (%s)" % str(r))
+	# Scout the hall: in vision its name reads in full.
+	var v = null
+	for u in get_tree().get_nodes_in_group("villagers"):
+		if is_instance_valid(u):
+			v = u
+			break
+	if not check(v != null, "REQ-FLOW-04", "a villager to scout with"):
+		return
+	var home: Vector2 = v.global_position
+	var scout := Vector2.INF
+	for ring in range(40, 160, 10):
+		for a in range(0, 360, 15):
+			var q: Vector2 = bp + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(q)):
+				scout = q
+				break
+		if scout != Vector2.INF:
+			break
+	if not check(scout != Vector2.INF, "REQ-FLOW-04", "found a walkable spot next to the goblin base"):
+		return
+	v.global_position = scout
+	if not check(await wait_until(func(): return fog.is_visible_at(bp), 10.0), "REQ-FLOW-04", "the scout's vision reveals the goblin base"):
+		return
+	await frames(3)
+	r = _name_shading_ok(base)
+	check(r.ok and r.state == fog.FOG_VISIBLE and r.shown, "REQ-CORE-02", "the goblin base's name in vision is drawn in full colour above the fog (#211) (%s)" % str(r))
+	camera.position = bp
+	camera.reset_smoothing()
+	await frames(3)
+	await snap("names_hall_in_vision")
+	# Out of vision but explored: the whole name is greyed like the terrain.
+	v.global_position = home
+	if not check(await wait_until(func(): return not fog.is_visible_at(bp), 10.0), "REQ-FLOW-04", "the goblin base leaves vision once the scout is gone"):
+		return
+	await frames(3)
+	r = _name_shading_ok(base)
+	check(r.ok and r.state == fog.FOG_EXPLORED and r.shown, "REQ-FLOW-04", "the goblin base's name in explored-but-unwatched fog is greyed as a whole (#211) (%s)" % str(r))
+	camera.position = bp
+	camera.reset_smoothing()
+	await frames(3)
+	await snap("names_hall_explored")
+	var bad := _all_names_shading_bad()
+	check(bad.is_empty(), "REQ-CORE-02", "every building name is shaded by its own tile's fog (#211) (wrong: %s)" % str(bad))
 
 func scenario_fog_gold_mine():
 	## #82, REQ-FLOW-04: explored areas with no player unit in vision are grayed (terrain visible). A gold mine on

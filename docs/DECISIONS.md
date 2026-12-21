@@ -201,6 +201,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - XP needed per level (levels 1→2 … 9→10): **50, 100, 175, 275, 400, 550, 750, 1000, 1300** (was 100, 200, 350, 550, 800, 1100, 1500, 2000, 2600). Level 10 stays the cap.
   - XP per hit, kill and heal is unchanged. XP stays stored per Role, so saves keep working.
 
+### D-044: Building names above the fog (owner, 2026-12-21, in chat, [#211](https://github.com/joshuadill89/Age-of-Champions/issues/211))
+- **Decision:** option 1 (REQ-CORE-02, REQ-FLOW-03/04). Each building's name draws **above the fog**, shaded by its building's **own tile**, the way gold mines are (#82): full colour while that tile is in vision, greyed as a whole while it is only explored, hidden while it is unexplored. Fog never cuts off part of a visible building's name, and an undiscovered enemy building's name (the Goblin Hall) stays hidden.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
