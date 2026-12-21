@@ -616,22 +616,31 @@ func _ungarrison_all(building):
 	if building.has_method("ungarrison_all"):
 		building.ungarrison_all()
 
+const GROUP_CARD_W := 112   # bottom group bar: card width (#195)
+const GROUP_CARD_GAP := 14  # visible gap between cards (#195)
+
 func _show_group_panel(units: Array):
 	group_panel.visible = true
 	for child in group_hbox.get_children(): child.queue_free()
+	group_hbox.add_theme_constant_override("separation", GROUP_CARD_GAP)
 	for unit in units:
+		# Every card has the same width; a long name is cut with "…" instead of widening its card (#195).
 		var c = VBoxContainer.new()
-		c.custom_minimum_size = Vector2(60, 70)
+		c.custom_minimum_size = Vector2(GROUP_CARD_W, 70)
 		var n = Label.new()
+		n.name = "UnitName"
 		var uname_raw = unit.get_property("unit_name") if unit.has_method("get_property") else null
 		n.text = str(uname_raw) if uname_raw != null else str(unit.name)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		n.add_theme_font_size_override("font_size", SMALL_FONT)
+		n.clip_text = true
+		n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		n.custom_minimum_size = Vector2(GROUP_CARD_W, 0)
 		c.add_child(n)
 		var hp = ProgressBar.new()
 		hp.max_value = unit.get_property("max_health") if unit.has_method("get_property") else 100
 		hp.value = unit.get_property("health") if unit.has_method("get_property") else 100
-		hp.custom_minimum_size = Vector2(60, 10)
+		hp.custom_minimum_size = Vector2(GROUP_CARD_W, 10)
 		c.add_child(hp)
 		var btn = Button.new()
 		btn.text = "Select"

@@ -8,6 +8,9 @@ const DIR := "res://assets/ui/theme/"
 const TEXT := Color("3b2412")          # dark brown ink on parchment
 const BTN_TEXT := Color("2e1a0c")
 const BTN_DISABLED_TEXT := Color("4a3826")
+const WORLD_LABEL_FONT := 12           # names over the map (#195), the smallest readable size (MIN_BTN_FONT)
+const FIELD_BG := Color("fbf1d6")      # text field: light parchment
+const FIELD_PLACEHOLDER := Color("6e5236")  # faded ink, still >= 4.5:1 on FIELD_BG
 
 func _init():
 	var t := Theme.new()
@@ -57,7 +60,27 @@ func _init():
 	t.set_type_variation("WorldLabel", "Label")
 	t.set_color("font_color", "WorldLabel", Color("f3e3b8"))
 	t.set_color("font_outline_color", "WorldLabel", Color("2a170a"))
-	t.set_constant("outline_size", "WorldLabel", 4)
+	# 12 px with a 3 px outline (#195): at 9 px the outline covered most of the cream fill.
+	t.set_font_size("font_size", "WorldLabel", WORLD_LABEL_FONT)
+	t.set_constant("outline_size", "WorldLabel", 3)
+
+	# Text fields (the save name): a light parchment slip with an inked frame, dark ink text (#195).
+	var le := StyleBoxFlat.new()
+	le.bg_color = FIELD_BG; le.border_color = Color("5a3a1e")
+	le.set_border_width_all(2); le.set_corner_radius_all(3)
+	le.content_margin_left = 12; le.content_margin_right = 12
+	le.content_margin_top = 4; le.content_margin_bottom = 4
+	var le_focus: StyleBoxFlat = le.duplicate()
+	le_focus.border_color = Color("8a5a1c"); le_focus.set_border_width_all(3)
+	t.set_stylebox("normal", "LineEdit", le)
+	t.set_stylebox("focus", "LineEdit", le_focus)
+	t.set_stylebox("read_only", "LineEdit", le)
+	t.set_color("font_color", "LineEdit", TEXT)
+	t.set_color("font_placeholder_color", "LineEdit", FIELD_PLACEHOLDER)
+	t.set_color("caret_color", "LineEdit", TEXT)
+	t.set_color("selection_color", "LineEdit", Color(0.55, 0.36, 0.15, 0.35))
+	t.set_color("font_selected_color", "LineEdit", TEXT)
+	t.set_constant("outline_size", "LineEdit", 0)
 
 	# Health / progress bars: dark leather track, green fill, light numbers with an outline.
 	var pb_bg := StyleBoxFlat.new()
