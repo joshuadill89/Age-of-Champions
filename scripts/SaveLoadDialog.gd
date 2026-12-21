@@ -7,6 +7,7 @@ class_name SaveLoadDialog
 
 const ROW_H := 56
 const FONT := 20
+const MSG_ERROR := Color("8b1a10")  # dark red on parchment (#186)
 
 var _save_cb: Callable    # func(name: String) -> String (error message, "" when saved)
 var _load_cb: Callable    # func(name: String) -> void
@@ -32,13 +33,7 @@ func _init():
 	panel.offset_right = 230
 	panel.offset_top = 24
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.1, 0.11, 0.14, 0.97)
-	sb.border_color = Color(0.949, 0.757, 0.306)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(16)
-	panel.add_theme_stylebox_override("panel", sb)
+	# The theme's parchment scroll (#186).
 	add_child(panel)
 	_vbox = VBoxContainer.new()
 	_vbox.add_theme_constant_override("separation", 10)
@@ -84,7 +79,7 @@ func open_save(on_save: Callable) -> void:
 	_vbox.add_child(name_edit)
 	message = _label("", 18)
 	message.name = "Message"
-	message.add_theme_color_override("font_color", Color(1, 0.45, 0.4))
+	message.add_theme_color_override("font_color", MSG_ERROR)
 	message.visible = false
 	_buttons_row([_button("Save", _confirm_save), _button("Cancel", close)])
 	name_edit.grab_focus.call_deferred()
@@ -128,7 +123,7 @@ func _pick(save_name: String) -> void:
 		if message == null:
 			message = _label("", 18)
 			message.name = "Message"
-			message.add_theme_color_override("font_color", Color(1, 0.45, 0.4))
+			message.add_theme_color_override("font_color", MSG_ERROR)
 		message.text = problem
 		message.visible = true
 		return

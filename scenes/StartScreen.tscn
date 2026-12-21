@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/StartScreen.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://fw58kpb1fo6j" path="res://assets/icon/adaptive_foreground_432.png" id="2"]
@@ -30,62 +30,8 @@ fill_to = Vector2(0, 1)
 atlas = ExtResource("2")
 region = Rect2(148, 88, 140, 224)
 
-[sub_resource type="StyleBoxFlat" id="btn_normal"]
-bg_color = Color(0.231, 0.498, 0.576, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.949, 0.757, 0.306, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-shadow_color = Color(0.165, 0.133, 0.22, 1)
-shadow_offset = Vector2(0, 4)
-
-[sub_resource type="StyleBoxFlat" id="btn_hover"]
-bg_color = Color(0.31, 0.639, 0.69, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(1, 0.945, 0.722, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-shadow_color = Color(0.165, 0.133, 0.22, 1)
-shadow_offset = Vector2(0, 4)
-
-[sub_resource type="StyleBoxFlat" id="btn_pressed"]
-bg_color = Color(0.165, 0.384, 0.451, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.949, 0.757, 0.306, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-shadow_color = Color(0.165, 0.133, 0.22, 1)
-shadow_offset = Vector2(0, 1)
-
 [sub_resource type="Theme" id="menu_theme"]
-Button/colors/font_color = Color(1, 0.957, 0.839, 1)
-Button/colors/font_hover_color = Color(1, 1, 1, 1)
-Button/colors/font_pressed_color = Color(1, 0.945, 0.722, 1)
-Button/colors/font_focus_color = Color(1, 0.957, 0.839, 1)
-Button/colors/font_hover_pressed_color = Color(1, 0.945, 0.722, 1)
-Button/colors/font_outline_color = Color(0.165, 0.133, 0.22, 1)
-Button/constants/outline_size = 5
 Button/font_sizes/font_size = 26
-Button/styles/normal = SubResource("btn_normal")
-Button/styles/hover = SubResource("btn_hover")
-Button/styles/pressed = SubResource("btn_pressed")
-Button/styles/hover_pressed = SubResource("btn_pressed")
-Button/styles/focus = SubResource("btn_hover")
 
 [node name="StartScreen" type="Control"]
 layout_mode = 3
@@ -166,8 +112,8 @@ stretch_mode = 5
 
 [node name="Title" type="Label" parent="Center/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.949, 0.757, 0.306, 1)
-theme_override_colors/font_outline_color = Color(0.165, 0.133, 0.22, 1)
+theme_override_colors/font_color = Color(0.42, 0.165, 0.063, 1)
+theme_override_colors/font_outline_color = Color(0.953, 0.89, 0.722, 1)
 theme_override_colors/font_shadow_color = Color(0.165, 0.133, 0.22, 0.6)
 theme_override_constants/outline_size = 12
 theme_override_constants/shadow_offset_x = 0
@@ -176,17 +122,24 @@ theme_override_font_sizes/font_size = 48
 text = "AGE OF CHAMPIONS"
 horizontal_alignment = 1
 
-[node name="NewGameButton" type="Button" parent="Center/VBox"]
+[node name="MenuScroll" type="PanelContainer" parent="Center/VBox"]
+layout_mode = 2
+
+[node name="Buttons" type="VBoxContainer" parent="Center/VBox/MenuScroll"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="NewGameButton" type="Button" parent="Center/VBox/MenuScroll/Buttons"]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 text = "New Game"
 
-[node name="LoadButton" type="Button" parent="Center/VBox"]
+[node name="LoadButton" type="Button" parent="Center/VBox/MenuScroll/Buttons"]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 text = "Load Game"
 
-[node name="ExitButton" type="Button" parent="Center/VBox"]
+[node name="ExitButton" type="Button" parent="Center/VBox/MenuScroll/Buttons"]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 text = "Exit"

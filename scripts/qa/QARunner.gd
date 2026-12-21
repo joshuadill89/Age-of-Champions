@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "goblin_attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -395,6 +395,30 @@ func tap_button(prefix: String) -> bool:
 		_violation("small_btn_" + prefix, "button '%s' is %dx%d px; touch targets should be >= 48 px (CLAUDE.md)" % [prefix, r.size.x, r.size.y])
 	await tap_screen(r.get_center())
 	return true
+
+## Background colour behind a panel's text: a flat box's colour, or (#186 parchment) the average of the
+## textured box's middle, tinted by its modulate.
+func panel_bg_color(sb: StyleBox) -> Color:
+	if sb is StyleBoxFlat:
+		return sb.bg_color
+	if sb is StyleBoxTexture and sb.texture:
+		var img: Image = sb.texture.get_image()
+		var x0 := int(sb.texture_margin_left); var x1 := img.get_width() - int(sb.texture_margin_right)
+		var y0 := int(sb.texture_margin_top); var y1 := img.get_height() - int(sb.texture_margin_bottom)
+		var acc := Color(0, 0, 0, 0); var n := 0
+		for y in range(y0, y1, 3):
+			for x in range(x0, x1, 3):
+				acc += img.get_pixel(x, y); n += 1
+		return (acc / maxi(n, 1)) * sb.modulate_color
+	return Color(0.1, 0.1, 0.1)
+
+## WCAG contrast ratio between two colours (relative luminance of the linearised sRGB values).
+func contrast_ratio(a: Color, b: Color) -> float:
+	var lum := func(c: Color):
+		var l := c.srgb_to_linear()
+		return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+	var la: float = lum.call(a); var lb: float = lum.call(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
 
 func snap(label: String):
 	if DisplayServer.get_name() == "headless":
@@ -781,9 +805,8 @@ func _check_not_enough_resources_msg():
 	check(fs >= 18, "REQ-CORE-02", "message text large enough for a phone (%d px)" % fs)
 	check(p.get_theme_stylebox("panel") == ui.resource_msg_style_error, "REQ-CORE-02", "not-enough-resources keeps the red error style (#181)")
 	var fg: Color = l.get_theme_color("font_color")
-	var bg: Color = (p.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
-	var lum := func(c: Color): return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-	var ratio: float = (lum.call(fg) + 0.05) / (lum.call(bg) + 0.05)
+	var bg: Color = panel_bg_color(p.get_theme_stylebox("panel"))
+	var ratio: float = contrast_ratio(fg, bg)
 	check(ratio >= 4.5, "REQ-CORE-02", "message contrast >= 4.5:1 (%.1f)" % ratio)
 	check("Wood" in l.text and "30" in l.text, "REQ-CORE-02", "message says what is missing ('%s')" % l.text)
 	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "no build mode for an unaffordable building")
@@ -1840,6 +1863,168 @@ func _scrolled_out(b: Control) -> bool:
 		p = p.get_parent()
 	return false
 
+## #186 (REQ-CORE-02): with the medieval font, every visible label and button under `root` must show all of its
+## text on a phone: inside the screen, no line wider than its control, wrapped text not taller than its control,
+## and the Upgrade cost line at most two lines.
+func _check_text_fits(where: String, root: Node = null):
+	if root == null:
+		root = ui
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var bad: Array[String] = []
+	var n := 0
+	for c in root.find_children("*", "Control", true, false):
+		if not (c is Label or c is Button) or not c.is_visible_in_tree() or _scrolled_out(c):
+			continue
+		var text: String = c.text
+		if text.strip_edges() == "":
+			continue
+		n += 1
+		var r: Rect2 = c.get_global_rect()
+		var name: String = text.replace("\n", " ").left(40)
+		if not vs.grow(1.0).encloses(r):
+			bad.append("'%s' off screen %s" % [name, r])
+			continue
+		var font: Font = c.get_theme_font("font")
+		var fs: int = c.get_theme_font_size("font_size")
+		var avail := r.size.x
+		if c is Button:
+			var sb: StyleBox = c.get_theme_stylebox("normal")
+			avail -= sb.content_margin_left + sb.content_margin_right
+		var wraps: bool = c.autowrap_mode != TextServer.AUTOWRAP_OFF
+		if wraps and c is Label:
+			if c.get_visible_line_count() < c.get_line_count():
+				bad.append("'%s' wraps past its height (%d of %d lines shown)" % [name, c.get_visible_line_count(), c.get_line_count()])
+		elif not wraps:
+			for line in text.split("\n"):
+				var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				if w > avail + 1.0:
+					bad.append("'%s' %d px wide in %d px" % [line.left(40), w, avail])
+		if c.name == "CostLine" and c.get_line_count() > 2:
+			bad.append("Upgrade cost takes %d lines" % c.get_line_count())
+	check(n > 0 and bad.is_empty(), "REQ-CORE-02", "%s: all %d texts fit (#186) (overflow: %s)" % [where, n, bad])
+
+## #186: the whole panel, scroll rolls included, stays on screen.
+func _check_panel_on_screen(where: String, p: Control):
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	check(vs.grow(1.0).encloses(p.get_global_rect()), "REQ-CORE-02", "%s fully on screen (#186) (%s)" % [where, p.get_global_rect()])
+
+## #186: a panel drawn on top (`over`) must not hide any text or button of the panel under it (`under`).
+## (The villager panel's empty lower part sits behind the build panel, as before the theme.)
+func _check_panel_not_hiding(where: String, under: Control, over: Control):
+	if not check(under.is_visible_in_tree() and over.is_visible_in_tree(), "REQ-CORE-02", "%s both shown" % where):
+		return
+	var r := over.get_global_rect()
+	var hidden: Array[String] = []
+	for c in under.find_children("*", "Control", true, false):
+		if (c is Label or c is Button or c is ProgressBar) and c.is_visible_in_tree() and c.get_global_rect().intersects(r):
+			hidden.append(str(c.get("text") if c.get("text") != null else c.name))
+	check(hidden.is_empty(), "REQ-CORE-02", "%s: nothing hidden under the top panel (#186) (hidden: %s)" % [where, hidden])
+
+## #186: every screen and panel in the medieval theme, at phone size, with no text overflow.
+func scenario_ui_text_fit():
+	give_resources(5000)
+	var tc := town_center()
+	await frames(3)
+	_check_text_fits("Resource bar")
+	await snap("theme_resource_bar")
+	# Town Center: Train Villager, Ungarrison All, disabled Upgrade with its two-line cost.
+	await tap_world(tc.global_position)
+	await frames(4)
+	var ub := find_button("Upgrade Lv")
+	var cost: Label = ub.get_node_or_null("CostLine") if ub else null
+	check(cost != null and cost.get_theme_font_size("font_size") < ub.get_theme_font_size("font_size") and cost.get_line_count() <= 2,
+		"REQ-CORE-02", "Upgrade cost on a smaller line of at most 2 lines (#186) (%s)" % (cost.text if cost else "missing"))
+	_check_text_fits("Town Center panel")
+	await snap("theme_building_panel")
+	# A champion: roles, stances, level bars.
+	var CScript = load("res://scripts/Champion.gd")
+	var k = CScript.new()
+	k.champion_class = 1
+	k.unit_name = "Sir Aldric"
+	main.get_units_layer().add_child(k)
+	k.set_role("Tank")
+	k.global_position = walkable_spot(tc.global_position, 140, 260)
+	await frames(5)
+	await tap_world(k.global_position)
+	await frames(4)
+	_check_text_fits("Champion panel")
+	await snap("theme_champion_panel")
+	# A villager: the build panel.
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	await frames(4)
+	_check_text_fits("Build panel")
+	_check_panel_not_hiding("Villager panel under the build panel", ui.info_panel, ui.build_panel)
+	await snap("theme_build_panel")
+	# Military buildings at Lv2: train buttons and spells, then the Spells list.
+	var bar = await _qa_building_at_level(7, 420, 2)
+	var wiz = await _qa_building_at_level(9, 300, 2)
+	await tap_world(bar.global_position)
+	await frames(4)
+	_check_text_fits("Barracks Lv2 panel")
+	_check_panel_on_screen("Barracks Lv2 panel", ui.info_panel)
+	await tap_world(wiz.global_position)
+	await frames(4)
+	_check_text_fits("Wizard's Tower Lv2 panel")
+	_check_panel_on_screen("Wizard's Tower Lv2 panel", ui.info_panel)
+	await snap("theme_wizard_panel")
+	if await _open_spells():
+		await frames(3)
+		_check_text_fits("Spells list")
+		await snap("theme_spells_list")
+		ui._close_spells(false)
+	# A group selection: the bottom bar.
+	gm._deselect_all()
+	for u in get_tree().get_nodes_in_group("villagers"):
+		gm._select_unit(u)
+	gm._select_unit(k)
+	await frames(4)
+	_check_text_fits("Group bar")
+	var gs: ScrollContainer = ui.group_panel.get_node("GroupScroll")
+	check(gs.get_v_scroll_bar().max_value <= gs.size.y + 1.0, "REQ-CORE-02", "group bar shows its units without scrolling up and down (#186)")
+	# Toasts: error and info stay distinguishable.
+	ui._show_resource_msg("Not enough resources: need 120 Wood, 80 Gold")
+	await frames(2)
+	_check_text_fits("Error toast")
+	var err_sb: StyleBox = ui.resource_msg_panel.get_theme_stylebox("panel")
+	var err_fc: Color = ui.resource_msg_label.get_theme_color("font_color")
+	check(contrast_ratio(err_fc, panel_bg_color(err_sb)) >= 4.5, "REQ-CORE-02", "error toast contrast >= 4.5:1 (#186) (%.1f)" % contrast_ratio(err_fc, panel_bg_color(err_sb)))
+	await snap("theme_toast_error")
+	ui._show_resource_msg("Game saved: Autumn Campaign", true)
+	await frames(2)
+	var info_sb: StyleBox = ui.resource_msg_panel.get_theme_stylebox("panel")
+	var info_fc: Color = ui.resource_msg_label.get_theme_color("font_color")
+	check(contrast_ratio(info_fc, panel_bg_color(info_sb)) >= 4.5, "REQ-CORE-02", "info toast contrast >= 4.5:1 (#186) (%.1f)" % contrast_ratio(info_fc, panel_bg_color(info_sb)))
+	check(info_sb != err_sb and info_fc != err_fc and absf(info_fc.h - err_fc.h) > 0.15, "REQ-CORE-02",
+		"info toast looks different from an error toast (#181, #186)")
+	await snap("theme_toast_info")
+	ui.resource_msg_panel.visible = false
+	# Pause menu, then the save dialog over it.
+	ui._on_pause_pressed()
+	await frames(3)
+	_check_text_fits("Pause menu")
+	await snap("theme_pause_menu")
+	ui._on_save_pressed()
+	await frames(4)
+	var dlg = ui.find_children("*", "SaveLoadDialog", true, false)
+	_check_text_fits("Save dialog", dlg[0] if dlg.size() > 0 else ui)
+	await snap("theme_save_dialog")
+	for d in dlg:
+		d.queue_free()
+	ui._on_resume_pressed()
+	await frames(2)
+	# Game over.
+	ui.show_game_over(true)
+	await frames(3)
+	_check_text_fits("Game over screen")
+	await snap("theme_game_over")
+	# Start screen.
+	get_tree().change_scene_to_file(START_SCENE)
+	if check(await _await_start_screen(), "REQ-FLOW-10", "start screen loads"):
+		await frames(3)
+		_check_text_fits("Start screen", get_tree().current_scene)
+		await snap("theme_start_screen")
+
 func scenario_touch_targets():
 	var tc := town_center()
 	var v = get_tree().get_nodes_in_group("villagers")[0]
@@ -2457,6 +2642,11 @@ func scenario_touch_targets_more():
 	ui.game_over_screen.visible = false
 
 # ─── REQ-BLD-04/05/06, REQ-MIL-01, REQ-TC-04, REQ-WIZ-01, REQ-BARR-01 (D-008, D-017), #58 ───
+## Everything the Upgrade button shows: its title and (#186) the cost line under it.
+func _upgrade_text(ub: Button) -> String:
+	var cost: Label = ub.get_node_or_null("CostLine")
+	return ub.text.replace("\n", " ") + (" " + cost.text if cost else "")
+
 func _qa_building(btype: int, min_d: float) -> Node:
 	var b = gm.build_manager._create_building_instance(btype) if gm.get("build_manager") else load("res://scripts/Building.gd").new()
 	b.building_type = btype
@@ -2497,7 +2687,8 @@ func scenario_building_upgrade():
 		check(ub.get_global_rect().size.y >= TOUCH_MIN, "REQ-CORE-02", "Upgrade button >= 48 px tall")
 		# Owner playtest: a disabled button's text must stay readable (light text, not dimmed further).
 		var dc: Color = ub.get_theme_color("font_disabled_color")
-		check(dc.get_luminance() >= 0.7 and ub.modulate.get_luminance() >= 0.99, "REQ-CORE-02", "disabled Upgrade text is readable (luminance %.2f, modulate %.2f)" % [dc.get_luminance(), ub.modulate.get_luminance()])
+		var cr := contrast_ratio(dc, panel_bg_color(ub.get_theme_stylebox("disabled")))
+		check(cr >= 4.5 and ub.modulate.get_luminance() >= 0.99, "REQ-CORE-02", "disabled Upgrade text is readable (contrast %.1f:1, modulate %.2f) (#186)" % [cr, ub.modulate.get_luminance()])
 	var role_lbl = get_tree().root.find_child("UnitRole", true, false)
 	check(role_lbl == null or not role_lbl.is_visible_in_tree(), "REQ-CORE-02", "building panel has no 'Role:' line")
 	# House: no levels
@@ -2560,7 +2751,8 @@ func scenario_building_upgrade():
 	ub = await _upgrade_btn()
 	check(ub != null and ub.disabled, "REQ-BLD-04", "Lumber Mill L3 blocked while TC is L2")
 	if ub:
-		check(ub.text.contains("90 Wood"), "REQ-BLD-05", "L3 cost shown as 90 wood (3x 30): '%s'" % ub.text.replace("\n", " "))
+		var shown := _upgrade_text(ub)
+		check(shown.contains("90 Wood"), "REQ-BLD-05", "L3 cost shown as 90 wood (3x 30): '%s'" % shown)
 
 	# Wizard's Tower and Barracks to L2 (40 wood + 40 stone each, REQ-MIL-01)
 	give_resources(500)

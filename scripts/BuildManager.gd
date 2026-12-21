@@ -141,6 +141,7 @@ func _create_preview(building_type: int):
 	label.text = BUILDING_NAMES.get(building_type, "Building")
 	label.position = Vector2(-40, -hh - 20)
 	label.add_theme_font_size_override("font_size", 12)
+	label.theme_type_variation = &"WorldLabel"  # light text over the map (#186)
 	preview_node.add_child(label)
 
 	preview_node.z_index = 200

@@ -122,6 +122,8 @@ func _draw_building():
 	var lbl = Label.new()
 	lbl.text = building_name
 	lbl.add_theme_font_size_override("font_size", 9)
+	lbl.theme_type_variation = &"WorldLabel"  # light text over the map (#186)
+	lbl.add_theme_constant_override("outline_size", 3)
 	lbl.position = Vector2(-hw, bar_y - 16)
 	add_child(lbl)
 
