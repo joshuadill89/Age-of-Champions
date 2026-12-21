@@ -189,6 +189,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Everything else stays as decided: starting forests (D-039), visible gold and stone (D-034), the starting revealed area, raid rules, and Far Sight's reach (~853 px, D-033).
   - The minimap, fog of war, camera limits and map generation scale with the map size.
 
+### D-042: Faster leveling (owner, 2026-12-20, in chat, [#202](https://github.com/joshuadill89/Age-of-Champions/issues/202))
+- **Decision:** halve the XP needed for every level (REQ-CMB-03). Owner, after playtesting v0.1.302: "Experience should be gained faster. Leveling takes too long right now, especially at lower levels."
+  - XP needed per level (levels 1→2 … 9→10): **50, 100, 175, 275, 400, 550, 750, 1000, 1300** (was 100, 200, 350, 550, 800, 1100, 1500, 2000, 2600). Level 10 stays the cap.
+  - XP per hit, kill and heal is unchanged. XP stays stored per Role, so saves keep working.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
