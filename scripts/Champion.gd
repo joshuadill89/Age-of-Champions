@@ -354,11 +354,15 @@ func _do_attack(target: Node):
 			_last_move_dir = to_target.normalized()
 	var ab = _pick_damage_ability(target)
 	if ab:
+		if sprite_view and not sprite_view.is_swinging():  # abilities can fire on back-to-back frames
+			sprite_view.play_swing(1.0 / (base_attack_speed * attack_speed_mult))
 		_use_ability(ab, target)
 		return
 	attack_timer -= get_process_delta_time()
 	if attack_timer <= 0:
 		attack_timer = 1.0 / (base_attack_speed * attack_speed_mult)
+		if sprite_view:
+			sprite_view.play_swing(attack_timer)  # one swing per attack (#178)
 		if combat_manager and is_instance_valid(target):
 			var dmg = base_attack_damage * damage_mult
 			# Basic attack visual based on damage type
@@ -1120,7 +1124,10 @@ func _sync_sprite_anim():
 		State.MOVING:
 			sprite_view.play_anim("walk")
 		State.ATTACKING, State.CASTING:
-			sprite_view.play_anim("attack")
+			# _do_attack plays one swing per attack (#178); between swings the champion stands ready.
+			# Restarting the attack animation every frame here made it flicker far too fast.
+			if not sprite_view.is_swinging():
+				sprite_view.play_anim("idle")
 		State.IDLE:
 			if current_role == "Tank" and current_target != null:
 				sprite_view.play_anim("guard")
