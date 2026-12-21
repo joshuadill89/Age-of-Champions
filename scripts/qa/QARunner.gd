@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2717,6 +2717,54 @@ func scenario_hunting():
 	check(gone, "REQ-RES-02", "an emptied carcass disappears")
 	check(gm.get_resources()["food"] - food0 == 30, "REQ-RES-02", "the animal yields 30 food in total (got %d)" % (gm.get_resources()["food"] - food0))
 
+
+## #177 (REQ-RES-03, D-019): a villager who empties one animal of a herd moves on to the nearest animal left in that
+## herd and keeps hunting until the whole herd is gone; animals outside the herd are left alone.
+func scenario_hunting_herd():
+	var tc := town_center()
+	var herd: Array = []
+	for h in gm.map_generator.animal_herds:
+		if herd.is_empty() or h[0].global_position.distance_to(tc.global_position) < herd[0].global_position.distance_to(tc.global_position):
+			herd = h
+	if not check(herd.size() >= 3, "REQ-RES-03", "a herd of 3-5 animals near the base (got %d)" % herd.size()):
+		return
+	for a in herd:
+		a.current_amount = 5  # one load per carcass keeps the scenario short; the herd logic doesn't depend on it
+	var others: Array = get_tree().get_nodes_in_group("animals").filter(func(a): return not herd.has(a))
+	var first: Node = herd[0]
+	for a in herd:
+		if a.global_position.distance_to(tc.global_position) < first.global_position.distance_to(tc.global_position):
+			first = a
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var food0: int = gm.get_resources()["food"]
+	await tap_world(v.global_position)
+	await tap_world(first.global_position)
+	check(await wait_until(func(): return v.get("current_resource") == first, 5.0), "REQ-RES-02", "tapping a herd animal sends the villager to hunt it")
+	check(await wait_until(func(): return not is_instance_valid(first), 120.0), "REQ-RES-02", "the first animal is killed and its carcass emptied")
+	var picked := {"ok": false, "nearest": false}
+	var on_herd := func():
+		var r = v.get("current_resource")
+		if r == null or not is_instance_valid(r) or not herd.has(r):
+			return false
+		picked["ok"] = true
+		var best := INF
+		for a in herd:
+			if is_instance_valid(a) and not a.is_queued_for_deletion():
+				best = minf(best, v.global_position.distance_to(a.global_position))
+		picked["nearest"] = v.global_position.distance_to(r.global_position) <= best + 48.0
+		return true
+	var moved_on := await wait_until(on_herd, 10.0)
+	check(moved_on and v.state == 2, "REQ-RES-03", "after the first animal the villager moves on to the rest of the herd (#177)")
+	check(picked["nearest"], "REQ-RES-03", "it picks the nearest animal left in the herd (#177)")
+	await snap("hunting_herd_next")
+	var all_gone := await wait_until(func(): return herd.all(func(a): return not is_instance_valid(a)) and v.carry_amount == 0 and v.state != 4, 600.0)
+	check(all_gone, "REQ-RES-03", "the villager keeps hunting until the whole herd is gone (%d left)" % herd.filter(func(a): return is_instance_valid(a)).size())
+	check(gm.get_resources()["food"] - food0 == 5 * herd.size(), "REQ-RES-02", "every animal of the herd was delivered (food +%d, want %d)" % [gm.get_resources()["food"] - food0, 5 * herd.size()])
+	check(others.all(func(a): return is_instance_valid(a) and a.is_alive_animal() and a.health == a.max_health), "REQ-RES-02",
+		"animals outside the herd are not hunted")
+	var r = v.get("current_resource")
+	check(r == null or not is_instance_valid(r) or not (r.has_method("is_alive_animal") and r.is_alive_animal()), "REQ-RES-02",
+		"once the herd is gone the villager doesn't chase other live animals")
 
 ## Watches a target dummy for `duration` game seconds; returns each hit as {t, dmg}.
 func _record_hits(dummy: Node, duration: float) -> Array:

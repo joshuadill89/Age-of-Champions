@@ -27,6 +27,8 @@ var garrison_target: Node = null
 # D-036: what the villager was doing before it ran into the Town Center; restored when it comes out.
 var saved_task: Dictionary = {}
 const HUNT_DPS: float = 5.0  # D-022: hunting damage per second, only against animals
+# #177: the herd of the animal being hunted, kept after that animal is gone so the villager moves on to the rest.
+var hunt_herd: Array = []
 
 # A* movement
 var waypoints: Array = []
@@ -208,6 +210,8 @@ func _update_action(delta):
 	if state == State.GATHERING:
 		if current_resource != null and not is_instance_valid(current_resource):
 			current_resource = null
+		if current_resource != null:
+			hunt_herd = current_resource.get("herd") if current_resource.get("herd") != null else []
 		_face_node(current_resource)
 	elif state == State.BUILDING:
 		if build_target != null and not is_instance_valid(build_target):
@@ -217,7 +221,9 @@ func _update_action(delta):
 		State.GATHERING:
 			if not current_resource or not is_instance_valid(current_resource):
 				var saved = carry_type
-				var next = _find_nearest_resource(saved, null)
+				var next = _next_herd_animal()
+				if next == null:
+					next = _find_nearest_resource(saved, null)
 				if next:
 					current_resource = next
 					carry_type = saved
@@ -341,7 +347,9 @@ func _do_dropoff():
 		return
 	var old_res = current_resource if is_instance_valid(current_resource) else null
 	current_resource = null
-	var next = _find_nearest_resource(saved_type, old_res)
+	var next = _next_herd_animal()
+	if next == null:
+		next = _find_nearest_resource(saved_type, old_res)
 	if next:
 		current_resource = next
 		carry_type = saved_type
@@ -350,6 +358,21 @@ func _do_dropoff():
 	else:
 		carry_type = ""
 		set_state(State.IDLE)
+
+## #177: the nearest animal (alive or carcass) still left in the herd being hunted, or null when the herd is gone.
+func _next_herd_animal() -> Node:
+	var best = null
+	var best_dist = INF
+	for a in hunt_herd:
+		if not is_instance_valid(a) or a.is_queued_for_deletion() or not a.can_gather():
+			continue
+		var d = global_position.distance_to(a.global_position)
+		if d < best_dist:
+			best_dist = d
+			best = a
+	if best == null:
+		hunt_herd = []
+	return best
 
 func _find_nearest_resource(res_type: String, exclude: Node = null) -> Node:
 	var best = null
@@ -420,7 +443,7 @@ func command_garrison(building: Node):
 ## carried load) so resume_saved_task() can pick it up again.
 func auto_garrison(building: Node):
 	var task := {"state": state, "resource": current_resource, "carry": carry_amount, "carry_type": carry_type,
-		"build": build_target}
+		"build": build_target, "herd": hunt_herd}
 	if state == State.MOVING and not waypoints.is_empty():
 		task["dest"] = waypoints.back()
 	command_garrison(building)
@@ -441,6 +464,9 @@ func resume_saved_task():
 	match int(t.get("state", State.IDLE)):
 		State.GATHERING, State.RETURNING:
 			current_resource = res if is_instance_valid(res) and res.can_gather() else null
+			hunt_herd = t.get("herd", [])
+			if current_resource == null:
+				current_resource = _next_herd_animal()  # #177: the hunted animal is gone, carry on with its herd
 			carry_amount = int(t.get("carry", 0))
 			carry_type = str(t.get("carry_type", ""))
 			if int(t["state"]) == State.RETURNING or carry_amount >= carry_capacity:
@@ -467,6 +493,7 @@ func _cancel_current_task():
 	carry_amount = 0
 	carry_type = ""
 	gather_timer = 0.0
+	hunt_herd = []
 	waypoints.clear()
 	waypoint_index = 0
 	is_moving_to_target = false
