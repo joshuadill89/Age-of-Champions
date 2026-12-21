@@ -140,12 +140,12 @@ func _show_chopped():
 	if tree_sprite and is_instance_valid(tree_sprite):
 		tree_sprite.visible = false
 
+	var tx := int(get_meta("tile_x")) if has_meta("tile_x") else 0
+	var ty := int(get_meta("tile_y")) if has_meta("tile_y") else 0
 	# Stump + wood pile from the Tiny Swords props atlas
 	stump_node = Node2D.new()
 	var tex: Texture2D = load(PROPS_PATH) as Texture2D
 	if tex:
-		var tx = get_meta("tile_x") if has_meta("tile_x") else 0
-		var ty = get_meta("tile_y") if has_meta("tile_y") else 0
 		var region: Rect2 = STUMP_REGIONS[(int(tx) * 3 + int(ty)) % STUMP_REGIONS.size()]
 		var sc := 0.85
 		var stump = Sprite2D.new()
@@ -175,9 +175,12 @@ func _show_chopped():
 		fallback.color = Color(0.45, 0.3, 0.15)
 		stump_node.add_child(fallback)
 
-	stump_node.z_index = 51
-	stump_node.set_meta("tile_x", get_meta("tile_x") if has_meta("tile_x") else 0)
-	stump_node.set_meta("tile_y", get_meta("tile_y") if has_meta("tile_y") else 0)
+	# #175: same depth as the tree it replaces (MapGenerator draws decorations at tile x + y + 1). A fixed z of 51 put
+	# the stump under the ground tiles of every tile with x + y > 51 (about half the map), so those trees looked
+	# like they vanished at the first chop although their wood was still there.
+	stump_node.z_index = tx + ty + 1
+	stump_node.set_meta("tile_x", tx)
+	stump_node.set_meta("tile_y", ty)
 	if get_parent():
 		get_parent().add_child(stump_node)
 		stump_node.global_position = global_position
