@@ -348,7 +348,7 @@ func apply_fear(duration: float):
 
 func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int):
 	for i in range(int(duration)):
-		get_tree().create_timer(float(i) + 1.0).timeout.connect(func():
+		get_tree().create_timer(float(i) + 1.0, false).timeout.connect(func():
 			if is_instance_valid(self) and state != State.DEAD:
 				take_damage(damage_per_tick, null)
 		)

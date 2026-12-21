@@ -624,13 +624,13 @@ func _spawn_minion(ab: Object):
 	var tick_dmg = base_attack_damage * lv * 0.4
 	var cm = combat_manager
 	for i in range(int(ab.duration)):
-		get_tree().create_timer(float(i) + 0.8).timeout.connect(func():
+		get_tree().create_timer(float(i) + 0.8, false).timeout.connect(func():
 			if not is_instance_valid(minion): return
 			for e in get_tree().get_nodes_in_group("enemy_units"):
 				if is_instance_valid(e) and e.global_position.distance_to(minion.global_position) < 110:
 					if cm: cm.resolve_attack(minion, e, tick_dmg, 0.0)
 		)
-	get_tree().create_timer(ab.duration + 0.1).timeout.connect(func():
+	get_tree().create_timer(ab.duration + 0.1, false).timeout.connect(func():
 		if is_instance_valid(minion): minion.queue_free()
 	)
 
@@ -658,14 +658,14 @@ func apply_fear(duration: float):
 
 func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int):
 	for i in range(int(duration)):
-		get_tree().create_timer(float(i) + 1.0).timeout.connect(func():
+		get_tree().create_timer(float(i) + 1.0, false).timeout.connect(func():
 			if is_instance_valid(self) and state != State.DEAD:
 				take_damage(damage_per_tick, null)
 		)
 
 func set_forced_target(attacker: Node, duration: float):
 	current_target = attacker
-	get_tree().create_timer(duration).timeout.connect(func():
+	get_tree().create_timer(duration, false).timeout.connect(func():
 		if current_target == attacker:
 			current_target = null
 	)
