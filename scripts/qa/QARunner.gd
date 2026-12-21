@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -630,6 +630,38 @@ func scenario_food_gather_speed():
 	await snap("food_gather_speed")
 	check(v.carry_amount >= v.carry_capacity and took < v.gather_duration * 1.4, "D-042",
 		"a full load of food takes about one gather time, same as wood/gold/stone (%.1f s, gather time %.1f s)" % [took, v.gather_duration])
+
+## D-042 (#200, REQ-RES-02): food from an animal carcass also takes one gather time per load, like a farm
+## (food_gather_speed) and wood, gold and stone. Uses the nearest animal, killed beforehand, and real taps.
+func scenario_carcass_gather_speed():
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var animal: Node = null
+	for a in get_tree().get_nodes_in_group("animals"):
+		if animal == null or a.global_position.distance_to(tc.global_position) < animal.global_position.distance_to(tc.global_position):
+			animal = a
+	if not check(animal != null, "REQ-RES-03", "an animal to hunt"):
+		return
+	animal.take_hunt_damage(animal.max_health)  # the kill itself is covered by hunting
+	check(not animal.is_alive_animal() and animal.current_amount > v.carry_capacity, "REQ-RES-02",
+		"the animal is a carcass with more than a full load of food (%d)" % animal.current_amount)
+	await tap_world(v.global_position)
+	check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it")
+	await tap_world(animal.global_position)
+	var arrived := await wait_until(func(): return v.get("current_resource") == animal and v.carry_amount == 0 \
+		and v.global_position.distance_to(animal.global_position) <= v.arrival_radius, 90.0)
+	if not check(arrived, "REQ-RES-02", "villager reaches the carcass to gather food"):
+		return
+	var start: float = gm.game_time
+	var n := 0
+	while v.carry_amount < v.carry_capacity and gm.game_time - start < 30.0 and n < 20000:
+		n += 1
+		await frames(1)
+	var took: float = gm.game_time - start
+	await snap("carcass_gather_speed")
+	check(v.carry_amount >= v.carry_capacity and v.carry_type == "food" and took < v.gather_duration * 1.4, "D-042",
+		"a full load of food from a carcass takes about one gather time, same as a farm (%.1f s, gather time %.1f s, carrying %d %s)" % [
+			took, v.gather_duration, v.carry_amount, v.carry_type])
 
 ## #175 (REQ-RES-04): a felled tree shows a stump, drawn above its ground tile, and stays gatherable until its wood
 ## is gone; only then are the tree node and the stump removed. Uses a tree on a tile with x + y > 51, where the stump
@@ -1630,8 +1662,14 @@ func scenario_healer_priority():
 	]
 	# Healing grants XP; with D-043's halved thresholds the Priest can level up mid-scenario, and a level-up resets
 	# its max HP to the Role value (a full heal). Count that as its HP rising when it heals itself.
+	# Keep the test's 1000 max HP through a level-up (still a full heal): at the Priest's real max HP (about 50) one
+	# self-heal lifts it from 50 % past the 80 % threshold within the 3 frames below at a low frame rate, so it
+	# rightly moved on to the villager and the "heals itself" check failed.
 	var leveled := [false]
-	priest.level_up.connect(func(_r, _l): leveled[0] = true)
+	priest.level_up.connect(func(_r, _l):
+		leveled[0] = true
+		priest.max_health = 1000.0
+		priest.health = 1000.0)
 	for c in cases:
 		set_hp.call(c[0])
 		leveled[0] = false
