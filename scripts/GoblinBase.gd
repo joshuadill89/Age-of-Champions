@@ -187,7 +187,7 @@ func _setup_visual():
 	lbl.name = "NameLabel"
 	lbl.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
 	lbl.theme_type_variation = &"WorldLabel"  # outlined over the map, 12 px (#186, #195)
-	lbl.z_index = Building.WORLD_LABEL_Z  # above units (#195)
+	lbl.z_index = Building.WORLD_LABEL_Z  # above units (#195); FogOfWar shades it by the hall's own tile (#211)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.position = Vector2(-40, -160)
 	add_child(lbl)

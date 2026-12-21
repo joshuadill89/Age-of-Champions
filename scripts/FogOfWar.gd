@@ -121,6 +121,8 @@ func _update_fog_visuals():
 		visual_version += 1
 		_fog_texture.update(_fog_image)
 
+	_shade_building_names()
+
 	# Shading and decoration visibility only depend on the fog state, so redo them only when it (or the set of
 	# nodes) changed.
 	var deposits := get_tree().get_nodes_in_group("gold_deposits")
@@ -160,6 +162,46 @@ func _shade_by_own_tile(node: Node2D):
 	node.modulate = EXPLORED_SHADE if explored_only else Color.WHITE
 	var parent_z: int = node.get_parent().z_index if node.get_parent() is CanvasItem else 0
 	node.z_index = above_fog_z() - parent_z if explored_only else int(node.get_meta("base_z"))
+
+## #211 (D-044), REQ-CORE-02 / REQ-FLOW-04: a building's name sits above the building, over the tiles behind it, so
+## the per-tile overlay could hide or grey part of it while the building itself was in plain view. Each name draws
+## above the fog instead, shaded by its building's own tile: full colour in vision, greyed as a whole while only
+## explored, hidden while unexplored (so an undiscovered goblin base's name stays hidden). Done every update, since
+## buildings appear, move into vision and rebuild their label at any time; there are only a few dozen.
+const NAME_ABOVE_FOG := 32  # above the fog tiles and anything raised over them (gold mines, +16 and rock offsets)
+
+func _shade_building_names():
+	var fog_z := absolute_z(_fog_canvas) if _fog_canvas else 0
+	for grp in ["player_buildings", "enemy_buildings"]:
+		for b in get_tree().get_nodes_in_group(grp):
+			if not is_instance_valid(b) or not (b is CanvasItem):
+				continue
+			var lbl = b.get_node_or_null("NameLabel")
+			if lbl == null or not (lbl is CanvasItem) or lbl.is_queued_for_deletion():
+				continue
+			var st := building_tile_state(b)
+			lbl.visible = st != FOG_HIDDEN
+			lbl.modulate = EXPLORED_SHADE if st == FOG_EXPLORED else Color.WHITE
+			lbl.z_as_relative = true
+			lbl.z_index = fog_z + NAME_ABOVE_FOG - absolute_z(b)
+
+## The fog state of a building's own tile (the tile under its position).
+func building_tile_state(b: Node2D) -> int:
+	var t := _world_to_tile(b.global_position)
+	if t.x < 0 or t.y < 0 or t.x >= map_width or t.y >= map_height:
+		return FOG_HIDDEN
+	return fog_state[t.x][t.y]
+
+## The z a canvas item is drawn at, adding up its relative z_index through its parents.
+static func absolute_z(node: Node) -> int:
+	var z := 0
+	var n := node
+	while n is CanvasItem:
+		z += n.z_index
+		if not n.z_as_relative:
+			break
+		n = n.get_parent()
+	return z
 
 ## A z_index (relative to the map root) that draws above every fog tile, children's small offsets included.
 func above_fog_z() -> int:
