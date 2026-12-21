@@ -70,6 +70,11 @@ var _fight_back_target: Node = null  # the enemy that last hit this champion whi
 const STEP_BACK_TRIGGER: float = 60.0    # D-037: "about 60 px"
 const HEAL_RANGE: float = 150.0          # a Healer walks to its heal target when farther than this (#180)
 const TANK_NEARBY_RADIUS: float = 300.0  # how close a Tank must be to count as present (D-037)
+# #199: a Healer that takes damage retreats from its attacker; for HEALER_HIT_ALERT s after a hit it
+# keeps retreating and doesn't walk back towards its heal target.
+const HEALER_HIT_ALERT: float = 2.0
+var _hit_by: Node = null
+var _hit_alert: float = 0.0
 const TANK_GUARD_RADIUS: float = 300.0   # a Defensive Tank protects allies within this distance (#201)
 var _ordered_move: bool    = false   # player tapped a spot: walk there, AI waits
 var _ordered_target: Node  = null    # player tapped an enemy: chase and fight it
@@ -277,6 +282,8 @@ func is_ranged() -> bool:
 ## goblin gets within STEP_BACK_TRIGGER px, unless on Hold. Returns true while stepping back.
 ## REQ-ROLE-HEALER (#180): a Healer does the same, to about its healing range, but only to a spot
 ## within HEAL_RANGE of `keep_near` (the ally it is healing) when one is given.
+## #199: a Healer that was just hit retreats from its attacker, wherever it is: a spot within healing
+## range of `keep_near` is preferred, but getting away comes first.
 func _step_back_from_goblin(keep_near: Node = null) -> bool:
 	if _stepping_back:
 		if state == State.MOVING and not waypoints.is_empty():
@@ -285,28 +292,36 @@ func _step_back_from_goblin(keep_near: Node = null) -> bool:
 	var healer := current_role == "Healer"
 	if not (is_ranged() or healer) or stance == "Hold" or is_rooted:
 		return false
-	var goblin := _find_nearest_enemy(STEP_BACK_TRIGGER)
+	var fleeing := healer and _hit_alert > 0.0 and _hit_by != null and is_instance_valid(_hit_by) \
+		and _hit_by.is_in_group("enemy_units") and float(_hit_by.get("health")) > 0.0
+	var goblin: Node = _hit_by if fleeing else _find_nearest_enemy(STEP_BACK_TRIGGER)
 	if goblin == null:
 		return false
 	var away: Vector2 = global_position - goblin.global_position
 	if away.length() < 0.01:
 		away = Vector2.RIGHT
 	var back_dist: float = HEAL_RANGE * 0.9 if healer else attack_range * 0.9
+	if fleeing:
+		back_dist = maxf(back_dist, away.length() + STEP_BACK_TRIGGER)  # always further than it is now
 	var anchor = keep_near if (keep_near != null and is_instance_valid(keep_near) and keep_near != self) else null
 	var map_gen = _get_map_gen()
 	# Straight away first, then sideways; a Healer may also go further round to stay near its ally.
 	var angles: Array = [0.0, PI / 4, -PI / 4, PI / 2, -PI / 2]
-	if healer:
+	if healer and not fleeing:
 		angles += [3 * PI / 4, -3 * PI / 4]
 	var spot := Vector2.INF
-	for ang in angles:
-		var alt: Vector2 = goblin.global_position + away.normalized().rotated(ang) * back_dist
-		if map_gen and not map_gen.is_walkable(map_gen.world_to_tile(alt)):
-			continue
-		if anchor != null and alt.distance_to(anchor.global_position) > HEAL_RANGE:
-			continue
-		spot = alt
-		break
+	# When fleeing, a second pass drops the healing-range limit: getting away comes first (#199).
+	for need_anchor in ([true, false] if fleeing else [true]):
+		for ang in angles:
+			var alt: Vector2 = goblin.global_position + away.normalized().rotated(ang) * back_dist
+			if map_gen and not map_gen.is_walkable(map_gen.world_to_tile(alt)):
+				continue
+			if need_anchor and anchor != null and alt.distance_to(anchor.global_position) > HEAL_RANGE:
+				continue
+			spot = alt
+			break
+		if spot != Vector2.INF:
+			break
 	if spot == Vector2.INF:
 		return false  # nowhere safe and in reach: fight (or heal) where it stands
 	_move_to_pos(spot)
@@ -332,6 +347,7 @@ func _ai_healer():
 		ai_search_timer = AI_SEARCH_INTERVAL
 		heal_target = _find_lowest_ally(170.0)
 		current_target = heal_target
+	_hit_alert = maxf(0.0, _hit_alert - get_process_delta_time())
 	var stepping_back := _step_back_from_goblin(heal_target)
 
 	# Base heals using attack timer
@@ -346,7 +362,7 @@ func _ai_healer():
 		var ab = _pick_heal_ability()
 		if ab:
 			_use_ability(ab, heal_target)
-		elif not is_rooted and not stepping_back:
+		elif not is_rooted and not stepping_back and _hit_alert <= 0.0:  # #199: no walking back while under attack
 			var dist = global_position.distance_to(heal_target.global_position)
 			if dist > HEAL_RANGE:
 				_chase_pos(heal_target.global_position)
@@ -745,6 +761,12 @@ func take_damage(amount: float, attacker):
 		if attacker.has_method("take_damage"):
 			attacker.take_damage(reflected, self)
 	health -= remaining
+	# #199: a Healer retreats from whoever hit it (see _step_back_from_goblin).
+	if current_role == "Healer" and remaining > 0.0 and attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
+		if _hit_by != attacker:
+			_stepping_back = false  # a new attacker: pick a new spot away from it
+		_hit_by = attacker
+		_hit_alert = HEALER_HIT_ALERT
 	# Auto retaliate
 	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
 		if stance == "Aggressive" or (stance == "Defensive" and (current_target == null or not is_instance_valid(current_target))):
