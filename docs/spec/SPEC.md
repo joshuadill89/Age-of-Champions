@@ -45,7 +45,7 @@ Status column (full re-audit 2026-12-16, refreshed 2026-12-20 for merged fixes; 
 | REQ-RES-01 | Four resources: Food, Wood, Gold, Stone. | ✅ |
 | REQ-RES-02 | Food is harvested by villagers working Farms or hunting animals. Villagers kill an animal first, then gather the carcass; **30 food** per animal *(D-019)*. Animals have **25 HP**; villagers deal **5 damage/s** when hunting, only against animals (they can't attack goblins); an attacked animal does nothing and dies *(D-022)*. Food gathers at the same speed as wood, gold and stone *(D-042)*. | ✅ |
 | REQ-RES-03 | Animals are placed sporadically as single animals with occasional herds: about **12 singles + 3 herds of 3–5**, one herd near the starting base *(D-019)*. | ✅ |
-| REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**: at least 1 forest visible at game start (inside the starting revealed area) and a second within about 12 tiles *(D-039)*. *(Not built yet: #147.)* | 🟡 |
+| REQ-RES-04 | Wood comes from trees: sporadic trees plus forest groupings, with **at least 2 forests close to the starting base**: at least 1 forest visible at game start (inside the starting revealed area) and a second within about 12 tiles *(D-039)*. *(Built in #172; QA `start_resources`.)* | ✅ |
 | REQ-RES-05 | Gold comes from gold deposits of varying sizes, **at least one close to the starting base**. *(D-034 fallback: PR #130.)* | ✅ |
 | REQ-RES-06 | Stone comes from stone deposits of varying sizes, **at least one close to the starting base**. *(D-034: kept inside the revealed start area: PR #130.)* | ✅ |
 
