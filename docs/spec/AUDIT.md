@@ -62,7 +62,7 @@ One clear gap turned up while auditing REQ-CMB-08 (#133).
 | REQ-RES-01 | ✅ | Four resource types in `GameManager` and the HUD bar; QA `resource_bar`, `gather`, `start_resources` | — |
 | REQ-RES-02 | ✅ | QA `hunting` (25 HP, 5 dmg/s, 30 food, D-019/D-022) | — |
 | REQ-RES-03 | ✅ | `MapGenerator.gd:438`; QA `hunting` (12 singles, 3 herds, one near base) | — |
-| REQ-RES-04 | 🟡 | `MapGenerator.gd:344` (3 clusters 8–12 tiles out); QA `start_resources` passes on seeds 1–8 and 12345 (3–5 forests within 15 tiles) | "Close" isn't defined. Forests sit mostly outside the area revealed at start (radius 8 tiles), unlike D-034 for gold/stone. #138 |
+| REQ-RES-04 | ✅ | `MapGenerator.gd` starter forests (D-039, #172); QA `start_resources` checks a forest inside the revealed area and 2 forests within ~12 tiles | — |
 | REQ-RES-05 | ✅ | `MapGenerator.gd:401`; gold visible at start on every seed checked | D-034 fallback (nearest walkable tile inside the start area) not built yet: #119, PR #130 |
 | REQ-RES-06 | ✅ | `MapGenerator.gd:401` | No stone visible at start on seeds 2 and 12345 (D-034). Known issue #119, fix in PR #130 |
 
