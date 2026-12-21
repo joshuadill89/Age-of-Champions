@@ -1822,6 +1822,27 @@ func scenario_healer_retreat():
 		for n in [g, tank, priest]:
 			n.queue_free()
 		await frames(3)
+	# A hit that a shield fully absorbs (e.g. the Priest's own Celestial Barrier) still counts as being attacked.
+	var spot2 := _spot_clear_of_arrows(tc.global_position, 260, 1200, 450.0)
+	var p2 = _qa_champion(spot2, Champion.ChampionClass.PRIEST)
+	p2.set_role("Healer")
+	p2.set_stance("Defensive")
+	p2.max_health = 1000.0; p2.health = 1000.0
+	await frames(3)
+	var g2 = _qa_dummy_goblin(spot2 + Vector2(90, 0))
+	var d2: float = p2.global_position.distance_to(g2.global_position)
+	var ticks2 := [0]
+	var away2 := await wait_until(func():
+		var away: bool = p2.global_position.distance_to(g2.global_position) >= d2 + 40.0
+		if ticks2[0] % 4 == 0 and not away:
+			p2.shields.append({"amount": 50.0, "duration": 8.0})
+			p2.take_damage(2.0, g2)  # fully absorbed by the shield
+		ticks2[0] += 1
+		return away and p2.state != Champion.State.MOVING, 6.0)
+	check(away2, "REQ-ROLE-HEALER", "#199: a shielded Healer still retreats when hit (%d -> %d px from the goblin)" % [int(d2), int(p2.global_position.distance_to(g2.global_position))])
+	for n in [g2, p2]:
+		n.queue_free()
+	await frames(3)
 
 func scenario_cosmic_rebirth():
 	## #133: Cosmic Rebirth (level-10 Healer Priest) revives a dead champion at 50 % HP next to the Priest
