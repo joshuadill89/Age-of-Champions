@@ -241,6 +241,8 @@ func _attack_tick(delta: float):
 	attack_timer -= delta
 	if attack_timer <= 0:
 		attack_timer = 1.0 / base_attack_speed
+		if sprite_view:
+			sprite_view.play_swing(attack_timer)  # one swing per attack (#192, as #178 for champions)
 		if combat_manager and is_instance_valid(current_target):
 			var hp_b = current_target.get("health")
 			combat_manager.resolve_attack(self, current_target, base_attack_damage, 0.0)
@@ -538,7 +540,10 @@ func _sync_sprite_anim():
 		State.CHASE, State.FLEEING:
 			sprite_view.play_anim("walk")
 		State.ATTACK:
-			sprite_view.play_anim("attack")
+			# _attack_tick plays one swing per attack (#192); between swings the goblin stands ready.
+			# Restarting the attack animation every frame here made it flicker far too fast.
+			if not sprite_view.is_swinging():
+				sprite_view.play_anim("idle")
 		State.PATROL:
 			if waypoints.size() > 0:
 				sprite_view.play_anim("walk")
