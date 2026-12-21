@@ -1628,8 +1628,13 @@ func scenario_healer_priority():
 		[{tank: 1.00, dps: 1.00, other: 1.00, priest: 0.50, vil: 0.20}, priest, "itself once no other champion is hurt"],
 		[{tank: 1.00, dps: 1.00, other: 1.00, priest: 0.90, vil: 0.20}, vil, "a villager only when no champion needs healing"],
 	]
+	# Healing grants XP; with D-043's halved thresholds the Priest can level up mid-scenario, and a level-up resets
+	# its max HP to the Role value (a full heal). Count that as its HP rising when it heals itself.
+	var leveled := [false]
+	priest.level_up.connect(func(_r, _l): leveled[0] = true)
 	for c in cases:
 		set_hp.call(c[0])
+		leveled[0] = false
 		priest.current_target = null
 		priest.ai_search_timer = 0.0
 		var target: Node = c[1]
@@ -1637,8 +1642,8 @@ func scenario_healer_priority():
 		await frames(3)
 		check(priest.current_target == target, "REQ-ROLE-HEALER",
 			"D-037: the Healer heals %s (picked %s)" % [c[2], priest.current_target.name if is_instance_valid(priest.current_target) else "nobody"])
-		var ok := await wait_until(func(): return target.health > hp0, 5.0)
-		check(ok, "REQ-ROLE-HEALER", "that unit's HP rises (%.0f -> %.0f)" % [hp0, target.health])
+		var ok := await wait_until(func(): return target.health > hp0 or (target == priest and leveled[0]), 5.0)
+		check(ok, "REQ-ROLE-HEALER", "that unit's HP rises (%.0f -> %.0f, level-up=%s)" % [hp0, target.health, leveled[0]])
 	# The Tank out of range (> 170 px) is skipped for the hurt DPS in range.
 	tank.global_position = spot + Vector2(260, 0)
 	set_hp.call({tank: 0.50, dps: 0.60, other: 1.00, priest: 1.00, vil: 1.00})
@@ -3976,6 +3981,12 @@ func scenario_role_levels():
 	if not check(roles.size() >= 2, "REQ-CMB-01", "the Paladin has several Roles (%s)" % [roles]):
 		p.queue_free()
 		return
+	# D-043 (#202): the halved XP table, levels 1→2 … 9→10, plus the level-10 cap entry.
+	var xp_table: Array = []
+	for lv in range(1, 11):
+		xp_table.append(int(CombatManager.xp_needed_for_level(lv)))
+	check(xp_table == [50, 100, 175, 275, 400, 550, 750, 1000, 1300, 9999], "REQ-CMB-03",
+		"D-043: XP needed per level is halved (%s)" % [xp_table])
 	# XP in two Roles: Tank to level 3 with some progress, DPS to level 2 (changed through the Set Role button).
 	p.grant_xp(CombatManager.xp_needed_for_level(1) + CombatManager.xp_needed_for_level(2) + 40.0)
 	await tap_world(p.global_position)

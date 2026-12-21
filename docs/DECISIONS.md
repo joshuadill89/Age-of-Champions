@@ -196,6 +196,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-042: Food gathers as fast as other resources (owner, 2026-12-20, in chat, [#200](https://github.com/joshuadill89/Age-of-Champions/issues/200))
 - **Decision:** food (farms and animal carcasses) gathers at the **same speed** as wood, gold and stone: one gather time per load. Replaces D-004's "food takes twice as long". Owner, playtesting v0.1.302: "Villagers should harvest food faster. Right now it's the slowest resource to collect."
 
+### D-043: Faster leveling (owner, 2026-12-20, in chat, [#202](https://github.com/joshuadill89/Age-of-Champions/issues/202))
+- **Decision:** halve the XP needed for every level (REQ-CMB-03). Owner, after playtesting v0.1.302: "Experience should be gained faster. Leveling takes too long right now, especially at lower levels."
+  - XP needed per level (levels 1→2 … 9→10): **50, 100, 175, 275, 400, 550, 750, 1000, 1300** (was 100, 200, 350, 550, 800, 1100, 1500, 2000, 2600). Level 10 stays the cap.
+  - XP per hit, kill and heal is unchanged. XP stays stored per Role, so saves keep working.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
