@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "long_press_box_select", "quick_drag_pans", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2932,6 +2932,97 @@ func scenario_raid_timing():
 	check(gap >= 85.0 and gap <= 95.0, "REQ-ENEMY-01", "second goblin wave ~90 s after the first (gap %.1f s)" % gap)
 
 ## More touch-target coverage (D-015, #2): champion role/stance, Barracks training, group panel, Cancel Build, game over.
+# ─── #216 (D-046, REQ-CORE-02): Deselect button on the selection panel ───
+## The Deselect button shows while something is selected, is on screen, touch-sized and clear of every other
+## button and panel; tapping it empties the selection and hides the panels.
+func _check_deselect_button(where: String) -> BaseButton:
+	await frames(4)
+	var b := find_button("Deselect")
+	if not check(b != null, "REQ-CORE-02", "%s: Deselect button shown (selected=%d)" % [where, gm.get_selected_units().size()]):
+		return null
+	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var r: Rect2 = b.get_global_rect()
+	check(vs.encloses(r) and r.size.x >= TOUCH_MIN and r.size.y >= TOUCH_MIN, "REQ-CORE-02",
+		"%s: Deselect button on screen and >= 48 px (rect=%s)" % [where, r])
+	var hits: Array[String] = []
+	for o in visible_buttons():
+		if o != b and not _scrolled_out(o) and o.get_global_rect().intersects(r):
+			hits.append((o.text if o is Button else str(o.name)).replace("\n", " "))
+	for p in [ui.info_panel, ui.group_panel, ui.build_panel, ui.spells_panel]:
+		if p != null and p.is_visible_in_tree() and p.get_global_rect().intersects(r):
+			hits.append(str(p.name))
+	check(hits.is_empty(), "REQ-CORE-02", "%s: Deselect button overlaps nothing (overlaps: %s)" % [where, hits])
+	return b
+
+func _tap_deselect(where: String):
+	if not await tap_button("Deselect"):
+		check(false, "REQ-CORE-02", "%s: Deselect button tappable" % where)
+		return
+	await frames(4)
+	var shown: Array[String] = []
+	for p in [ui.info_panel, ui.group_panel, ui.build_panel]:
+		if p != null and p.is_visible_in_tree():
+			shown.append(str(p.name))
+	check(gm.get_selected_units().is_empty(), "REQ-CORE-02", "%s: Deselect empties the selection (selected=%s)" % [where, gm.get_selected_units()])
+	check(shown.is_empty(), "REQ-CORE-02", "%s: selection panels hidden after Deselect (shown: %s)" % [where, shown])
+	check(find_button("Deselect") == null, "REQ-CORE-02", "%s: Deselect button hidden with nothing selected" % where)
+
+func scenario_deselect_button():
+	give_resources(500)
+	var tc := town_center()
+	var CScript = load("res://scripts/Champion.gd")
+	var ks: Array = []
+	for i in 2:
+		var k = CScript.new()
+		k.champion_class = 1
+		k.unit_name = "QA Knight %d" % i
+		main.get_units_layer().add_child(k)
+		k.global_position = walkable_spot(tc.global_position, 160, 400)
+		ks.append(k)
+	await frames(3)
+	check(find_button("Deselect") == null, "REQ-CORE-02", "no Deselect button with nothing selected")
+	# One champion: the info panel.
+	await tap_world(ks[0].global_position)
+	if check(gm.get_selected_units() == [ks[0]], "REQ-CORE-02", "tapping the champion selects it"):
+		if await _check_deselect_button("champion"):
+			await snap("deselect_champion")
+			await _tap_deselect("champion")
+	# A tap on the ground with a unit selected stays a move order (D-046).
+	await tap_world(ks[0].global_position)
+	var ground := walkable_spot(ks[0].global_position, 140, 260)
+	await tap_world(ground)
+	await frames(4)
+	check(gm.get_selected_units() == [ks[0]], "REQ-CORE-02", "a ground tap keeps the champion selected (it is a move order)")
+	check(await wait_until(func(): return ks[0].global_position.distance_to(ground) < 80.0, 20.0), "REQ-CORE-02",
+		"the champion walks to the tapped ground (dist=%d)" % ks[0].global_position.distance_to(ground))
+	# A villager: info panel plus the build panel.
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	if await _check_deselect_button("villager (with build panel)"):
+		await _tap_deselect("villager")
+	# A group of units: the bottom group bar.
+	gm.selected_units = ks.duplicate()
+	for k in ks:
+		k.set_selected(true)
+	gm.emit_signal("unit_selected", gm.selected_units)
+	if await _check_deselect_button("group of 2 champions"):
+		await snap("deselect_group")
+		await _tap_deselect("group of 2 champions")
+		check(ks.all(func(k): return not k.selected), "REQ-CORE-02", "group: champions no longer marked selected")
+	# A group of villagers: group bar plus the build panel.
+	var vils: Array = get_tree().get_nodes_in_group("villagers").slice(0, 2)
+	gm.selected_units = vils.duplicate()
+	gm.emit_signal("unit_selected", gm.selected_units)
+	if await _check_deselect_button("group of 2 villagers (with build panel)"):
+		await _tap_deselect("group of 2 villagers")
+	# A building: the Town Center panel.
+	await tap_world(tc.global_position)
+	if check(gm.get_selected_units() == [tc], "REQ-CORE-02", "tapping the Town Center selects it"):
+		if await _check_deselect_button("Town Center"):
+			await snap("deselect_town_center")
+			await _tap_deselect("Town Center")
+	await snap("deselect_after")
+
 func scenario_touch_targets_more():
 	give_resources(500)
 	var tc := town_center()

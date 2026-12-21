@@ -208,6 +208,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** long-press then drag (REQ-CORE-02). Holding one finger still (within the drag threshold) for **about 0.4 s** arms box-select: a small selection-box square appears under the finger, and the drag that follows draws the selection box and selects the units in it on release, **whether or not anything is selected**. A long-press without a drag does nothing (it is not a tap).
   - A quick one-finger drag keeps its old behaviour: it pans with nothing selected and box-selects with something selected. Two-finger pan/pinch, taps, spell aiming and build placement are unchanged (no long-press while aiming a spell or placing a building).
 
+### D-046: Deselect button (owner, 2026-12-21, in chat, [#216](https://github.com/joshuadill89/Age-of-Champions/issues/216))
+- **Decision:** add a **Deselect** button on the selection panel that clears the current selection (REQ-CORE-02). Owner playtest: "there's no good way to easily unselect a character."
+  - It shows whenever units or a building are selected, in the parchment button style, at least 48 px (D-015), and never covers another panel button: beside the top-right corner of the info panel (one unit or building), or above the right end of the bottom group bar (several units).
+  - A tap on empty ground with units selected **stays a move order**.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
