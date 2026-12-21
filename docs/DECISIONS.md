@@ -22,7 +22,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-004: Economy corrections from earlier playtests (owner, May 2026 chat "Building Age of Champions Android app")
 - Villagers carry **5** resources per trip.
-- Gathering **food takes twice as long** as gathering wood.
+- ~~Gathering **food takes twice as long** as gathering wood.~~ Replaced by **D-042**: food gathers at the same speed.
 - Farms are **double the original size**.
 - **Villagers and buildings have no stance options** (stances are for champions only).
 
@@ -188,6 +188,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** Option B; replaces D-032's distance. The map grows from **40×40 to 50×50 tiles**, and the goblin base spawns about **20 tiles (~1,280 px)** from the Town Center, still only on the east/west diagonals. The owner found the base too close once the town grew a few buildings.
   - Everything else stays as decided: starting forests (D-039), visible gold and stone (D-034), the starting revealed area, raid rules, and Far Sight's reach (~853 px, D-033).
   - The minimap, fog of war, camera limits and map generation scale with the map size.
+
+### D-042: Food gathers as fast as other resources (owner, 2026-12-20, in chat, [#200](https://github.com/joshuadill89/Age-of-Champions/issues/200))
+- **Decision:** food (farms and animal carcasses) gathers at the **same speed** as wood, gold and stone: one gather time per load. Replaces D-004's "food takes twice as long". Owner, playtesting v0.1.302: "Villagers should harvest food faster. Right now it's the slowest resource to collect."
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
