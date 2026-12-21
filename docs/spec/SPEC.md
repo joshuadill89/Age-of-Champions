@@ -150,7 +150,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | ID | Requirement | Status |
 |---|---|---|
 | REQ-STANCE-AGG | Aggressive: attack enemies within range (ranged) or aggro distance (melee). Not available to the Healer Role. Melee aggro distance: 2.5× attack range for DPS, 3× for Tanks *(D-037)*. *(Ranged champions acquire within range: PR #153.)* | ✅ |
-| REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. Defensive is the default stance for champions *(D-027)*. | ✅ |
+| REQ-STANCE-DEF | Defensive: only attack if attacked, or an enemy the player taps; never start a fight *(D-020)*. A ranged DPS also fires on an enemy that has targeted it once that enemy is within its attack range, without waiting to be hit *(D-020 follow-up, #182)*. Defensive is the default stance for champions *(D-027)*. | ✅ |
 | REQ-STANCE-HOLD | Hold: stay fixed in position. | ✅ |
 
 ## 10. Enemies
