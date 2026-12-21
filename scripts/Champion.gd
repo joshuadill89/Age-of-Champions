@@ -235,7 +235,12 @@ func _ai_dps():
 		if not _target_valid_enemy():
 			# Defensive never starts a fight: it only fights back against whoever
 			# attacks it (take_damage) or an enemy the player taps (D-020).
-			if stance != "Defensive":
+			# A ranged DPS also fires on an enemy that has targeted it once that
+			# enemy is within its attack range, without waiting to be hit (#182).
+			if stance == "Defensive":
+				if is_ranged():
+					current_target = _find_enemy_targeting_me(attack_range)
+			else:
 				current_target = _find_tanked_enemy()
 				# D-037: with a Tank nearby, melee DPS attack only what it holds (no extra pulls).
 				if not is_instance_valid(current_target) and (is_ranged() or not _tank_nearby()):
@@ -372,11 +377,15 @@ func _do_attack(target: Node):
 			_last_move_dir = to_target.normalized()
 	var ab = _pick_damage_ability(target)
 	if ab:
+		if sprite_view and not sprite_view.is_swinging():  # abilities can fire on back-to-back frames
+			sprite_view.play_swing(1.0 / (base_attack_speed * attack_speed_mult))
 		_use_ability(ab, target)
 		return
 	attack_timer -= get_process_delta_time()
 	if attack_timer <= 0:
 		attack_timer = 1.0 / (base_attack_speed * attack_speed_mult)
+		if sprite_view:
+			sprite_view.play_swing(attack_timer)  # one swing per attack (#178)
 		if combat_manager and is_instance_valid(target):
 			var dmg = base_attack_damage * damage_mult
 			# Basic attack visual based on damage type
@@ -789,6 +798,18 @@ func _find_nearest_enemy(max_dist: float) -> Node:
 			closest_dist = d; closest = e
 	return closest
 
+## REQ-STANCE-DEF (#182): the nearest enemy unit within `max_dist` that has this
+## champion as its target.
+func _find_enemy_targeting_me(max_dist: float) -> Node:
+	var closest: Node = null
+	var closest_dist = max_dist
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if not is_instance_valid(e) or e.get("current_target") != self: continue
+		var d = global_position.distance_to(e.global_position)
+		if d <= closest_dist:
+			closest_dist = d; closest = e
+	return closest
+
 func _find_tanked_enemy() -> Node:
 	for c in get_tree().get_nodes_in_group("champions"):
 		if not is_instance_valid(c) or c == self: continue
@@ -1138,7 +1159,10 @@ func _sync_sprite_anim():
 		State.MOVING:
 			sprite_view.play_anim("walk")
 		State.ATTACKING, State.CASTING:
-			sprite_view.play_anim("attack")
+			# _do_attack plays one swing per attack (#178); between swings the champion stands ready.
+			# Restarting the attack animation every frame here made it flicker far too fast.
+			if not sprite_view.is_swinging():
+				sprite_view.play_anim("idle")
 		State.IDLE:
 			if current_role == "Tank" and current_target != null:
 				sprite_view.play_anim("guard")

@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_ranged_dps", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -738,6 +738,7 @@ func _check_not_enough_resources_msg():
 	check(covered.is_empty() and p.z_index > ui.build_panel.z_index, "REQ-CORE-02", "message not behind or under other panels (overlaps %s)" % [covered])
 	var fs := l.get_theme_font_size("font_size")
 	check(fs >= 18, "REQ-CORE-02", "message text large enough for a phone (%d px)" % fs)
+	check(p.get_theme_stylebox("panel") == ui.resource_msg_style_error, "REQ-CORE-02", "not-enough-resources keeps the red error style (#181)")
 	var fg: Color = l.get_theme_color("font_color")
 	var bg: Color = (p.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
 	var lum := func(c: Color): return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
@@ -1356,6 +1357,70 @@ func scenario_defensive_stance():
 			if is_instance_valid(n):
 				n.queue_free()
 		await frames(5)
+
+func scenario_defensive_ranged_dps():
+	## #182 (D-020 follow-up, REQ-STANCE-DEF): a ranged DPS on Defensive fires on an
+	## enemy that has targeted it once that enemy is within its attack range, without
+	## waiting to be hit. It still leaves alone an enemy that hasn't targeted it, and
+	## one that has but is out of range. Melee DPS are unchanged. The D-037 step-back
+	## still happens first.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 450)
+	var dir: Vector2 = (spot - tc.global_position).normalized()
+	var archer = _qa_champion(spot, Champion.ChampionClass.ARCHER)
+	await frames(3)
+	archer.set_role("DPS")
+	archer.set_stance("Defensive")
+	archer.max_health = 100000.0; archer.health = 100000.0
+	var g = _qa_dummy_goblin(spot + dir * archer.attack_range * 0.8)
+	await frames(5)
+	var ghp0: float = g.health
+	await wait(3.0)
+	check(g.health >= ghp0, "REQ-STANCE-DEF",
+		"Defensive ranged DPS leaves an enemy in range that hasn't targeted it alone (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	g.global_position = archer.global_position + dir * archer.attack_range * 1.3
+	g.current_target = archer
+	await wait(3.0)
+	check(g.health >= ghp0, "REQ-STANCE-DEF",
+		"Defensive ranged DPS doesn't chase an enemy that targets it from outside its attack range (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	var ahp0: float = archer.health
+	g.global_position = archer.global_position + dir * archer.attack_range * 0.8
+	var ok := await wait_until(func(): return g.health < ghp0, 5.0)
+	await snap("defensive_ranged_dps_fires")
+	check(ok and archer.health >= ahp0, "REQ-STANCE-DEF",
+		"Defensive ranged DPS fires on an enemy that targets it once it is in range, without being hit (goblin HP %.0f -> %.0f, archer HP %.0f -> %.0f)" % [ghp0, g.health, ahp0, archer.health])
+	g.queue_free()
+	await frames(3)
+	# D-037: a goblin that targets it from within ~60 px: it steps back first, then fires.
+	archer.current_target = null
+	if archer.state == Champion.State.ATTACKING:
+		archer.set_state(Champion.State.IDLE)
+	g = _qa_dummy_goblin(archer.global_position + Vector2(40, 0))
+	g.current_target = archer
+	ghp0 = g.health
+	var stepped := await wait_until(func(): return archer.global_position.distance_to(g.global_position) >= archer.attack_range * 0.7, 8.0)
+	check(stepped, "REQ-ROLE-DPS",
+		"Defensive ranged DPS still steps back from a goblin that targets it within 60 px (now %d px, range %d)" % [int(archer.global_position.distance_to(g.global_position)), int(archer.attack_range)])
+	ok = await wait_until(func(): return g.health < ghp0, 5.0)
+	check(ok, "REQ-STANCE-DEF", "after stepping back it fires on that goblin (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	g.queue_free()
+	archer.queue_free()
+	await frames(3)
+	# Melee DPS on Defensive still waits to be hit.
+	var k = _qa_champion(spot, Champion.ChampionClass.KNIGHT)
+	await frames(3)
+	k.set_role("DPS")
+	k.set_stance("Defensive")
+	k.max_health = 100000.0; k.health = 100000.0
+	g = _qa_dummy_goblin(spot + dir * k.attack_range * 0.8)
+	g.current_target = k
+	ghp0 = g.health
+	await wait(3.0)
+	check(g.health >= ghp0, "REQ-STANCE-DEF",
+		"Defensive melee DPS still waits to be hit by an enemy that targets it (goblin HP %.0f -> %.0f)" % [ghp0, g.health])
+	g.queue_free()
+	k.queue_free()
+	await frames(3)
 
 func scenario_other_stances_unchanged():
 	## #75 acceptance: only Defensive changed (D-020). An Aggressive champion still
@@ -2688,6 +2753,54 @@ func scenario_hunting():
 	check(gm.get_resources()["food"] - food0 == 30, "REQ-RES-02", "the animal yields 30 food in total (got %d)" % (gm.get_resources()["food"] - food0))
 
 
+## #177 (REQ-RES-03, D-019): a villager who empties one animal of a herd moves on to the nearest animal left in that
+## herd and keeps hunting until the whole herd is gone; animals outside the herd are left alone.
+func scenario_hunting_herd():
+	var tc := town_center()
+	var herd: Array = []
+	for h in gm.map_generator.animal_herds:
+		if herd.is_empty() or h[0].global_position.distance_to(tc.global_position) < herd[0].global_position.distance_to(tc.global_position):
+			herd = h
+	if not check(herd.size() >= 3, "REQ-RES-03", "a herd of 3-5 animals near the base (got %d)" % herd.size()):
+		return
+	for a in herd:
+		a.current_amount = 5  # one load per carcass keeps the scenario short; the herd logic doesn't depend on it
+	var others: Array = get_tree().get_nodes_in_group("animals").filter(func(a): return not herd.has(a))
+	var first: Node = herd[0]
+	for a in herd:
+		if a.global_position.distance_to(tc.global_position) < first.global_position.distance_to(tc.global_position):
+			first = a
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var food0: int = gm.get_resources()["food"]
+	await tap_world(v.global_position)
+	await tap_world(first.global_position)
+	check(await wait_until(func(): return v.get("current_resource") == first, 5.0), "REQ-RES-02", "tapping a herd animal sends the villager to hunt it")
+	check(await wait_until(func(): return not is_instance_valid(first), 120.0), "REQ-RES-02", "the first animal is killed and its carcass emptied")
+	var picked := {"ok": false, "nearest": false}
+	var on_herd := func():
+		var r = v.get("current_resource")
+		if r == null or not is_instance_valid(r) or not herd.has(r):
+			return false
+		picked["ok"] = true
+		var best := INF
+		for a in herd:
+			if is_instance_valid(a) and not a.is_queued_for_deletion():
+				best = minf(best, v.global_position.distance_to(a.global_position))
+		picked["nearest"] = v.global_position.distance_to(r.global_position) <= best + 48.0
+		return true
+	var moved_on := await wait_until(on_herd, 10.0)
+	check(moved_on and v.state == 2, "REQ-RES-03", "after the first animal the villager moves on to the rest of the herd (#177)")
+	check(picked["nearest"], "REQ-RES-03", "it picks the nearest animal left in the herd (#177)")
+	await snap("hunting_herd_next")
+	var all_gone := await wait_until(func(): return herd.all(func(a): return not is_instance_valid(a)) and v.carry_amount == 0 and v.state != 4, 600.0)
+	check(all_gone, "REQ-RES-03", "the villager keeps hunting until the whole herd is gone (%d left)" % herd.filter(func(a): return is_instance_valid(a)).size())
+	check(gm.get_resources()["food"] - food0 == 5 * herd.size(), "REQ-RES-02", "every animal of the herd was delivered (food +%d, want %d)" % [gm.get_resources()["food"] - food0, 5 * herd.size()])
+	check(others.all(func(a): return is_instance_valid(a) and a.is_alive_animal() and a.health == a.max_health), "REQ-RES-02",
+		"animals outside the herd are not hunted")
+	var r = v.get("current_resource")
+	check(r == null or not is_instance_valid(r) or not (r.has_method("is_alive_animal") and r.is_alive_animal()), "REQ-RES-02",
+		"once the herd is gone the villager doesn't chase other live animals")
+
 ## Watches a target dummy for `duration` game seconds; returns each hit as {t, dmg}.
 func _record_hits(dummy: Node, duration: float) -> Array:
 	var hits: Array = []
@@ -3437,6 +3550,19 @@ func type_text(text: String):
 		await frames(1)
 
 ## Taps the name field, types `save_name`, taps Save. Returns the dialog's message ("" if it closed).
+## #181: "Game saved" is a success message, so it must not look like an error (red text, red border).
+func _check_saved_msg_style():
+	var p: PanelContainer = ui.resource_msg_panel
+	var l: Label = ui.resource_msg_label
+	if not check(p != null and p.is_visible_in_tree() and l.text.begins_with("Game saved"), "REQ-FLOW-08",
+			"'Game saved' message shown after saving ('%s')" % (l.text if l else "")):
+		return
+	var err_sb: StyleBox = ui.resource_msg_style_error
+	var sb: StyleBox = p.get_theme_stylebox("panel")
+	var fc: Color = l.get_theme_color("font_color")
+	check(sb != err_sb and fc != ui.MSG_ERROR_TEXT and fc.r - fc.g < 0.3, "REQ-FLOW-08",
+		"'Game saved' uses the info style, not the red error style (text %s)" % fc.to_html(false))
+
 func _save_via_dialog(save_name: String) -> String:
 	if not await tap_button("Save Game"):
 		check(false, "REQ-FLOW-08", "Save Game button in the pause menu")
@@ -3666,6 +3792,8 @@ func scenario_save_load():
 		await frames(2)
 	msg = await _save_via_dialog(QA_SAVE)
 	check(msg == "" and SaveGame.exists(QA_SAVE), "REQ-FLOW-08", "saved as '%s' under user:// (message: '%s')" % [QA_SAVE, msg])
+	await snap("game_saved_msg")
+	_check_saved_msg_style()
 	var snap0 := _snapshot()
 	msg = await _save_via_dialog(QA_SAVE)
 	check(msg == "Name already used", "REQ-FLOW-08", "saving under an existing name is refused, not overwritten (#66) (message: '%s')" % msg)
@@ -5247,3 +5375,63 @@ func scenario_champion_classes():
 		if cname == "Treant":
 			await snap("champion_classes_treant")
 	await snap("champion_classes")
+
+
+func scenario_attack_animation():
+	## #178 (REQ-CMB-05): a champion's base attack plays ONE swing per attack, at the sprite sheet's own speed
+	## (sped up only when a whole swing would not fit before the next attack). The Knight used to restart its
+	## swing every frame, and other classes looped the swing regardless of the attack rate.
+	var tc := town_center()
+	const C = Champion.ChampionClass
+	var classes := [C.KNIGHT, C.PALADIN, C.ROGUE, C.TREANT, C.ARCHER, C.MAGE, C.PRIEST, C.WARLOCK]
+	var dur := 3.0
+	var i := 0
+	for cls in classes:
+		var pos := walkable_spot(tc.global_position, 200, 450)
+		var c = _qa_champion(pos, cls)
+		await frames(2)
+		c.abilities = []  # basic attacks only, so swings can be counted against the attack rate
+		var dummy = _qa_dummy_goblin(pos + Vector2(40, 0))
+		camera.global_position = pos
+		var swings: Array = []
+		var on_swing := func(spd: float): swings.append({"t": gm.game_time, "spd": spd, "anim": String(c.sprite_view.animation)})
+		c.sprite_view.swing_started.connect(on_swing)
+		c.set_attack_target(dummy)
+		await frames(1)
+		var t0: float = gm.game_time
+		var swinging_frames := 0
+		var total_frames := 0
+		while gm.game_time - t0 < dur:
+			await frames(1)
+			total_frames += 1
+			if c.sprite_view.is_swinging():
+				swinging_frames += 1
+			if cls == C.KNIGHT and i == 0 and swings.size() == 2 and c.sprite_view.frame == 2:
+				i = 1
+				await snap("attack_animation_knight_mid_swing")
+		var cname: String = c.unit_name
+		var rate: float = c.base_attack_speed * c.attack_speed_mult
+		var interval := 1.0 / rate
+		var expected := dur * rate
+		check(swings.size() >= expected * 0.6 and swings.size() <= expected + 1.5, "REQ-CMB-05",
+			"%s swings once per attack: %d swings in %.0f s at %.2f attacks/s (expected ~%.1f)" % [cname, swings.size(), dur, rate, expected])
+		var frames_res: SpriteFrames = c.sprite_view.sprite_frames
+		var bad_speed: Array = []
+		for sw in swings:
+			var anim: String = sw["anim"]
+			var length: float = frames_res.get_frame_count(anim) / frames_res.get_animation_speed(anim)
+			var want := maxf(1.0, length / interval)
+			if absf(sw["spd"] - want) > 0.01:
+				bad_speed.append("%s x%.2f (want x%.2f)" % [anim, sw["spd"], want])
+		check(not swings.is_empty() and bad_speed.is_empty(), "REQ-CMB-05",
+			"%s swing plays at the sheet's natural speed unless it must fit the %.2f s attack interval (%s)" % [cname, interval, bad_speed])
+		# Between swings the champion stands ready instead of looping the attack.
+		if swings.size() >= 2:
+			var gaps: float = (swings[-1]["t"] - swings[0]["t"]) / float(swings.size() - 1)
+			check(gaps >= 0.9 * interval and gaps <= interval + 0.25, "REQ-CMB-05",  # + a frame of timer overshoot at low fps
+				"%s swings are spaced by its attack interval (mean %.2f s, interval %.2f s; swinging %d/%d frames)" % [cname, gaps, interval, swinging_frames, total_frames])
+		c.sprite_view.swing_started.disconnect(on_swing)
+		c.queue_free()
+		dummy.queue_free()
+		gm.update_population(-1)
+		await frames(2)
