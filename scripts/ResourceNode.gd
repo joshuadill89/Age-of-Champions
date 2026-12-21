@@ -24,6 +24,9 @@ const ANIMAL_HP: float = 25.0       # D-022
 const ANIMAL_FOOD: int = 30         # D-019
 const SHEEP_REGION: Rect2 = Rect2(963,932,45,44)
 var is_animal: bool = false
+# #177: the herd this animal belongs to (the same Array for every member; empty for single animals). A villager
+# who empties one animal of a herd moves on to the nearest of the rest.
+var herd: Array = []
 var health: float = 0.0
 var max_health: float = 0.0
 var animal_sprite: Sprite2D = null
