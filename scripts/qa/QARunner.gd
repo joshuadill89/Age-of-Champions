@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "carry_tree_runs_out", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "other_stances_unchanged", "healer_priority", "role_behaviour", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "goblin_attack_animation", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -5261,3 +5261,85 @@ func scenario_champion_classes():
 		if cname == "Treant":
 			await snap("champion_classes_treant")
 	await snap("champion_classes")
+
+
+func scenario_goblin_attack_animation():
+	## #192 (REQ-CMB-05): a goblin's attack plays ONE swing per attack at the sheet's own speed (sped up only when
+	## a whole swing would not fit before the next attack), with the idle pose between swings. Goblins used to
+	## restart their swing every frame, like champions before #178. Covers every goblin type and the boss.
+	var tc := town_center()
+	const E = Enemy.EnemyType
+	var types := [E.GOBLIN, E.GOBLIN_WARRIOR, E.GOBLIN_SHAMAN, E.GOBLIN_BOSS]
+	var dur := 3.0
+	var snapped := false
+	for et in types:
+		var pos := walkable_spot(tc.global_position, 200, 450)
+		# A player target that stands still and does not die or fight back.
+		var target = _qa_champion(pos + Vector2(40, 0))
+		await frames(2)
+		target.set_process(false)
+		target.max_health = 1000000.0; target.health = 1000000.0
+		var g = Enemy.new()
+		g.enemy_type = et
+		main.get_units_layer().add_child(g)
+		g.global_position = pos
+		g.max_health = 1000000.0; g.health = 1000000.0
+		await frames(1)
+		camera.global_position = pos
+		var swings: Array = []
+		var on_swing := func(spd: float): swings.append({"t": gm.game_time, "spd": spd, "anim": String(g.sprite_view.animation)})
+		g.sprite_view.swing_started.connect(on_swing)
+		g.current_target = target
+		g.state = Enemy.State.ATTACK
+		await frames(1)
+		var t0: float = gm.game_time
+		var swinging_frames := 0
+		var idle_frames := 0
+		var total_frames := 0
+		var restarts := 0  # frames where a swing went back to frame 0 without a new attack
+		var last_frame := -1
+		var last_count := swings.size()
+		while gm.game_time - t0 < dur:
+			await frames(1)
+			total_frames += 1
+			var sv: UnitSpriteView = g.sprite_view
+			if sv.is_swinging():
+				swinging_frames += 1
+				if sv.frame < last_frame and swings.size() == last_count:
+					restarts += 1
+				last_frame = sv.frame
+			else:
+				last_frame = -1
+				if sv.animation == "idle":
+					idle_frames += 1
+			last_count = swings.size()
+			if et == E.GOBLIN_BOSS and not snapped and swings.size() == 2 and sv.frame == 2:
+				snapped = true
+				await snap("goblin_attack_animation_boss_mid_swing")
+		var gname: String = g.unit_name
+		var rate: float = g.base_attack_speed
+		var interval := 1.0 / rate
+		var expected := dur * rate
+		check(swings.size() >= expected * 0.6 and swings.size() <= expected + 1.5, "REQ-CMB-05",
+			"%s swings once per attack: %d swings in %.0f s at %.2f attacks/s (expected ~%.1f)" % [gname, swings.size(), dur, rate, expected])
+		var frames_res: SpriteFrames = g.sprite_view.sprite_frames
+		var bad_speed: Array = []
+		for sw in swings:
+			var anim: String = sw["anim"]
+			var length: float = frames_res.get_frame_count(anim) / frames_res.get_animation_speed(anim)
+			var want := maxf(1.0, length / interval)
+			if absf(sw["spd"] - want) > 0.01:
+				bad_speed.append("%s x%.2f (want x%.2f)" % [anim, sw["spd"], want])
+		check(not swings.is_empty() and bad_speed.is_empty(), "REQ-CMB-05",
+			"%s swing plays at the sheet's natural speed unless it must fit the %.2f s attack interval (%s)" % [gname, interval, bad_speed])
+		check(restarts == 0 and idle_frames > 0, "REQ-CMB-05",
+			"%s does not restart its swing mid-swing and stands idle between swings (%d restarts; swinging %d, idle %d of %d frames)" % [gname, restarts, swinging_frames, idle_frames, total_frames])
+		if swings.size() >= 2:
+			var gaps: float = (swings[-1]["t"] - swings[0]["t"]) / float(swings.size() - 1)
+			check(gaps >= 0.9 * interval and gaps <= interval + 0.25, "REQ-CMB-05",  # + a frame of timer overshoot at low fps
+				"%s swings are spaced by its attack interval (mean %.2f s, interval %.2f s)" % [gname, gaps, interval])
+		g.sprite_view.swing_started.disconnect(on_swing)
+		g.queue_free()
+		target.queue_free()
+		gm.update_population(-1)
+		await frames(2)
