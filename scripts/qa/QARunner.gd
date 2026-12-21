@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1678,6 +1678,10 @@ func scenario_healer_priority():
 	for c in cases:
 		set_hp.call(c[0])
 		leveled[0] = false
+		# XP from the earlier cases could level the Priest up (a full heal) within the 3 frames below at a low frame
+		# rate, so it moved on from healing itself to the villager before the check (seeds 2 and 7). Start each case
+		# with no Healer XP.
+		priest.role_xp["Healer"] = 0.0
 		priest.current_target = null
 		priest.ai_search_timer = 0.0
 		var target: Node = c[1]
@@ -6486,3 +6490,129 @@ func scenario_quick_drag_pans():
 	check(moved.x > 100.0 and moved.y > 50.0, "REQ-CORE-02", "a quick drag with nothing selected pans the camera (moved %s)" % str(moved))
 	check(gm.get_selected_units().is_empty(), "REQ-CORE-02", "a quick drag with nothing selected selects nothing")
 	check(not ui.selection_box.visible, "REQ-CORE-02", "no selection box after a quick drag")
+
+func scenario_box_select_with_selection():
+	## #217 (D-045, REQ-CORE-02): long-press then drag box-selects "whether or not anything is selected": with a
+	## unit already selected the box replaces the selection. A quick drag with a selection still box-selects (old
+	## behaviour), a long-press without a drag leaves the selection alone, and no long-press arms while placing a
+	## building.
+	Engine.time_scale = 1.0  # keep the villagers where they are during the gestures
+	var tc := town_center()
+	var vs = get_tree().get_nodes_in_group("villagers")
+	var a = vs[0]
+	var b = vs[1]
+	a.global_position = walkable_spot(tc.global_position, 260, 420)
+	b.global_position = a.global_position + Vector2(400, 0)
+	await frames(2)
+	await tap_world(a.global_position)
+	if not check(gm.get_selected_units() == [a], "REQ-CORE-02", "tapping a villager selects it (selected=%s)" % str(gm.get_selected_units())):
+		Engine.time_scale = speed
+		return
+	# Long-press then drag around the other villager: the box replaces the selection.
+	camera.position = b.global_position
+	await frames(2)
+	settle_camera()
+	var cam_before := camera.position
+	var box := Vector2(110, 110) * camera.zoom
+	var bp := world_to_screen(b.global_position)
+	var armed = await long_press_drag(bp - box, bp + box)
+	check(armed, "REQ-CORE-02", "with a unit selected, holding a finger still arms box-select")
+	check(gm.get_selected_units() == [b], "REQ-CORE-02", "long-press then drag with a unit selected selects the units in the box (selected=%s)" % str(gm.get_selected_units()))
+	check(not a.selected, "REQ-CORE-02", "the previously selected villager is no longer marked selected")
+	check(camera.position.distance_to(cam_before) < 1.0, "REQ-CORE-02", "long-press then drag with a selection does not pan")
+	await snap("box_select_replaced")
+	# Quick drag (no hold) with a unit selected: still box-selects and does not pan.
+	camera.position = a.global_position
+	await frames(2)
+	settle_camera()
+	cam_before = camera.position
+	var ap := world_to_screen(a.global_position)
+	await swipe(ap - box, ap + box)
+	await frames(2)
+	check(gm.get_selected_units() == [a], "REQ-CORE-02", "a quick drag with a unit selected box-selects (selected=%s)" % str(gm.get_selected_units()))
+	check(camera.position.distance_to(cam_before) < 1.0, "REQ-CORE-02", "a quick drag with a unit selected does not pan")
+	check(not ui.selection_box.visible, "REQ-CORE-02", "the selection box hides when the finger lifts")
+	# A long-press without a drag on empty ground does nothing: the selection stays.
+	var ground := walkable_spot(a.global_position, 140, 260)
+	camera.position = ground
+	await frames(2)
+	settle_camera()
+	var gp := world_to_screen(ground)
+	await long_press_drag(gp, gp, 0.6, 1)
+	check(gm.get_selected_units() == [a], "REQ-CORE-02", "a long-press without a drag leaves the selection unchanged (selected=%s)" % str(gm.get_selected_units()))
+	# Placing a building: holding still does not arm box-select.
+	var bm = gm.build_manager
+	await tap_world(a.global_position)
+	if check(await tap_button("House"), "REQ-CORE-02", "a selected villager shows the House build button"):
+		await frames(3)
+		if check(bm.is_in_build_mode, "REQ-CORE-02", "tapping House enters build placement"):
+			settle_camera()
+			gp = world_to_screen(ground)
+			touch(gp, true)
+			var t0 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 600:
+				await frames(1)
+			check(not ui.selection_box.visible and not main.long_press_armed, "REQ-CORE-02", "no long-press box-select while placing a building")
+			touch(gp, false)
+			await frames(2)
+			await tap_button("Cancel")
+	Engine.time_scale = speed
+
+func scenario_victory_freeze():
+	## #215 (REQ-CORE-02, REQ-FLOW-02): a real Victory (every enemy building and the boss destroyed) pauses the
+	## game like Defeat does: the clock, units and resources stop and the pause menu can't resume it.
+	var tc := town_center()
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	var tree := nearest_resource("wood", tc.global_position)
+	if tree:
+		await tap_world(v.global_position)
+		await tap_world(tree.global_position)
+	await wait(1.5)
+	var s0 := _world_state()
+	await wait(1.5)
+	var s1 := _world_state()
+	check(s1["time"] > s0["time"] and s1["pos"] != s0["pos"], "REQ-CORE-02", "world is moving before victory")
+	for b in get_tree().get_nodes_in_group("enemy_buildings"):
+		b.take_damage(1.0e9, null)
+	await wait(0.3)
+	for boss in _bosses():
+		boss.die()
+	if not check(await wait_until(func(): return gm.game_won, 3.0), "REQ-FLOW-02", "victory once enemy buildings and the boss are destroyed"):
+		return
+	await frames(3)
+	await snap("victory_freeze")
+	check(ui.game_over_screen.visible, "REQ-FLOW-02", "victory screen shown")
+	check(get_tree().paused and gm.is_paused, "REQ-CORE-02", "game pauses on victory (#215)")
+	check(not ui.pause_button.is_visible_in_tree(), "REQ-CORE-02", "Pause button hidden after victory")
+	var a := _world_state()
+	await wait(3.0)  # QA timers keep running while paused (process_always)
+	var b := _world_state()
+	check(b["time"] == a["time"], "REQ-CORE-02", "game clock stops after victory (%.2f → %.2f)" % [a["time"], b["time"]])
+	check(b["pos"] == a["pos"], "REQ-CORE-02", "units don't move or take damage after victory")
+	check(b["res"] == a["res"], "REQ-CORE-02", "resources don't change after victory (%s → %s)" % [a["res"], b["res"]])
+	ui._on_pause_pressed()
+	gm.resume_game()
+	await frames(3)
+	check(get_tree().paused and not ui.pause_menu.visible, "REQ-CORE-02", "pause menu can't open or resume a won game")
+	check(find_button("New Game") != null and find_button("Exit") != null, "REQ-CORE-02", "victory screen shows New Game and Exit")
+
+func scenario_game_over_panels_locked():
+	## #16 / #215 (REQ-CORE-02): once the game is over only the game-over screen accepts input. A selection panel
+	## left open behind Victory/Defeat must not train units, spend resources or start build placement.
+	var tc := town_center()
+	give_resources(500)
+	await tap_world(tc.global_position)
+	gm.notify_game_over(true)
+	await frames(4)
+	var res0: Dictionary = gm.get_resources().duplicate()
+	await tap_button("Train Villager")
+	await frames(4)
+	check(gm.get_resources() == res0, "REQ-CORE-02", "tapping Train Villager on a finished game spends nothing (%s → %s)" % [res0, gm.get_resources()])
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	gm._deselect_all()
+	gm._select_unit(v)
+	await frames(4)
+	await tap_button("House")
+	await frames(4)
+	await snap("game_over_panels_locked")
+	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "tapping House on a finished game does not start build placement")

@@ -12,6 +12,18 @@
       "req": "REQ-CMB-05",
       "msg_contains": "swings are spaced by its attack interval",
       "issue": "#212"
+    },
+    {
+      "scenario": "game_over_panels_locked",
+      "req": "REQ-CORE-02",
+      "msg_contains": "tapping Train Villager on a finished game spends nothing",
+      "issue": "#221"
+    },
+    {
+      "scenario": "game_over_panels_locked",
+      "req": "REQ-CORE-02",
+      "msg_contains": "tapping House on a finished game does not start build placement",
+      "issue": "#221"
     }
   ],
   "script_errors": []
