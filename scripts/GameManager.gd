@@ -293,6 +293,7 @@ func _check_lose_condition():
 			break
 	if all_destroyed and town_centers.size() > 0:
 		game_lost = true
+		pause_game()  # #215: a finished game stays paused behind the Victory/Defeat screen
 		emit_signal("game_over", false)
 
 func check_win_condition():
@@ -306,11 +307,12 @@ func check_win_condition():
 		if e.get("enemy_type") == Enemy.EnemyType.GOBLIN_BOSS:
 			return
 	game_won = true
+	pause_game()  # #215: a finished game stays paused behind the Victory/Defeat screen
 	emit_signal("game_over", true)
 
 func _on_enemy_base_destroyed():
 	# Give player some time to mop up remaining goblins, then check win
-	get_tree().create_timer(5.0).timeout.connect(check_win_condition)
+	get_tree().create_timer(5.0, false).timeout.connect(check_win_condition)
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Input handling
@@ -735,13 +737,18 @@ func notify_game_over(player_won: bool):
 		game_won = true
 	else:
 		game_lost = true
+	pause_game()  # #215: a finished game stays paused behind the Victory/Defeat screen
 	emit_signal("game_over", player_won)
 
+## Also used when the game ends (#215): units, goblins, arrows, spells, timers and gathering stop behind the
+## Victory/Defeat screen; GameUI (PROCESS_MODE_ALWAYS) keeps New Game / Exit working. New Game and Load unpause.
 func pause_game():
 	is_paused = true
 	get_tree().paused = true
 
 func resume_game():
+	if game_won or game_lost:
+		return  # a finished game stays paused (#215)
 	is_paused = false
 	get_tree().paused = false
 

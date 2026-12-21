@@ -73,7 +73,7 @@ func _destroy():
 	if gm and gm.has_method("check_win_condition"):
 		gm.check_win_condition()
 	modulate = Color(0.3, 0.3, 0.3, 0.8)
-	get_tree().create_timer(2.0).timeout.connect(func():
+	get_tree().create_timer(2.0, false).timeout.connect(func():
 		if is_instance_valid(self): queue_free()
 	)
 
