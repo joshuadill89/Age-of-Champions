@@ -143,7 +143,7 @@ func _add_hq_ground():
 			var earth := clampf(1.0 - (d - 1.9) * 0.55, 0.0, 0.62)
 			if map_data[x][y] == TILE_CLIFF:
 				earth = 1.0
-				var r := HQArt.sprite("rock3", 1.25)
+				var r := HQArt.sprite(Faction.data().get("rock", "rock3"), 1.25)
 				r.position = tile_to_world(Vector2i(x, y))
 				r.z_index = HQArt.depth(r.position.y)
 				r.set_meta("tile_x", x); r.set_meta("tile_y", y)
@@ -156,6 +156,7 @@ func _add_hq_ground():
 			if water == 0.0 and walkable[x][y] and h < 13 and d > 3.5:
 				var s := HQArt.sprite("tuft1" if h < 7 else "tuft2", 0.85)
 				s.position = tile_to_world(Vector2i(x, y)) + Vector2(h * 3 % 23 - 11, h % 9 - 4)
+				s.self_modulate = Faction.data().get("tint", Color.WHITE)
 				s.z_index = 0
 				s.set_meta("tile_x", x); s.set_meta("tile_y", y)
 				decoration_layer.add_child(s)
@@ -186,6 +187,10 @@ func _add_hq_ground():
 	mat.set_shader_parameter("noise", load("res://assets/tilesets/hq_noise.png"))
 	mat.set_shader_parameter("area_pos", area.position)
 	mat.set_shader_parameter("area_size", area.size)
+	for k in ["light", "grass", "dirt", "sand", "water_a", "water_b", "water_c", "lava"]:
+		if Faction.data().has(k):
+			var c = Faction.data()[k]
+			mat.set_shader_parameter(k if k == "lava" else k + "_col", Vector3(c.r, c.g, c.b) if c is Color else c)
 	var p := Polygon2D.new()
 	p.polygon = PackedVector2Array([tile_to_world(Vector2i(0, 0)) + Vector2(0, -20), tile_to_world(Vector2i(MAP_WIDTH - 1, 0)) + Vector2(36, 0), tile_to_world(Vector2i(MAP_WIDTH - 1, MAP_HEIGHT - 1)) + Vector2(0, 20), tile_to_world(Vector2i(0, MAP_HEIGHT - 1)) + Vector2(-36, 0)])
 	p.material = mat
@@ -228,6 +233,8 @@ func _init_noise():
 	noise.fractal_octaves = 4
 
 func _generate_terrain():
+	var wet: float = Faction.data().get("wet", 0.0)      # more or less water than the green map (#228)
+	var rocky: float = Faction.data().get("rocky", 0.0)  # more impassable rock
 	map_data.resize(MAP_WIDTH)
 	walkable.resize(MAP_WIDTH)
 	for x in range(MAP_WIDTH):
@@ -238,9 +245,9 @@ func _generate_terrain():
 		for y in range(MAP_HEIGHT):
 			var n = noise.get_noise_2d(float(x), float(y))
 			var tile_type = TILE_GRASS
-			if n < -0.28:
+			if n < -0.28 + wet:
 				tile_type = TILE_WATER
-			elif n > 0.55:
+			elif n > 0.55 - rocky:
 				tile_type = TILE_CLIFF  # elevated rock areas
 			map_data[x][y] = tile_type
 			walkable[x][y] = (tile_type == TILE_GRASS)
@@ -423,7 +430,13 @@ func _place_decoration(x: int, y: int, noise_val: float, hash_val: int):
 func _place_deco_sprite(x: int, y: int, deco_type: int, world_pos: Vector2, is_tree: bool):
 	var h := absi(x * 73 + y * 151 + x * y * 7)
 	var opts: Array = HQ_DECO[deco_type]
+	var theme := Faction.data()
+	var themed: bool = theme.has("trees") and (is_tree or deco_type in [DecorationType.SHRUB_BUSH, DecorationType.SHRUB_SMALL, DecorationType.GRASS_PATCH3])
+	if themed:
+		opts = theme["trees" if is_tree else "bush"]
 	var sprite := HQArt.sprite(opts[h % opts.size()], 0.92 + float(h % 17) / 100.0)
+	if theme.has("tint") and not themed:
+		sprite.self_modulate = theme["tint"]
 	var jit := Vector2(float(h % 13) - 6.0, float(h % 7) - 3.0)
 	sprite.position = world_pos + jit
 	sprite.z_index = HQArt.depth(sprite.position.y)

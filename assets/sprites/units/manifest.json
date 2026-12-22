@@ -619,5 +619,121 @@
   "center_x": 120,
   "rel": 0.768361581920904,
   "sheet": "giant_rat"
+ },
+ "zombie": {
+  "anims": {
+   "idle": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
+   "run": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 13,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
+   }
+  },
+  "feet_y": 173.04,
+  "center_x": 120,
+  "rel": 0.9743589743589743,
+  "sheet": "zombie"
+ },
+ "minotaur_warrior": {
+  "anims": {
+   "idle": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
+   "run": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 19,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
+   }
+  },
+  "feet_y": 171.06,
+  "center_x": 120,
+  "rel": 1.1884057971014492,
+  "sheet": "minotaur_warrior"
+ },
+ "lizard_guard": {
+  "anims": {
+   "idle": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
+   "run": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 19,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
+   }
+  },
+  "feet_y": 167.52,
+  "center_x": 120,
+  "rel": 1.1818181818181819,
+  "sheet": "lizard_guard"
+ },
+ "kobold": {
+  "anims": {
+   "idle": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
+   "run": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 19,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
+   }
+  },
+  "feet_y": 168.60000000000002,
+  "center_x": 120,
+  "rel": 1.0666666666666667,
+  "sheet": "kobold"
  }
 }

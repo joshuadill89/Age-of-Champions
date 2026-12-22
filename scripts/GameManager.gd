@@ -57,6 +57,8 @@ signal game_over(player_won: bool)
 func initialize(main: Node2D):
 	main_scene = main
 	_load_data = SaveGame.pending
+	if not _load_data.is_empty():
+		Faction.select(str(_load_data.get("faction", Faction.DEFAULT)))  # before the map is generated (#228)
 	SaveGame.pending = {}
 	map_seed = int(_load_data["map_seed"]) if not _load_data.is_empty() else randi()
 	seed(map_seed)
@@ -342,7 +344,7 @@ func _create_outpost(i: int, center: Vector2) -> Node:
 
 func _spawn_outpost_guard(op: Node, post: Vector2) -> Node:
 	var e = Enemy.new()
-	e.enemy_type = Enemy.EnemyType.GOBLIN
+	e.enemy_type = Faction.data()["grunt"]
 	main_scene.get_units_layer().add_child(e)
 	e.global_position = post
 	e.make_guard(post)
@@ -500,7 +502,7 @@ func check_win_condition():
 		if not b.is_in_group("outpost_huts"):
 			return
 	for e in get_tree().get_nodes_in_group("enemy_units"):
-		if e.get("enemy_type") == Enemy.EnemyType.GOBLIN_BOSS:
+		if e.is_boss():
 			return
 	game_won = true
 	pause_game()  # #215: a finished game stays paused behind the Victory/Defeat screen
@@ -1103,6 +1105,7 @@ func build_save_data() -> Dictionary:
 			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target), "guard": en.is_guard,  # raiders mid-fight keep raiding
 			"attack_timer": en.attack_timer})  # attack cooldown, so a load doesn't grant a free hit (#84)
 	d["enemies"] = enemies
+	d["faction"] = Faction.current
 
 	for base in get_tree().get_nodes_in_group("enemy_base"):
 		if _alive(base) and not base.is_destroyed:
@@ -1228,7 +1231,7 @@ func _restore_game(d: Dictionary):
 			_place_goblin_huts(map_generator.world_to_tile(pos))
 			var has_boss := false
 			for e in d.get("enemies", []):
-				if int(e.get("type", 0)) == Enemy.EnemyType.GOBLIN_BOSS:
+				if int(e.get("type", 0)) == int(Faction.data()["boss"]):
 					has_boss = true
 			base.spawn_garrison(not has_boss)
 
