@@ -13,14 +13,17 @@ def shelf(items,W):  # items: (key,w,h) -> positions, height
         pos[k]=(x,y); x+=w+PAD; row=max(row,h)
     return pos,(y+row+PAD+3)//4*4
 os.makedirs(f'{G}/assets/sprites/hq',exist_ok=True); meta={}
-for sheet,sel in(('map',lambda n:n not in BLD),('buildings',lambda n:n in BLD)):
+THEME=dict(zombies='crypt grave tomb1 tomb2 dead1 dead2 willow',minotaurs='gate tent cactus cactus2 palm2 redrock1 redrock2',lizardfolk='temple stilt jungle1 jungle2 fern1 fern2 mossrock',dragons='lair eggs char1 char2 char3 obsid1 obsid2 obsid3')
+THEME={n:'map_'+t for t,v in THEME.items() for n in v.split()}  # each new map has its own sheet, so only the map being played is loaded
+SHEETS=[('map',lambda n:n not in BLD and n not in THEME),('buildings',lambda n:n in BLD)]+[(t,lambda n,t=t:THEME.get(n)==t) for t in sorted(set(THEME.values()))]
+for sheet,sel in SHEETS:
     ims={}
     for j in sorted(glob.glob(f'{ENV}/*.json')):
         n=os.path.basename(j)[:-5]
         if not sel(n): continue
         m=json.load(open(j)); im=shrink(Image.open(j[:-5]+'.png'),K); bb=im.getchannel('A').point(lambda v:255 if v>3 else 0).getbbox(); ims[n]=im.crop(bb); meta[n]=dict(ax=m['ax']*K-bb[0],ay=m['ay']*K-bb[1],w=ims[n].width,h=ims[n].height,ppu=m['ppu']*K,sheet=sheet)
     if not ims: continue
-    W=2048 if sum(i.width*i.height for i in ims.values())>7e5 else 1024; pos,H=shelf([(n,i.width,i.height) for n,i in ims.items()],W); o=Image.new('RGBA',(W,H))
+    W=2048 if sum(i.width*i.height for i in ims.values())>5e5 else 1024; pos,H=shelf([(n,i.width,i.height) for n,i in ims.items()],W); o=Image.new('RGBA',(W,H))
     for n,i in ims.items(): o.paste(i,pos[n]); meta[n]['x'],meta[n]['y']=pos[n]
     o.save(f'{G}/assets/sprites/hq/{sheet}.png'); print(sheet,o.size,len(ims))
 json.dump(meta,open(f'{G}/assets/sprites/hq/meta.json','w'),indent=0,sort_keys=True)

@@ -71,6 +71,11 @@ func setup(building_type: int, enemy: bool = false) -> void:
 	_attach(tex, SCALES.get(building_type, 0.5))
 
 
+## Use a piece of the HQ buildings sheet by name (the enemy factions' bases and huts, Faction.gd).
+func setup_hq(n: String, size: float = 1.0) -> void:
+	_attach_hq(n, size)
+
+
 ## Use a specific texture (e.g. the goblin camp art from tools/art/make_goblin_hall.py, D-025).
 func setup_file(path: String, s: float) -> void:
 	if "goblin_hall" in path or "goblin_hut" in path:

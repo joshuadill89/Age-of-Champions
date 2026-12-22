@@ -58,7 +58,7 @@ func _on_member_gone(_n: Node = null):
 	outpost_cleared.emit(self)
 
 static func loot_text() -> String:
-	return "Goblin outpost cleared! +%d food, +%d wood, +%d gold" % [LOOT["food"], LOOT["wood"], LOOT["gold"]]
+	return "%s outpost cleared! +%d food, +%d wood, +%d gold" % [Faction.data()["one"], LOOT["food"], LOOT["wood"], LOOT["gold"]]
 
 ## A walkable point near `p` (rings of 24 px), or `p` itself.
 static func walkable_near(mg, p: Vector2) -> Vector2:

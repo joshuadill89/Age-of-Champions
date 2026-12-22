@@ -16,8 +16,6 @@ var health_bar: ColorRect    = null
 var health_bar_bg: ColorRect = null
 var sprite_view: BuildingSpriteView = null
 
-const HUT_SCALE := 0.42  # same on-screen size as a player house
-
 ## Set before the hut enters the tree: the GoblinOutpost it belongs to (#224); null = a hut of the goblin hall.
 var outpost: Node = null
 var variant: int = 0  # art variant 1-3; 0 = picked in placement order
@@ -25,6 +23,7 @@ var variant: int = 0  # art variant 1-3; 0 = picked in placement order
 signal destroyed(hut: Node)
 
 func _ready():
+	unit_name = Faction.data()["hut"]
 	add_to_group("enemy_buildings")
 	add_to_group("outpost_huts" if outpost != null else "goblin_huts")
 	set_notify_local_transform(true)
@@ -34,7 +33,7 @@ func _ready():
 	# original goblin hut art (tools/art/make_goblin_hall.py, D-025); 3 variants, picked in placement order
 	if variant <= 0:
 		variant = (get_tree().get_nodes_in_group("goblin_huts").size() - 1) % 3 + 1
-	sprite_view.setup_file("res://assets/sprites/buildings/enemy/goblin_hut%d.png" % variant, HUT_SCALE)
+	sprite_view.setup_hq(Faction.data()["hut_art"])
 	health_bar_bg = ColorRect.new()
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.color = Color(0.15, 0.15, 0.15)

@@ -175,6 +175,7 @@ func _show_chopped():
 	# the stump under the ground tiles of every tile with x + y > 51 (about half the map), so those trees looked
 	# like they vanished at the first chop although their wood was still there.
 	stump_node.z_index = HQArt.depth(global_position.y)
+	stump_node.set_meta("stump", true)
 	stump_node.set_meta("tile_x", tx)
 	stump_node.set_meta("tile_y", ty)
 	if get_parent():
