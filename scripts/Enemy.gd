@@ -1,7 +1,7 @@
 extends Node2D
 class_name Enemy
 
-enum EnemyType { GOBLIN, GOBLIN_WARRIOR, GOBLIN_SHAMAN, GOBLIN_BOSS }
+enum EnemyType { GOBLIN, GOBLIN_WARRIOR, GOBLIN_SHAMAN, GOBLIN_BOSS, GIANT_RAT }  # values are stored in saves: append only
 enum State { PATROL, CHASE, ATTACK, STUNNED, FLEEING, MARCHING, DEAD }
 
 @export var enemy_type: EnemyType = EnemyType.GOBLIN
@@ -44,6 +44,17 @@ var patrol_timer: float     = 0.0
 const PATROL_RADIUS: float  = 120.0
 const PATROL_WAIT: float    = 2.5
 var patrol_radius: float    = PATROL_RADIUS
+
+# Giant forest rats (#227, D-048): about a quarter of a goblin, roam near forests (RatSpawner.gd sends packs).
+const RAT_MAX_HEALTH: float    = 11.0   # goblin 45
+const RAT_DAMAGE: float        = 2.0    # goblin 8
+const RAT_KILL_XP: float       = 15.0
+const RAT_MOVE_SPEED: float    = 55.0   # same as a goblin
+const RAT_VISION: float        = 120.0
+const RAT_AGGRO: float         = 110.0
+const RAT_ROAM_RADIUS: float   = 220.0  # wander this far around the pack's home spot (forest or raided base)
+const RAT_DEATH_HOLD: float    = 1.2    # the body lies still this long after the death animation...
+const RAT_FADE_TIME: float     = 0.8    # ...then fades out
 
 # Base guards and the boss (D-024): stay near their post, never join raids, and give up a chase
 # that would pull them more than LEASH_RADIUS from it.
@@ -112,6 +123,12 @@ func _configure_type():
 			base_attack_damage = 30.0; kill_xp_value = 300.0
 			armor_type = "Plate"
 			attack_range = 80.0; vision_radius = 200.0; aggro_radius = 190.0
+		EnemyType.GIANT_RAT:
+			unit_name = "Giant Rat"
+			max_health = RAT_MAX_HEALTH; move_speed = RAT_MOVE_SPEED
+			base_attack_damage = RAT_DAMAGE; kill_xp_value = RAT_KILL_XP
+			vision_radius = RAT_VISION; aggro_radius = RAT_AGGRO
+			patrol_radius = RAT_ROAM_RADIUS
 	health = max_health
 
 func _process(delta):
@@ -315,7 +332,7 @@ func take_damage(amount: float, attacker):
 	health -= amount
 	# Aggro toward attacker
 	if attacker != null and is_instance_valid(attacker) and \
-	   (attacker.is_in_group("player_units") or attacker.is_in_group("player_buildings")):
+	   (attacker.is_in_group("player_units") or (attacker.is_in_group("player_buildings") and not is_rat())):
 		# Passive threat (REQ-ROLE-TANK, D-037): a goblin on a Tank stays on it; a Tank that
 		# hits a goblin takes it off other units.
 		if forced_target == null and not (_is_tank(current_target) and not _is_tank(attacker)):
@@ -435,19 +452,27 @@ func _find_nearest_player(max_dist: float, prefer_tank: bool = true) -> Node:
 	var tank: Node = null
 	var tank_dist = max_dist
 	for unit in get_tree().get_nodes_in_group("player_units"):
-		if not is_instance_valid(unit) or unit.get("is_untargetable") == true: continue
+		if not is_instance_valid(unit): continue
 		var d = global_position.distance_to(unit.global_position)
+		# #225: most units are out of range: skip them before the slower property lookup (same result).
+		if d >= closest_dist and d >= tank_dist: continue
+		if unit.get("is_untargetable") == true: continue
 		if d < closest_dist: closest_dist = d; closest = unit
 		if d < tank_dist and prefer_tank and _is_tank(unit):
 			tank_dist = d; tank = unit
 	if tank != null:
 		return tank
+	if is_rat():
+		return closest  # rats go for units (villagers first of all), never buildings (#227)
 	# Also check buildings
 	for bld in get_tree().get_nodes_in_group("player_buildings"):
 		if not is_instance_valid(bld): continue
 		var d = global_position.distance_to(bld.global_position)
 		if d < closest_dist: closest_dist = d; closest = bld
 	return closest
+
+func is_rat() -> bool:
+	return enemy_type == EnemyType.GIANT_RAT
 
 func get_property(prop: String):
 	match prop:
@@ -476,11 +501,37 @@ func die():
 	# A boss dying may be the last thing between the player and victory (REQ-FLOW-02)
 	if enemy_type == EnemyType.GOBLIN_BOSS and game_manager and game_manager.has_method("check_win_condition"):
 		game_manager.check_win_condition()
+	if is_rat():
+		_rat_death()
+		return
 	call_deferred("queue_free")
+
+## A rat plays its death animation, lies still for a moment, then fades out (#227). It is already out of
+## "enemy_units", so nothing targets or counts it while the body is shown.
+func _rat_death():
+	if game_manager and self in game_manager.selected_units:
+		game_manager.selected_units.erase(self)
+		if game_manager.selected_units.is_empty():
+			game_manager.emit_signal("unit_deselected")
+		else:
+			game_manager.emit_signal("unit_selected", game_manager.selected_units)
+	if health_bar: health_bar.visible = false
+	if health_bar_bg: health_bar_bg.visible = false
+	var anim_len := 0.0
+	if sprite_view and sprite_view.sprite_frames and sprite_view.sprite_frames.has_animation("death"):
+		sprite_view.play_once_and_hold("death")
+		var fr := sprite_view.sprite_frames
+		anim_len = fr.get_frame_count("death") / maxf(1.0, fr.get_animation_speed("death"))
+	var tw := create_tween()
+	tw.tween_interval(anim_len + RAT_DEATH_HOLD)
+	tw.tween_property(self, "modulate:a", 0.0, RAT_FADE_TIME)
+	tw.tween_callback(queue_free)
 
 func _drop_loot():
 	# Notify GameManager to give small gold reward
 	if game_manager and game_manager.has_method("add_resource"):
+		if is_rat():
+			return  # rats drop no gold (#227: only XP)
 		var gold_drop = 5 if enemy_type == EnemyType.GOBLIN else \
 						8 if enemy_type == EnemyType.GOBLIN_WARRIOR else \
 						10 if enemy_type == EnemyType.GOBLIN_SHAMAN else 50
@@ -503,8 +554,8 @@ func _setup_visual():
 	sprite_view.position = Vector2(0, 6)
 
 	# the super-sized boss (D-025) needs its bar above the crown
-	var bar_w := 36.0 if enemy_type == EnemyType.GOBLIN_BOSS else 24.0
-	var bar_y := -74.0 if enemy_type == EnemyType.GOBLIN_BOSS else -54.0
+	var bar_w := 36.0 if enemy_type == EnemyType.GOBLIN_BOSS else 18.0 if is_rat() else 24.0
+	var bar_y := -74.0 if enemy_type == EnemyType.GOBLIN_BOSS else -32.0 if is_rat() else -54.0
 	health_bar_bg = ColorRect.new()
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.color = Color(0.15,0.15,0.15)
@@ -525,6 +576,7 @@ func _sprite_class_key() -> String:
 		EnemyType.GOBLIN_WARRIOR: return "goblin_axe_warrior"
 		EnemyType.GOBLIN_SHAMAN:  return "goblin_shaman"
 		EnemyType.GOBLIN_BOSS:    return "goblin_boss"
+		EnemyType.GIANT_RAT:      return "giant_rat"  # tools/art/make_rats.py (#227)
 		_:                        return "goblin"
 
 func _sprite_scale() -> float:

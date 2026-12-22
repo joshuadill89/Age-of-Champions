@@ -133,6 +133,15 @@ func play_swing(interval: float) -> void:
 	swing_started.emit(spd)
 
 
+## Plays a one-shot animation (e.g. a death) and stays on its last frame instead of going back to idle.
+func play_once_and_hold(anim_name: String) -> void:
+	if sprite_frames == null or not sprite_frames.has_animation(anim_name):
+		return
+	_current_logical = ""
+	play(anim_name)
+	set_frame_and_progress(0, 0.0)
+
+
 ## True while a one-shot attack swing is still playing.
 func is_swinging() -> bool:
 	return _current_logical == "attack" and is_playing() and sprite_frames != null \

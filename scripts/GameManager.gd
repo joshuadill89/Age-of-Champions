@@ -7,6 +7,7 @@ var fog_of_war = null
 var build_manager = null
 var combat_manager = null
 var spell_manager = null  # building spells (SPEC §8, D-030)
+var rat_spawner = null    # giant forest rat packs (#227, D-048)
 
 # Game state
 var selected_units: Array = []
@@ -37,6 +38,15 @@ const _MapGen = preload("res://scripts/MapGenerator.gd")
 const MAP_WIDTH: int = _MapGen.MAP_WIDTH  # D-041: 50x50
 const MAP_HEIGHT: int = _MapGen.MAP_HEIGHT
 
+# #226 (D-047): champions earn XP for exploring.
+const EXPLORE_TILE_XP: float = 1.0      # per newly revealed tile, to the champion whose vision reveals it first
+const EXPLORE_REGION_GRID: int = 5      # the map splits into 5x5 regions (sized from the map, 16x16 tiles at 80x80)
+const EXPLORE_REGION_XP: float = 25.0   # to the first champion to enter a region (not the starting region)
+const EXPLORE_REGION_MSG := "Region explored +%d XP"
+## Regions a champion has entered (index y * EXPLORE_REGION_GRID + x -> true). The starting region is in it from
+## the start. Saved, so a load never pays a region twice.
+var explored_regions: Dictionary = {}
+
 # Signals
 signal resources_changed(resources: Dictionary)
 signal population_changed(current: int, cap: int)
@@ -53,6 +63,7 @@ func initialize(main: Node2D):
 	_setup_combat_manager()
 	_setup_spell_manager()
 	_setup_map()
+	_setup_rat_spawner()
 	_setup_fog_of_war()
 	emit_signal("resources_changed", resources)
 	emit_signal("population_changed", population, population_cap)
@@ -76,6 +87,12 @@ func _setup_map():
 	map_generator.animal_seed = map_seed
 	map_generator.generate(main_scene.get_tile_map(), main_scene.get_decoration_layer())
 
+func _setup_rat_spawner():
+	rat_spawner = load("res://scripts/RatSpawner.gd").new()
+	rat_spawner.name = "RatSpawner"
+	add_child(rat_spawner)
+	rat_spawner.setup(self)
+
 func _setup_fog_of_war():
 	var FogScript = load("res://scripts/FogOfWar.gd")
 	fog_of_war = FogScript.new()
@@ -88,6 +105,7 @@ func _setup_fog_of_war():
 		var start_pos = map_generator.get_start_position()
 		main_scene.get_camera().position = start_pos
 		fog_of_war.reveal_starting_area(start_pos, map_generator.START_REVEAL_RADIUS)
+		explored_regions[region_at(start_pos)] = true  # #226: the starting region gives no bonus
 	_setup_minimap()
 	await get_tree().process_frame
 	if _load_data.is_empty():
@@ -235,12 +253,19 @@ func _setup_minimap():
 		mm_container.add_child(minimap)
 		minimap.position = Vector2(2, 2)
 
+## #225: time spent updating the fog of war, read by the QA performance benchmark and guard.
+var perf_fog_usec := 0
+var perf_fog_updates := 0
+
 func _process(delta):
 	if is_paused:
 		return
 	game_time += delta
 	_cleanup_selection()
+	var t0 := Time.get_ticks_usec()
 	_update_fog_of_war()
+	perf_fog_usec += Time.get_ticks_usec() - t0
+	perf_fog_updates += 1
 	_check_lose_condition()
 
 func _cleanup_selection():
@@ -265,9 +290,22 @@ func _cleanup_selection():
 func _update_fog_of_war():
 	if fog_of_war == null:
 		return
+	fog_of_war.update_vision(vision_sources())
+	_grant_explore_xp(_living_champions())
+	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e):
+			e.visible = fog_of_war.is_visible_at(e.global_position)
+
+## What reveals the fog of war: [{pos, radius}] for every player unit and building, and active vision spells.
+func vision_sources() -> Array:
 	var vision_sources = []
+	# #226: champions first, so a tile a champion and a villager or building reveal together goes to the champion.
+	var champs := _living_champions()
+	for c in champs:
+		vision_sources.append({"pos": c.global_position, "radius": c.vision_radius})
 	for unit in get_tree().get_nodes_in_group("player_units"):
-		if is_instance_valid(unit):
+		if is_instance_valid(unit) and not champs.has(unit):
 			var vr = unit.get("vision_radius") if unit.get("vision_radius") != null else 150.0
 			vision_sources.append({"pos": unit.global_position, "radius": vr})
 	for building in get_tree().get_nodes_in_group("player_buildings"):
@@ -276,11 +314,44 @@ func _update_fog_of_war():
 			vision_sources.append({"pos": building.global_position, "radius": vr})
 	if spell_manager:
 		vision_sources.append_array(spell_manager.vision_sources())  # Far Sight / Farther Sight (REQ-ARCH-02/03)
-	fog_of_war.update_vision(vision_sources)
-	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
-	for e in get_tree().get_nodes_in_group("enemy_units"):
-		if is_instance_valid(e):
-			e.visible = fog_of_war.is_visible_at(e.global_position)
+	return vision_sources
+
+## Champions that reveal fog and earn exploration XP. vision_sources() lists them first, in this order, so
+## fog_of_war.last_revealed[i] belongs to the i-th of them.
+func _living_champions() -> Array:
+	return get_tree().get_nodes_in_group("champions").filter(func(c): return is_instance_valid(c) and c.get("state") != Champion.State.DEAD)
+
+## #226 (D-047): 1 XP per tile a champion's vision revealed first this update, and a one-off bonus to the first
+## champion to enter each region. Only champions are passed in: villagers and buildings earn nothing. Tiles explored
+## at the start (or restored from a save) are no longer hidden, so they never count.
+func _grant_explore_xp(champs: Array):
+	if not setup_done:
+		return
+	var counts: PackedInt32Array = fog_of_war.last_revealed
+	for i in mini(champs.size(), counts.size()):
+		if counts[i] > 0:
+			champs[i].grant_xp(counts[i] * EXPLORE_TILE_XP)
+	for c in champs:
+		var r := region_at(c.global_position)
+		if r < 0 or explored_regions.has(r):
+			continue
+		explored_regions[r] = true
+		c.grant_xp(EXPLORE_REGION_XP)
+		var ui = main_scene.get_game_ui() if main_scene else null
+		if ui and ui.has_method("_show_resource_msg"):
+			ui._show_resource_msg(EXPLORE_REGION_MSG % int(EXPLORE_REGION_XP), true)  # info style (#181)
+
+## The exploration region (#226) a world position is in, or -1 off the map. Sized from the map, so it follows the
+## map size.
+func region_at(world: Vector2) -> int:
+	if fog_of_war == null or fog_of_war.map_width <= 0 or fog_of_war.map_height <= 0:
+		return -1
+	var t: Vector2i = fog_of_war._world_to_tile(world)
+	if t.x < 0 or t.y < 0 or t.x >= fog_of_war.map_width or t.y >= fog_of_war.map_height:
+		return -1
+	var rx: int = t.x * EXPLORE_REGION_GRID / fog_of_war.map_width
+	var ry: int = t.y * EXPLORE_REGION_GRID / fog_of_war.map_height
+	return ry * EXPLORE_REGION_GRID + rx
 
 func _check_lose_condition():
 	if game_lost or game_won:
@@ -796,6 +867,7 @@ func build_save_data() -> Dictionary:
 		for y in fog_of_war.map_height:
 			fog += "0" if fog_of_war.fog_state[x][y] == fog_of_war.FOG_HIDDEN else "1"
 	d["fog"] = fog
+	d["explored_regions"] = explored_regions.keys()  # #226: regions already paid
 
 	# Map resource nodes by generation order; 0 = used up.
 	var amounts: Array = []
@@ -906,6 +978,8 @@ func build_save_data() -> Dictionary:
 		if _alive(hut) and not hut.is_destroyed:
 			huts.append({"pos": _v2(hut.global_position), "health": hut.health})
 	d["goblin_huts"] = huts
+	if rat_spawner:
+		d["rat_spawner"] = {"timer": rat_spawner.timer}  # the rats themselves are in "enemies"
 	return d
 
 func _restore_game(d: Dictionary):
@@ -933,6 +1007,7 @@ func _restore_game(d: Dictionary):
 			for y in fh:
 				if fog[x * fh + y] == "1" and fog_of_war.fog_state[x][y] == fog_of_war.FOG_HIDDEN:
 					fog_of_war.fog_state[x][y] = fog_of_war.FOG_EXPLORED
+		fog_of_war.mark_all_dirty()  # #225: the fog redraws only tiles it changed itself
 
 	var amounts: Array = d.get("resource_amounts", [])
 	for i in mini(amounts.size(), map_generator.resource_nodes.size()):
@@ -1085,6 +1160,9 @@ func _restore_game(d: Dictionary):
 		main_scene.get_units_layer().add_child(g)
 		g.global_position = _to_v2(e["pos"])
 
+	var rs = d.get("rat_spawner", null)
+	if rs is Dictionary and rat_spawner:
+		rat_spawner.timer = float(rs.get("timer", rat_spawner.timer))
 	var tcs := get_tree().get_nodes_in_group("town_centers")
 	for e in d.get("enemies", []):
 		var en = Enemy.new()
@@ -1098,6 +1176,17 @@ func _restore_game(d: Dictionary):
 			en.make_guard(en.patrol_origin)
 		elif e.get("march", false) and not tcs.is_empty():
 			en.set_march_target(tcs[0])
+
+	# #226: regions already paid. A save from before #226 has none: count the regions its champions stand in as
+	# entered, so a load never pays for a region they were already in.
+	if d.has("explored_regions"):
+		for r in d["explored_regions"]:
+			explored_regions[int(r)] = true
+	else:
+		for c in get_tree().get_nodes_in_group("champions"):
+			var r := region_at(c.global_position)
+			if r >= 0:
+				explored_regions[r] = true
 
 	setup_done = true
 	await get_tree().process_frame  # GameUI connects its signals one frame after it is ready
