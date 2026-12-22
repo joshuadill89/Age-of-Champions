@@ -27,6 +27,9 @@ var _shown_state: Array = []
 ## Goes up whenever a fog tile is drawn differently (the minimap redraws its terrain only then).
 var visual_version: int = 0
 var _deco_count := -1
+## #226: how many hidden (never explored) tiles each vision source revealed in the last update_vision, in the order
+## the sources were given. A tile counts for the first source that reaches it. Counted while revealing, so free.
+var last_revealed: PackedInt32Array = PackedInt32Array()
 var _gold_count := -1
 
 # Full screen black overlay for areas outside the map
@@ -80,14 +83,18 @@ func update_vision(vision_sources: Array):
 			if fog_state[x][y] == FOG_VISIBLE:
 				fog_state[x][y] = FOG_EXPLORED
 
-	for source in vision_sources:
+	last_revealed.resize(vision_sources.size())
+	for i in vision_sources.size():
+		var source = vision_sources[i]
 		var tile = _world_to_tile(source.pos)
 		var radius_tiles = int(source.radius / (TILE_WIDTH / 2.0))
-		_reveal_area(tile, radius_tiles)
+		last_revealed[i] = _reveal_area(tile, radius_tiles)
 
 	_update_fog_visuals()
 
-func _reveal_area(center: Vector2i, radius: int):
+## Returns how many of the tiles it revealed were hidden before (#226: exploration XP).
+func _reveal_area(center: Vector2i, radius: int) -> int:
+	var newly := 0
 	for dx in range(-radius, radius + 1):
 		for dy in range(-radius, radius + 1):
 			var tx = center.x + dx
@@ -95,7 +102,10 @@ func _reveal_area(center: Vector2i, radius: int):
 			if tx < 0 or tx >= map_width or ty < 0 or ty >= map_height:
 				continue
 			if dx * dx + dy * dy <= radius * radius:
+				if fog_state[tx][ty] == FOG_HIDDEN:
+					newly += 1
 				fog_state[tx][ty] = FOG_VISIBLE
+	return newly
 
 func _update_fog_visuals():
 	var deco_layer = get_parent().get_node_or_null("DecorationLayer")
