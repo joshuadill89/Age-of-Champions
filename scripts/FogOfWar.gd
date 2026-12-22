@@ -249,6 +249,7 @@ func _update_fog_visuals():
 	_deco_count = deco_count
 	for dep in deposits:
 		_shade_by_own_tile(dep)
+	_clear_fog_over_mines(deposits)
 
 	if deco_layer:
 		for child in deco_layer.get_children():
@@ -264,7 +265,8 @@ func _update_fog_visuals():
 ## #82, REQ-FLOW-04: a gold mine's rocks rise over the tiles behind it, so the per-tile overlay can leave most of a
 ## mine on an explored-but-unwatched tile at full brightness (those tiles may still be in vision). Shade the mine by
 ## its own tile instead: while that tile is only explored, draw it above the overlay, darkened to the same grey.
-## In vision or unexplored it is drawn exactly as before (normal depth, under the overlay).
+## In vision it is drawn at its normal depth and the fog leaves its picture out (_clear_fog_over_mines); unexplored it is
+## hidden.
 func _shade_by_own_tile(node: Node2D):
 	if not is_instance_valid(node) or not node.has_meta("tile_x"):
 		return
@@ -278,6 +280,51 @@ func _shade_by_own_tile(node: Node2D):
 	node.modulate = EXPLORED_SHADE if explored_only else Color.WHITE
 	var parent_z: int = node.get_parent().z_index if node.get_parent() is CanvasItem else 0
 	node.z_index = above_fog_z() - parent_z if explored_only else int(node.get_meta("base_z"))
+
+## #239 (D-055), REQ-FLOW-04: a mine in view is fully bright, also where its rocks rise over fogged tiles behind it.
+## Raising it above the fog would draw it over units and trees in front of it, so the fog shader leaves out the picture
+## of these mines instead. Only mines in view with a fogged tile near them are passed on (usually none).
+const MAX_CLEAR_MINES := 16  # size of `mines` in hq_fog.gdshader; a map has about 10 gold mines
+var clear_mines := PackedVector2Array()
+
+func _clear_fog_over_mines(deposits: Array):
+	var mat: ShaderMaterial = _fog_canvas.material
+	var found := PackedVector2Array()
+	for dep in deposits:
+		if not is_instance_valid(dep) or dep.is_queued_for_deletion() or not dep.has_meta("tile_x"):
+			continue
+		var t := Vector2i(int(dep.get_meta("tile_x")), int(dep.get_meta("tile_y")))
+		if found.size() < MAX_CLEAR_MINES and _state_at(t) == FOG_VISIBLE and _fog_near(t):
+			var pic := dep.get_child(0) as Sprite2D
+			if pic == null:
+				continue
+			if found.is_empty():
+				var tex: AtlasTexture = pic.texture
+				var sheet := tex.atlas.get_size()
+				var box := pic.get_rect()
+				mat.set_shader_parameter("mine_sheet", tex.atlas)
+				mat.set_shader_parameter("mine_uv", Vector4(tex.region.position.x / sheet.x, tex.region.position.y / sheet.y, tex.region.size.x / sheet.x, tex.region.size.y / sheet.y))
+				mat.set_shader_parameter("mine_box", Vector4(box.position.x * pic.scale.x, box.position.y * pic.scale.y, box.size.x * pic.scale.x, box.size.y * pic.scale.y))
+			found.append(dep.position)
+	if found == clear_mines:
+		return
+	clear_mines = found
+	mat.set_shader_parameter("mine_count", found.size())
+	var padded := found.duplicate()
+	padded.resize(MAX_CLEAR_MINES)
+	mat.set_shader_parameter("mines", padded)
+
+## The fog state of a tile; the outer tiles' state continues past the map.
+func _state_at(t: Vector2i) -> int:
+	return fog_state[clampi(t.x, 0, map_width - 1)][clampi(t.y, 0, map_height - 1)]
+
+## Whether fog can reach the picture of a mine on tile `t` (its rocks and the fog's soft edge reach this far).
+func _fog_near(t: Vector2i) -> bool:
+	for dx in range(-3, 3):
+		for dy in range(-3, 3):
+			if _state_at(t + Vector2i(dx, dy)) != FOG_VISIBLE:
+				return true
+	return false
 
 ## #211 (D-044), REQ-CORE-02 / REQ-FLOW-04: a building's name sits above the building, over the tiles behind it, so
 ## the per-tile overlay could hide or grey part of it while the building itself was in plain view. Each name draws

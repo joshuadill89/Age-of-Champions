@@ -5306,6 +5306,60 @@ func scenario_fog_gold_mine():
 		camera.force_update_scroll()  # reset_smoothing() alone applies the old view until the next frame
 		await frames(3)
 		await snap("gold_mine_edge_of_vision")
+	await _check_mine_bright_at_vision_edge(dep, mt, v)
+
+## #239 (D-055), REQ-FLOW-04: a mine in view with fogged tiles right behind it is fully bright as a whole: hiding the fog
+## changes nothing on its rocks. Next to the rocks the fog must still be there.
+func _check_mine_bright_at_vision_edge(dep: Node2D, mt: Vector2i, v: Node2D):
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var behind := mt - Vector2i(1, 1)
+	var found := false
+	for d in range(1, 6):  # a scout in front of the mine that sees its tile but not the one behind it
+		for side in range(-3, 4):
+			var t := mt + Vector2i(d + side, d - side)
+			if found or not mg.is_walkable(t):
+				continue
+			v.global_position = mg.tile_to_world(t) + Vector2(0, 4)
+			await frames(3)
+			found = fog.fog_state[mt.x][mt.y] == fog.FOG_VISIBLE and fog.fog_state[behind.x][behind.y] != fog.FOG_VISIBLE
+	if not check(found, "REQ-FLOW-04", "a scout sees the gold mine's tile but not the tile behind it"):
+		return
+	var r := _gold_mine_shading_ok(dep)
+	check(r.ok and fog.clear_mines.has(dep.position), "REQ-FLOW-04", "the fog leaves out a mine in view at the edge of vision (%s)" % str(r))
+	camera.position = dep.global_position
+	camera.reset_smoothing()
+	camera.force_update_scroll()
+	await frames(3)
+	await snap("gold_mine_in_view_fog_behind")
+	if DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	var with_fog := get_viewport().get_texture().get_image()
+	fog._fog_canvas.visible = false
+	await frames(2)
+	await RenderingServer.frame_post_draw
+	var without := get_viewport().get_texture().get_image()
+	fog._fog_canvas.visible = true
+	var pic: Sprite2D = dep.get_child(0)
+	var rocks := pic.texture.get_image()
+	var box := pic.get_rect()
+	var to_px: Transform2D = get_viewport().get_screen_transform() * pic.get_global_transform_with_canvas()
+	var worst := 0.0
+	var fogged := 0
+	for y in range(5, rocks.get_height() - 5, 3):
+		for x in range(5, rocks.get_width() - 5, 3):
+			var at := Vector2i(to_px * (box.position + Vector2(x, y)))
+			var diff := absf(with_fog.get_pixelv(at).v - without.get_pixelv(at).v)
+			var solid := true
+			for n in [Vector2i(0, 0), Vector2i(-5, 0), Vector2i(5, 0), Vector2i(0, -5), Vector2i(0, 5)]:  # clear of the blended outline (2 screen px)
+				solid = solid and rocks.get_pixel(x + n.x, y + n.y).a > 0.98
+			if solid:
+				worst = maxf(worst, diff)
+			elif rocks.get_pixel(x, y).a < 0.02 and diff > 0.1:
+				fogged += 1
+	check(worst < 0.05, "REQ-FLOW-04", "fog darkens no part of a gold mine in view (#239) (worst %d%%)" % roundi(worst * 100))
+	check(fogged > 0, "REQ-FLOW-04", "the ground around the mine's top is still fogged (%d points)" % fogged)
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Building spells (SPEC §8, D-030): REQ-WIZ-03 Mana Surge, REQ-BARR-03 Rally
