@@ -156,8 +156,10 @@ func _update_movement(delta):
 		_last_move_dir = step
 	# Never step past the waypoint: at low FPS one step can exceed the arrive radius (#36)
 	var new_pos = global_position + step * min(move_speed * delta, dist)
-	new_pos.x = clamp(new_pos.x, -1200.0, 1200.0)
-	new_pos.y = clamp(new_pos.y, -200.0, 1400.0)
+	# Stay on the map. The bounds follow the map size (D-047): a fixed clamp for the old map stopped villagers
+	# around the 80x80 map's Town Center.
+	new_pos.x = clamp(new_pos.x, -MAP_HALF_W, MAP_HALF_W)
+	new_pos.y = clamp(new_pos.y, -MAP_TILE_H, MAP_BOTTOM_Y)
 	global_position = new_pos
 
 func _on_arrived():
@@ -178,6 +180,11 @@ func _on_arrived():
 				visible = false
 
 const PathfindingScript = preload("res://scripts/Pathfinding.gd")
+const _MapGen = preload("res://scripts/MapGenerator.gd")
+## World bounds of the isometric map (tile (W-1,0) is the east corner, (W-1,H-1) the south corner).
+const MAP_HALF_W: float = _MapGen.MAP_WIDTH * _MapGen.TILE_WIDTH / 2.0
+const MAP_TILE_H: float = _MapGen.TILE_HEIGHT
+const MAP_BOTTOM_Y: float = (_MapGen.MAP_WIDTH + _MapGen.MAP_HEIGHT) * _MapGen.TILE_HEIGHT / 2.0
 
 func _move_to_pos(world_pos: Vector2):
 	var map_gen = _get_map_gen()

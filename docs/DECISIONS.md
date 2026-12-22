@@ -213,6 +213,15 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - It shows whenever units or a building are selected, in the parchment button style, at least 48 px (D-015), and never covers another panel button: beside the top-right corner of the info panel (one unit or building), or above the right end of the bottom group bar (several units).
   - A tap on empty ground with units selected **stays a move order**.
 
+### D-047: 80×80 map and 3 passive goblin outposts (owner, 2026-12-21, in chat, [#224](https://github.com/joshuadill89/Age-of-Champions/issues/224))
+- **Decision:** the map grows from **50×50 to 80×80 tiles** (replaces D-041's size), and **3 goblin outposts** are added, smaller than the Goblin Hall. Owner: "Make the map even bigger and add multiple goblin outposts that are smaller than the current goblin base."
+  - **Map:** world generation, the minimap, fog of war and pathfinding use the new size. Scattered gold/stone deposits, animals and outer forests scale with the map's area (×2.56). The start is unchanged: starter forests (D-039), visible gold and stone (D-034) and the starting revealed area. The Goblin Hall keeps D-041's distance (~20 tiles, ~1,280 px, east/west diagonal). Saves from the 50×50 map can't be loaded (the load dialog says why, as with D-041).
+  - **Outposts:** each has **1–2 goblin huts** (250 HP, the existing hut art) and **3–4 guard goblins**. They're **passive**: they send no waves, and the guards fight any player unit or building that comes near (the base guards' behaviour, D-024).
+  - **Placement:** at least ~768 px from the Town Center and from each other, at least ~640 px from the hall, and always nearer the Town Center than the hall, so **the Goblin Hall stays the farthest out**. Each is reachable on foot.
+  - **Loot:** clearing an outpost (all its huts and guards dead) gives champions the XP from the kills, plus **75 food, 75 wood and 50 gold**, once, with a short message. Starting values the owner can tune (`GoblinOutpost.LOOT`).
+  - **Win condition:** unchanged (REQ-FLOW-02, D-007): every enemy building and the boss must be destroyed, so outpost huts count as enemy buildings.
+  - Saves store each outpost (hut HP, remaining guards, whether its loot was paid).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
