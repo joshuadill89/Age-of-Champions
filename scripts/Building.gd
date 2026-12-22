@@ -478,9 +478,10 @@ func ungarrison_unit(unit: Node):
 	garrisoned_units.erase(unit)
 	auto_garrisoned.erase(unit)
 	if unit.has_method("ungarrison"):
-		# Place unit right next to building, not far away
-		var offset = Vector2(randf_range(-30, 30), randf_range(10, 30))
-		unit.global_position = global_position + offset
+		# Place unit right in front of the building, clear of its art
+		var big := building_type == BuildingType.TOWN_CENTER
+		var offset := Vector2(randf_range(-80, 80), randf_range(82, 100)) if big else Vector2(randf_range(-40, 40), randf_range(46, 60))
+		unit.global_position = game_manager.exit_spot(global_position, offset) if game_manager else global_position + offset
 		unit.ungarrison()
 	emit_signal("garrison_changed", garrisoned_units)
 

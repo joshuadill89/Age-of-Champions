@@ -572,6 +572,9 @@ func scenario_boot():
 	await frames(2)
 	_check_buildings_drawn("new game, first frames")
 	_check_villagers_drawn("new game, first frames")
+	for v in get_tree().get_nodes_in_group("villagers"):
+		var off: Vector2 = v.global_position - town_center().global_position
+		check(off.y >= 70.0, "REQ-CORE-02", "a starting villager stands in front of the Town Center, not on it (%s)" % off)
 	await snap("boot")
 	check(town_center() != null and get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "exactly one Town Center at start")
 	check(get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "2 starting villagers")
@@ -1475,6 +1478,10 @@ func scenario_champion_orders():
 	check(k.state == k.State.ATTACKING, "REQ-CMB-02", "champion is attacking the enemy")
 	var start: Vector2 = k.global_position
 	var dest := walkable_spot(start, 260, 420)
+	for _i in 20:  # open ground: a tap on a villager selects the villager instead
+		if gm._get_unit_at(dest) == null:
+			break
+		dest = walkable_spot(start, 260, 420)
 	if not (k in gm.get_selected_units()):
 		await tap_world(k.global_position)
 	await tap_world(dest)

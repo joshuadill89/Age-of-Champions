@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://52mb632kuhpt"
-path="res://.godot/imported/oak1.png-42818a7a9c9e002c4903db13ce52e1d5.ctex"
+uid="uid://cqap8qji58mwc"
+path="res://.godot/imported/villager.png-aae37ee44e5907f4e3d0c34241cf85f1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/hq/oak1.png"
-dest_files=["res://.godot/imported/oak1.png-42818a7a9c9e002c4903db13ce52e1d5.ctex"]
+source_file="res://assets/sprites/units/hq/villager.png"
+dest_files=["res://.godot/imported/villager.png-aae37ee44e5907f4e3d0c34241cf85f1.ctex"]
 
 [params]
 

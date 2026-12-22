@@ -2,31 +2,31 @@
  "knight": {
   "anims": {
    "idle": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "attack1": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 20,
-    "loop": false
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "dir": "hq_knight",
-  "feet_y": 237,
-  "center_x": 160,
-  "rel": 0.6818181818181818
+  "feet_y": 177.75,
+  "center_x": 120,
+  "rel": 0.9090909090909091,
+  "sheet": "knight"
  },
  "rogue": {
   "anims": {
@@ -297,150 +297,150 @@
  "villager": {
   "anims": {
    "idle_axe": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "idle_gold": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "idle_hammer": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "idle_knife": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "idle_meat": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "idle_pickaxe": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "idle_wood": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "idle": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "interact_axe": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 15,
-    "loop": true
+    "loop": true,
+    "cell": "attack"
    },
    "interact_hammer": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 15,
-    "loop": true
+    "loop": true,
+    "cell": "attack"
    },
    "interact_knife": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 15,
-    "loop": true
+    "loop": true,
+    "cell": "attack"
    },
    "interact_pickaxe": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 15,
-    "loop": true
+    "loop": true,
+    "cell": "attack"
    },
    "run_axe": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "run_gold": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "run_hammer": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "run_knife": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "run_meat": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "run_pickaxe": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "run_wood": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "run": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 17,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    }
   },
-  "dir": "hq_villager",
-  "feet_y": 226,
-  "center_x": 160,
-  "rel": 0.6545454545454545
+  "feet_y": 169.5,
+  "center_x": 120,
+  "rel": 0.8727272727272727,
+  "sheet": "villager"
  },
  "goblin_warrior": {
   "anims": {
@@ -520,152 +520,118 @@
  "goblin": {
   "anims": {
    "idle": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 19,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "attack1": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 20,
-    "loop": false
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "dir": "hq_goblin",
-  "feet_y": 226,
-  "center_x": 160,
-  "rel": 0.6545454545454545
+  "feet_y": 169.5,
+  "center_x": 120,
+  "rel": 0.8727272727272727,
+  "sheet": "goblin"
  },
  "goblin_axe_warrior": {
   "anims": {
    "idle": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 19,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "attack1": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 20,
-    "loop": false
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "dir": "hq_goblin",
-  "feet_y": 226,
-  "center_x": 160,
-  "rel": 0.7330909090909091
+  "feet_y": 169.5,
+  "center_x": 120,
+  "rel": 0.9774545454545455,
+  "sheet": "goblin"
  },
  "goblin_shaman": {
   "anims": {
    "idle": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 19,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "attack1": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 20,
-    "loop": false
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "dir": "hq_goblin",
-  "feet_y": 226,
-  "center_x": 160,
-  "rel": 0.6545454545454545
+  "feet_y": 169.5,
+  "center_x": 120,
+  "rel": 0.8727272727272727,
+  "sheet": "goblin"
  },
  "goblin_boss": {
   "anims": {
    "idle": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": true
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
     "frames": 12,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 19,
-    "loop": true
+    "loop": true,
+    "cell": "run"
    },
    "attack1": {
-    "file": "attack.png",
     "frames": 14,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 20,
-    "loop": false
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "dir": "hq_goblin",
-  "feet_y": 226,
-  "center_x": 160,
-  "rel": 0.9592476489028214
- },
- "giant_rat": {
-  "anims": {
-   "idle": {
-    "file": "idle.png",
-    "frames": 8,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
-   },
-   "run": {
-    "file": "run.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
-   },
-   "attack1": {
-    "file": "attack1.png",
-    "frames": 5,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
-   },
-   "death": {
-    "file": "death.png",
-    "frames": 5,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": false
-   }
-  },
-  "feet_y": 136,
-  "center_x": 96
+  "feet_y": 169.5,
+  "center_x": 120,
+  "rel": 1.278996865203762,
+  "sheet": "goblin"
  },
  "giant_rat": {
   "anims": {

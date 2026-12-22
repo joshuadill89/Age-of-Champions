@@ -128,6 +128,10 @@ const HQ_DECO := {
 ## texel per tile.
 func _add_hq_ground():
 	var img := Image.create(MAP_WIDTH, MAP_HEIGHT, false, Image.FORMAT_RGB8)
+	var ore := {}
+	for n in resource_nodes:
+		if is_instance_valid(n) and n.resource_type in [1, 2]:
+			ore[Vector2i(int(n.get_meta("tile_x")), int(n.get_meta("tile_y")))] = true
 	for x in MAP_WIDTH:
 		for y in MAP_HEIGHT:
 			var water := 1.0 if map_data[x][y] == TILE_WATER else 0.0
@@ -140,9 +144,8 @@ func _add_hq_ground():
 				r.z_index = HQArt.depth(r.position.y)
 				r.set_meta("tile_x", x); r.set_meta("tile_y", y)
 				decoration_layer.add_child(r)
-			for n in resource_nodes:
-				if is_instance_valid(n) and n.resource_type in [1, 2] and int(n.get_meta("tile_x")) == x and int(n.get_meta("tile_y")) == y:
-					earth = 0.95
+			if ore.has(Vector2i(x, y)):
+				earth = 0.95
 			img.set_pixel(x, y, Color(water, earth, 0.0))
 			# a sprinkle of grass tufts and flowers on open ground
 			var h := absi(x * 7919 + y * 104729 + x * y * 31) % 100
@@ -152,12 +155,33 @@ func _add_hq_ground():
 				s.z_index = 0
 				s.set_meta("tile_x", x); s.set_meta("tile_y", y)
 				decoration_layer.add_child(s)
+	# The costly part (smooth coastlines, noise) doesn't change, so it is drawn once into a small texture. The ground
+	# shader then needs 3 texture reads per pixel instead of 11 (phones were slow, owner playtest).
+	var area := Rect2(-MAP_WIDTH * TILE_WIDTH / 2.0 - 8.0, -24.0, (MAP_WIDTH + MAP_HEIGHT) * TILE_WIDTH / 2.0 + 16.0, (MAP_WIDTH + MAP_HEIGHT) * TILE_HEIGHT / 2.0 + 48.0)
+	var bake := SubViewport.new()
+	bake.name = "GroundBake"
+	bake.size = Vector2i((area.size / 3.0).ceil())
+	bake.disable_3d = true
+	bake.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var bm := ShaderMaterial.new()
+	bm.shader = load("res://assets/shaders/hq_ground_bake.gdshader")
+	bm.set_shader_parameter("mask", ImageTexture.create_from_image(img))
+	bm.set_shader_parameter("noise", load("res://assets/tilesets/hq_noise.png"))
+	bm.set_shader_parameter("map_size", Vector2(MAP_WIDTH, MAP_HEIGHT))
+	bm.set_shader_parameter("area_pos", area.position)
+	bm.set_shader_parameter("area_size", area.size)
+	var br := ColorRect.new()
+	br.size = Vector2(bake.size)
+	br.material = bm
+	bake.add_child(br)
+	terrain_layer.add_child(bake)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://assets/shaders/hq_terrain.gdshader")
-	mat.set_shader_parameter("mask", ImageTexture.create_from_image(img))
+	mat.set_shader_parameter("fields", bake.get_texture())
 	mat.set_shader_parameter("grass", load("res://assets/tilesets/hq_grass.png"))
 	mat.set_shader_parameter("noise", load("res://assets/tilesets/hq_noise.png"))
-	mat.set_shader_parameter("map_size", Vector2(MAP_WIDTH, MAP_HEIGHT))
+	mat.set_shader_parameter("area_pos", area.position)
+	mat.set_shader_parameter("area_size", area.size)
 	var p := Polygon2D.new()
 	p.polygon = PackedVector2Array([tile_to_world(Vector2i(0, 0)) + Vector2(0, -20), tile_to_world(Vector2i(MAP_WIDTH - 1, 0)) + Vector2(36, 0), tile_to_world(Vector2i(MAP_WIDTH - 1, MAP_HEIGHT - 1)) + Vector2(0, 20), tile_to_world(Vector2i(0, MAP_HEIGHT - 1)) + Vector2(-36, 0)])
 	p.material = mat

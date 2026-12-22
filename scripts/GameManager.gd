@@ -136,7 +136,7 @@ func _spawn_starting_entities():
 		var v = VillagerScript.new()
 		v.name = "Villager%d" % (i + 1)
 		v.unit_name = "Villager %d" % (i + 1)
-		v.global_position = start_pos + Vector2(50.0 * (float(i) - 0.5), 25.0)
+		v.global_position = exit_spot(start_pos, Vector2(84.0 * (float(i) - 0.5), 86.0))
 		main_scene.get_units_layer().add_child(v)
 		update_population(1)
 
@@ -146,6 +146,14 @@ func _spawn_starting_entities():
 	await get_tree().process_frame
 	_spawn_goblin_base(start_pos)
 	setup_done = true
+
+## Where a unit leaving a building at `from` stands: `offset` away, in front of the building's art so the unit and the
+## building can be tapped separately, or the nearest free ground if that spot is blocked.
+func exit_spot(from: Vector2, offset: Vector2) -> Vector2:
+	var p := from + offset
+	if map_generator == null or map_generator.is_walkable(map_generator.world_to_tile(p)):
+		return p
+	return map_generator.find_nearest_walkable_world(p, 4)
 
 func _setup_build_manager():
 	var BuildManagerScript = load("res://scripts/BuildManager.gd")

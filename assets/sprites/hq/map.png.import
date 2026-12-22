@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://q5b6qnobyafv"
-path="res://.godot/imported/attack.png-0073e4be5358660f0b375ea53092af96.ctex"
+uid="uid://dvvxcx877phcd"
+path="res://.godot/imported/map.png-d40eaabca634cff76da5f0f6b719dbca.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/hq_villager/attack.png"
-dest_files=["res://.godot/imported/attack.png-0073e4be5358660f0b375ea53092af96.ctex"]
+source_file="res://assets/sprites/hq/map.png"
+dest_files=["res://.godot/imported/map.png-d40eaabca634cff76da5f0f6b719dbca.ctex"]
 
 [params]
 
