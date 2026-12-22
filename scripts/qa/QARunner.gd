@@ -6744,11 +6744,11 @@ func scenario_rat_raid():
 	check(not rats.is_empty(), "D-047", "a raiding pack spawned (%d rats)" % rats.size())
 	if rats.is_empty():
 		return
-	var far := rats.all(func(r): return r.global_position.distance_to(tc.global_position) > 500.0)
-	check(far, "D-047", "raiders start away from the base (%s px)" % [rats.map(func(r): return int(r.global_position.distance_to(tc.global_position)))])
+	check(rats.all(func(r): return not gm.fog_of_war.is_visible_at(r.global_position)), "D-047",
+		"raiders start out of sight (%s px from the Town Center)" % [rats.map(func(r): return int(r.global_position.distance_to(tc.global_position)))])
 	check(rats.all(func(r): return r.patrol_origin.distance_to(tc.global_position) < RatSpawner.RAID_SPREAD + 64.0), "D-047",
 		"raiders head for the Town Center")
-	var arrived := await wait_until(func(): return rats.any(func(r): return is_instance_valid(r) and r.global_position.distance_to(tc.global_position) < 300.0), 90.0)
+	var arrived := await wait_until(func(): return rats.any(func(r): return is_instance_valid(r) and r.global_position.distance_to(tc.global_position) < 200.0), 90.0)
 	check(arrived, "D-047", "a raiding rat reaches the base (closest %s px)" % [rats.filter(func(r): return is_instance_valid(r)).map(func(r): return int(r.global_position.distance_to(tc.global_position)))])
 	if arrived and await wait_until(func(): return rats.any(func(r): return is_instance_valid(r) and r.visible), 20.0):
 		var rr = rats.filter(func(r): return is_instance_valid(r) and r.visible)[0]
