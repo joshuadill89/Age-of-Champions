@@ -216,6 +216,7 @@ func _place_goblin_base(target_tile: Vector2i) -> Node:
 	goblin_base.base_destroyed.connect(_on_enemy_base_destroyed)
 	main_scene.get_buildings_layer().add_child(goblin_base)
 	goblin_base.global_position = base_pos
+	map_generator.clear_plants(target_tile, 2)
 	# Mark a small footprint (3x3) as unwalkable around the base
 	for fx in range(-1, 2):
 		for fy in range(-1, 2):
@@ -228,18 +229,31 @@ func _place_goblin_base(target_tile: Vector2i) -> Node:
 # Tile offsets (from the hall's tile) tried in order for the 3 huts around it (D-024).
 const HUT_OFFSETS := [Vector2i(3, -1), Vector2i(-1, 3), Vector2i(-3, -2), Vector2i(2, 3), Vector2i(-3, 1),
 	Vector2i(1, -3), Vector2i(3, 2), Vector2i(-2, -3), Vector2i(4, 0), Vector2i(0, 4), Vector2i(-4, 0), Vector2i(0, -4)]
+## The bases of the other maps are bigger (D-051): their huts stay out from behind them, where they couldn't be tapped.
+const HUT_OFFSETS_BIG := [Vector2i(4, -2), Vector2i(-2, 4), Vector2i(-5, 1), Vector2i(1, -5), Vector2i(2, 4), Vector2i(4, 2),
+	Vector2i(5, -1), Vector2i(-1, 5), Vector2i(-4, 3), Vector2i(3, -4), Vector2i(4, 4)]
 const HUT_COUNT := 3
 
 func _place_goblin_huts(base_tile: Vector2i):
 	var placed := 0
-	for off in HUT_OFFSETS:
+	for off in (HUT_OFFSETS if Faction.current == Faction.DEFAULT else HUT_OFFSETS_BIG):
 		if placed >= HUT_COUNT:
 			break
 		var t: Vector2i = base_tile + off
 		if t.x < 1 or t.y < 1 or t.x >= MAP_WIDTH - 1 or t.y >= MAP_HEIGHT - 1 or not map_generator.is_walkable(t):
 			continue
+		if Faction.current != Faction.DEFAULT and _near_deposit(t):
+			continue
 		_place_goblin_hut(map_generator.tile_to_world(t))
 		placed += 1
+
+## A gold or stone deposit close enough to `t` to cover a hut there.
+func _near_deposit(t: Vector2i) -> bool:
+	for n in map_generator.resource_nodes:
+		if _alive(n) and not n.is_animal and n.resource_type in [ResourceNode.Type.GOLD, ResourceNode.Type.STONE] \
+				and map_generator.tile_to_world(t).distance_to(n.global_position) < 100.0:
+			return true
+	return false
 
 func _place_goblin_hut(pos: Vector2, outpost: Node = null) -> Node:
 	var hut = load("res://scripts/GoblinHut.gd").new()

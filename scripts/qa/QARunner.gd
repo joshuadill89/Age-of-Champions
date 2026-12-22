@@ -7942,8 +7942,18 @@ func _check_map(id: String):
 		await wait(0.3)
 		var hall = get_tree().get_nodes_in_group("enemy_base")[0]
 		var tcp: Vector2 = town_center().global_position
-		check(not load("res://scripts/Pathfinding.gd").find_path(gm.map_generator, tcp + Vector2(0, 90), hall.global_position + Vector2(0, 110)).is_empty(),
-			"D-051", "map %d: the enemy base can be reached on foot" % run)
+		var region: Dictionary = gm.walk_region_from(tcp + Vector2(0, 80))
+		var bt: Vector2i = gm.map_generator.world_to_tile(hall.global_position)
+		var reach := false
+		for dx in range(-3, 4):
+			for dy in range(-3, 4):
+				reach = reach or region.has(bt + Vector2i(dx, dy))
+		check(reach, "D-051", "map %d: the enemy base can be reached on foot" % run)
+		var huts := get_tree().get_nodes_in_group("goblin_huts")
+		check(huts.size() == 3, "D-051", "map %d: 3 huts around the base (got %d)" % [run, huts.size()])
+		for h in huts:
+			var off: Vector2 = h.global_position - hall.global_position
+			check(off.y > 0.0 or absf(off.x) > 130.0, "REQ-ENEMY-02", "map %d: no hut hides behind the base (%s)" % [run, off])
 		check(_outposts().size() == 3, "D-049", "map %d: 3 outposts" % run)
 	var own := [d["grunt"], d["second"], d["caster"], d["heavy"], d["boss"]]
 	var base = get_tree().get_nodes_in_group("enemy_base")[0]
@@ -7967,12 +7977,20 @@ func _check_map(id: String):
 	var c: Vector2 = town_center().global_position
 	gm.fog_of_war.reveal_starting_area(c, 13)
 	await snap("%s_start" % id)
+	var shown := []
+	for n in get_tree().get_nodes_in_group("resource_nodes"):  # clear the stage for the line-up picture
+		if n.global_position.distance_to(c + Vector2(0, 190)) < 330.0 and is_instance_valid(n.tree_sprite):
+			n.tree_sprite.visible = false
 	for i in own.size():
 		var e = _demo_unit("res://scripts/Enemy.gd", "enemy_type", own[i], c + Vector2(-200 + i * 100, 190))
 		e.set_process(false)
+		shown.append(e)
 	main.get_camera().position = c + Vector2(0, 150)
 	main.get_camera().zoom = Vector2(2.0, 2.0)
 	await wait_game(0.6)
+	for e in shown:
+		if is_instance_valid(e):
+			e.visible = true
 	await snap("%s_units" % id)
 	gm.fog_of_war.reveal_starting_area(base.global_position, 9)
 	main.get_camera().position = base.global_position

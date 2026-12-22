@@ -452,6 +452,20 @@ func _place_deco_sprite(x: int, y: int, deco_type: int, world_pos: Vector2, is_t
 		if node:
 			node.tree_sprite = sprite
 
+## Removes trees, bushes and stumps within `r` tiles of `center`, so none grows into an enemy base built there. Tree tiles
+## become walkable. resource_nodes keeps its length: saves refer to trees by index.
+func clear_plants(center: Vector2i, r: int):
+	var near := func(n) -> bool:
+		return n.has_meta("tile_x") and absi(int(n.get_meta("tile_x")) - center.x) <= r and absi(int(n.get_meta("tile_y")) - center.y) <= r
+	for n in resource_nodes:
+		if is_instance_valid(n) and not n.is_animal and n.resource_type == ResourceNode.Type.TREE and near.call(n):
+			walkable[int(n.get_meta("tile_x"))][int(n.get_meta("tile_y"))] = true
+			n.remove_from_group("resource_nodes")
+			n.queue_free()
+	for c in decoration_layer.get_children():
+		if (c.has_meta("deco_type") or c.has_meta("stump")) and near.call(c):
+			c.queue_free()
+
 func _ensure_starting_area():
 	# Clear decorations and water near start, guarantee walkable grass
 	for dx in range(-6, 7):

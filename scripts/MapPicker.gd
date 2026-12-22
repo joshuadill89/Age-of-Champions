@@ -91,5 +91,5 @@ func _pick(id: String) -> void:
 	Faction.select(id)
 	for k in cards:
 		cards[k].set_pressed_no_signal(k == id)
-		cards[k].modulate = Color.WHITE if k == id else Color(0.72, 0.72, 0.78)
+		cards[k].modulate = Color.WHITE if k == id else Color(0.86, 0.86, 0.90)
 	_summary.text = "%s: %s" % [Faction.data(id)["map"], Faction.data(id)["about"].to_lower()]
