@@ -1,8 +1,8 @@
 extends Node2D
 class_name GoblinHut
 
-## A goblin hut around the goblin hall (REQ-ENEMY-02, D-024), or at a goblin outpost (#224). It must be destroyed
-## to win (D-007).
+## A goblin hut around the goblin hall (REQ-ENEMY-02, D-024), which must be destroyed to win (D-007), or at a
+## goblin outpost (#224), which is optional (D-050).
 
 var health: float      = 250.0
 var max_health: float  = 250.0

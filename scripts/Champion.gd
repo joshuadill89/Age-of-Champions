@@ -218,6 +218,7 @@ func _should_search() -> bool:
 	return false
 
 func _ai_tank():
+	_drop_dead_target()
 	if _should_search():
 		if not _target_valid_enemy():
 			if stance == "Aggressive":
@@ -241,6 +242,7 @@ func _ai_tank():
 func _ai_dps():
 	if _step_back_from_goblin():
 		return
+	_drop_dead_target()
 	if _should_search():
 		if not _target_valid_enemy():
 			# Defensive never starts a fight: it only fights back against whoever
@@ -413,11 +415,17 @@ func _do_attack(target: Node):
 			var dmg = base_attack_damage * damage_mult
 			# Basic attack visual based on damage type
 			_spawn_basic_attack_visual(target)
-			var hp_before = target.get("health")
-			combat_manager.resolve_attack(self, target, dmg, crit_bonus)
-			var hp_after = target.get("health")
-			if hp_after != null and hp_before != null and hp_after <= 0 and hp_before > 0:
-				combat_manager.resolve_kill_xp(self, target)
+			_hit(target, dmg, crit_bonus)
+
+## One hit of this champion (basic attack or ability). The killing blow also pays the kill XP, once (REQ-CMB-03, #235).
+## Returns the damage dealt (0 on a miss).
+func _hit(target: Node, damage: float, crit: float) -> float:
+	var hp_before = target.get("health")
+	var dealt: float = combat_manager.resolve_attack(self, target, damage, crit)
+	var hp_after = target.get("health") if is_instance_valid(target) else null
+	if hp_after != null and hp_before != null and hp_after <= 0 and hp_before > 0:
+		combat_manager.resolve_kill_xp(self, target)
+	return dealt
 
 func _spawn_basic_attack_visual(target: Node):
 	var fx_parent = get_parent()
@@ -484,17 +492,18 @@ func _use_ability(ab: Object, primary_target: Node):
 
 	match ab.effect_type:
 		Ability.EffectType.DAMAGE:
-			if ab.radius > 0:
+			if ab.is_percent:
+				if is_instance_valid(primary_target):
+					combat_manager.resolve_percent_attack(self, primary_target, ab.base_value)
+			elif ab.radius > 0:
 				_aoe_damage(primary_target.global_position if is_instance_valid(primary_target) else global_position, ab.radius, val)
 			else:
 				if is_instance_valid(primary_target):
-					var hp_b = primary_target.get("health")
-					combat_manager.resolve_attack(self, primary_target, val, crit_bonus + 0.05)
-					var hp_a = primary_target.get("health") if is_instance_valid(primary_target) else null
-					if hp_a != null and hp_a <= 0 and hp_b != null and hp_b > 0:
-						combat_manager.resolve_kill_xp(self, primary_target)
+					_hit(primary_target, val, crit_bonus + 0.05)
 		Ability.EffectType.HEAL:
-			if ab.radius > 0:
+			if ab.is_percent:
+				_aoe_heal_percent(global_position, ab.radius, ab.base_value)
+			elif ab.radius > 0:
 				_aoe_heal(global_position, ab.radius, val)
 			else:
 				if is_instance_valid(primary_target):
@@ -506,7 +515,7 @@ func _use_ability(ab: Object, primary_target: Node):
 			if is_instance_valid(primary_target) and primary_target.has_method("apply_stun"):
 				primary_target.apply_stun(ab.duration)
 			if is_instance_valid(primary_target):
-				combat_manager.resolve_attack(self, primary_target, val, crit_bonus)
+				_hit(primary_target, val, crit_bonus)
 		Ability.EffectType.TAUNT:
 			if is_instance_valid(primary_target) and primary_target.has_method("set_forced_target"):
 				primary_target.set_forced_target(self, ab.duration)
@@ -514,12 +523,12 @@ func _use_ability(ab: Object, primary_target: Node):
 			if is_instance_valid(primary_target) and primary_target.has_method("apply_slow"):
 				primary_target.apply_slow(0.40, ab.duration)
 			if is_instance_valid(primary_target) and ab.base_value > 1.0:
-				combat_manager.resolve_attack(self, primary_target, ab.base_value, crit_bonus)
+				_hit(primary_target, ab.base_value, crit_bonus)
 		Ability.EffectType.ROOT:
 			if is_instance_valid(primary_target) and primary_target.has_method("apply_root"):
 				primary_target.apply_root(ab.duration)
 			if is_instance_valid(primary_target):
-				combat_manager.resolve_attack(self, primary_target, val, crit_bonus)
+				_hit(primary_target, val, crit_bonus)
 		Ability.EffectType.FEAR:
 			if is_instance_valid(primary_target) and primary_target.has_method("apply_fear"):
 				primary_target.apply_fear(ab.duration)
@@ -542,7 +551,7 @@ func _use_ability(ab: Object, primary_target: Node):
 			crit_bonus += 0.02
 			buffs.append({"type": "crit", "value": 0.02, "duration": ab.duration})
 			if is_instance_valid(primary_target):
-				combat_manager.resolve_attack(self, primary_target, val, crit_bonus)
+				_hit(primary_target, val, crit_bonus)
 		Ability.EffectType.DAMAGE_REFLECT:
 			is_reflecting = val if val > 0 else 0.20
 			buffs.append({"type": "reflect", "value": is_reflecting, "duration": ab.duration})
@@ -553,14 +562,14 @@ func _use_ability(ab: Object, primary_target: Node):
 			add_timed_buff("untargetable", 0.0, ab.duration)
 		Ability.EffectType.STEAL_HEALTH:
 			if is_instance_valid(primary_target):
-				var stolen = combat_manager.resolve_attack(self, primary_target, val, 0.0)
+				var stolen = _hit(primary_target, val, 0.0)
 				if stolen > 0:
 					receive_heal(stolen * 0.5 * (combat_manager.heal_received_mult(self) if combat_manager else 1.0))
 		Ability.EffectType.REVIVE:
 			_attempt_revive()
 		Ability.EffectType.INTERRUPT:
 			if is_instance_valid(primary_target):
-				combat_manager.resolve_attack(self, primary_target, val, crit_bonus)
+				_hit(primary_target, val, crit_bonus)
 		Ability.EffectType.SUMMON:
 			_spawn_minion(ab)
 
@@ -568,17 +577,20 @@ func _aoe_damage(center: Vector2, radius: float, damage: float):
 	for enemy in get_tree().get_nodes_in_group("enemy_units"):
 		if not is_instance_valid(enemy): continue
 		if enemy.global_position.distance_to(center) <= radius:
-			var hp_b = enemy.get("health")
-			combat_manager.resolve_attack(self, enemy, damage, crit_bonus)
-			var hp_a = enemy.get("health") if is_instance_valid(enemy) else null
-			if hp_a != null and hp_a <= 0 and hp_b != null and hp_b > 0:
-				combat_manager.resolve_kill_xp(self, enemy)
+			_hit(enemy, damage, crit_bonus)
 
 func _aoe_heal(center: Vector2, radius: float, amount: float):
 	for ally in get_tree().get_nodes_in_group("player_units"):
 		if not is_instance_valid(ally): continue
 		if ally.global_position.distance_to(center) <= radius:
 			combat_manager.resolve_heal(self, ally, amount)
+
+## Nova of Life (REQ-ABL-PALADIN-HEALER-L10): heals nearby champions, not villagers, by a share of their own max health.
+func _aoe_heal_percent(center: Vector2, radius: float, fraction: float):
+	for ally in get_tree().get_nodes_in_group("champions"):
+		if not is_instance_valid(ally): continue
+		if ally.global_position.distance_to(center) <= radius:
+			combat_manager.resolve_heal(self, ally, ally.max_health * fraction)
 
 func _attempt_revive():
 	for grave in get_tree().get_nodes_in_group("graves"):
@@ -769,6 +781,8 @@ func take_damage(amount: float, attacker):
 		_hit_alert = HEALER_HIT_ALERT
 	# Auto retaliate
 	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
+		if current_role != "Healer":  # a Healer's target is the ally it heals
+			_drop_dead_target()
 		if stance == "Aggressive" or (stance == "Defensive" and (current_target == null or not is_instance_valid(current_target))):
 			current_target = attacker
 		if current_target == attacker:
@@ -818,6 +832,11 @@ func _target_valid_enemy() -> bool:
 	if current_target == null or not is_instance_valid(current_target):
 		return false
 	return current_target.is_in_group("enemy_units") or current_target.is_in_group("enemy_buildings")
+
+## A dead rat's body stays on the ground for a while (D-048) but has left the enemy groups: stop fighting it (#234).
+func _drop_dead_target():
+	if not _target_valid_enemy():
+		current_target = null
 
 func _find_nearest_enemy(max_dist: float) -> Node:
 	var closest: Node = null
@@ -1010,13 +1029,22 @@ func _spawn_grave_deferred():
 	get_parent().add_child(grave)
 	grave.global_position = death_pos
 
+## A grave's depth follows its position, so it is drawn over the ground everywhere on the map, like buildings (#240, #242).
+class Grave extends Node2D:
+	func _ready():
+		set_notify_local_transform(true)
+		z_index = Building.ground_depth(position.y)
+
+	func _notification(what):
+		if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+			z_index = Building.ground_depth(position.y)
+
 ## A grave for a dead champion (also used to restore graves from a save, REQ-FLOW-09).
 ## It keeps the champion's Role, Role levels and XP for Cosmic Rebirth (D-038).
 static func make_grave(class_enum: int, saved_name: String, role: String = "",
 		levels: Dictionary = {}, xp: Dictionary = {}) -> Node2D:
-	var grave = Node2D.new()
+	var grave = Grave.new()
 	grave.name = "Grave_%s" % saved_name
-	grave.z_index = 30
 	grave.add_to_group("graves")
 	grave.set_meta("champ_class_enum", class_enum)
 	grave.set_meta("saved_name", saved_name)

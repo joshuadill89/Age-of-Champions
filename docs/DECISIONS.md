@@ -232,8 +232,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - **Outposts:** each has **1–2 goblin huts** (250 HP, the existing hut art) and **3–4 guard goblins**. They're **passive**: they send no waves, and the guards fight any player unit or building that comes near (the base guards' behaviour, D-024).
   - **Placement:** at least ~768 px from the Town Center and from each other, at least ~640 px from the hall, and always nearer the Town Center than the hall, so **the Goblin Hall stays the farthest out**. Each is reachable on foot.
   - **Loot:** clearing an outpost (all its huts and guards dead) gives champions the XP from the kills, plus **75 food, 75 wood and 50 gold**, once, with a short message. Starting values the owner can tune (`GoblinOutpost.LOOT`).
-  - **Win condition:** unchanged (REQ-FLOW-02, D-007): every enemy building and the boss must be destroyed, so outpost huts count as enemy buildings.
+  - **Win condition:** outposts are optional (D-050).
   - Saves store each outpost (hut HP, remaining guards, whether its loot was paid).
+
+### D-050: Goblin outposts are optional for winning (owner, 2026-12-22, in chat, [#224](https://github.com/joshuadill89/Age-of-Champions/issues/224))
+- **Decision:** the player wins once the goblin base (the Goblin Hall and its huts) and the boss are destroyed. Outpost huts and guards don't have to be destroyed; clearing one still pays its loot (D-049). Updates D-007 and REQ-FLOW-02. Owner: "Yes, make outposts optional".
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
