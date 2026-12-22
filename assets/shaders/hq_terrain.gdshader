@@ -4,6 +4,8 @@ uniform sampler2D grass : filter_linear_mipmap, repeat_enable, source_color;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec2 area_pos;
 uniform vec2 area_size;
+uniform vec2 map_size = vec2(80.0);
+uniform vec3 outside : source_color = vec3(0.055,0.085,0.17); // HQArt.NAVY
 // map themes (Faction.gd); the defaults are the green map
 uniform vec3 light_col = vec3(1.0);
 uniform vec3 grass_col = vec3(-1.0); // a theme's ground colour; negative = the grass as painted
@@ -48,5 +50,10 @@ void fragment() {
 		c = mix(c, mix(vec3(1.0), vec3(1.0,0.93,0.55), lava), foam*0.92);
 		g = mix(g, c, wa);
 	}
-	COLOR = vec4(g * light_col, 1.0);
+	// past the last tiles the ground melts into the dark outside the map (D-054: never on the map itself)
+	vec2 t = vec2(wp.y/34.0 + wp.x/64.0, wp.y/34.0 - wp.x/64.0);
+	vec2 past = max(-0.5 - t, t - map_size);
+	float d = max(past.x, past.y);
+	g = mix(g * light_col, outside, smoothstep(0.0, 1.0, d * (0.35 + 0.4*big)));
+	COLOR = vec4(g, 1.0);
 }
