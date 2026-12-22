@@ -7,6 +7,7 @@ var fog_of_war = null
 var build_manager = null
 var combat_manager = null
 var spell_manager = null  # building spells (SPEC §8, D-030)
+var rat_spawner = null    # giant forest rat packs (#227, D-048)
 
 # Game state
 var selected_units: Array = []
@@ -62,6 +63,7 @@ func initialize(main: Node2D):
 	_setup_combat_manager()
 	_setup_spell_manager()
 	_setup_map()
+	_setup_rat_spawner()
 	_setup_fog_of_war()
 	emit_signal("resources_changed", resources)
 	emit_signal("population_changed", population, population_cap)
@@ -84,6 +86,12 @@ func _setup_map():
 	add_child(map_generator)
 	map_generator.animal_seed = map_seed
 	map_generator.generate(main_scene.get_tile_map(), main_scene.get_decoration_layer())
+
+func _setup_rat_spawner():
+	rat_spawner = load("res://scripts/RatSpawner.gd").new()
+	rat_spawner.name = "RatSpawner"
+	add_child(rat_spawner)
+	rat_spawner.setup(self)
 
 func _setup_fog_of_war():
 	var FogScript = load("res://scripts/FogOfWar.gd")
@@ -970,6 +978,8 @@ func build_save_data() -> Dictionary:
 		if _alive(hut) and not hut.is_destroyed:
 			huts.append({"pos": _v2(hut.global_position), "health": hut.health})
 	d["goblin_huts"] = huts
+	if rat_spawner:
+		d["rat_spawner"] = {"timer": rat_spawner.timer}  # the rats themselves are in "enemies"
 	return d
 
 func _restore_game(d: Dictionary):
@@ -1150,6 +1160,9 @@ func _restore_game(d: Dictionary):
 		main_scene.get_units_layer().add_child(g)
 		g.global_position = _to_v2(e["pos"])
 
+	var rs = d.get("rat_spawner", null)
+	if rs is Dictionary and rat_spawner:
+		rat_spawner.timer = float(rs.get("timer", rat_spawner.timer))
 	var tcs := get_tree().get_nodes_in_group("town_centers")
 	for e in d.get("enemies", []):
 		var en = Enemy.new()

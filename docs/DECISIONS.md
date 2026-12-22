@@ -219,6 +219,14 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - The map splits into a **5×5 grid of regions**, sized from the map (16×16 tiles on an 80×80 map). The first champion to enter a region gets a **25 XP** bonus and the info message "Region explored +25 XP". The starting region doesn't count.
   - XP goes through the normal path (Role XP, levelling). Explored tiles and entered regions are saved, so nothing is paid twice after a load.
 
+### D-048: Giant forest rats (owner, 2026-12-22, in chat, [#227](https://github.com/joshuadill89/Age-of-Champions/issues/227))
+- **Decision:** small roaming enemies besides the goblins. Owner: "there should be smaller enemies like large forest rats that appear sporadically throughout the map and also come into the player's base."
+  - A **pack of 2–3 giant forest rats** appears in or near a forest **outside the player's vision every 30–45 s**. Live rats are capped (**12**).
+  - Rats are weak, **about ¼ of a goblin's strength** (health and damage). They roam, **sometimes raid the player's base**, and attack villagers they come across.
+  - **15 XP per rat** killed.
+  - Look: art option **B, the mangy dark rat** (near-black matted fur, spiky back tufts, torn ear, red eyes), drawn by `tools/art/make_rats.py`, with idle, walk, bite and death animations. The death animation plays, then the body fades out.
+  - Values the owner didn't give (share of packs that raid, no gold drop, rats ignoring buildings) are in `docs/NUMBERS.md` and the PR for #227.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
