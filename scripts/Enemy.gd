@@ -1,7 +1,35 @@
 extends Node2D
 class_name Enemy
 
-enum EnemyType { GOBLIN, GOBLIN_WARRIOR, GOBLIN_SHAMAN, GOBLIN_BOSS, GIANT_RAT }  # values are stored in saves: append only
+enum EnemyType { GOBLIN, GOBLIN_WARRIOR, GOBLIN_SHAMAN, GOBLIN_BOSS, GIANT_RAT,
+	ZOMBIE, ZOMBIE_GHOUL, ZOMBIE_SPITTER, ZOMBIE_BRUTE, ZOMBIE_LORD,
+	MINOTAUR, MINOTAUR_HURLER, MINOTAUR_SHAMAN, MINOTAUR_CHARGER, MINOTAUR_KING,
+	LIZARD_GUARD, LIZARD_DART, LIZARD_SEER, CROC_BRUTE, CROC_KING,
+	KOBOLD, WYRMLING, FLAMECALLER, FIRE_DRAKE, ELDER_DRAGON }  # values are stored in saves: append only
+
+## The units of the other factions (#228, D-051; Faction.gd). Starting values close to the goblins', for the owner to tune.
+const STATS := {
+	EnemyType.ZOMBIE: {"name": "Zombie", "art": "zombie", "hp": 60.0, "speed": 42.0, "damage": 8.0, "type": "Melee", "range": 65.0, "armor": "", "xp": 28.0, "gold": 5, "bar_y": -56.0},
+	EnemyType.ZOMBIE_GHOUL: {"name": "Ghoul", "art": "zombie_ghoul", "hp": 45.0, "speed": 72.0, "damage": 9.0, "type": "Melee", "range": 65.0, "armor": "", "xp": 40.0, "gold": 8, "bar_y": -60.0},
+	EnemyType.ZOMBIE_SPITTER: {"name": "Spitter", "art": "zombie_spitter", "hp": 60.0, "speed": 42.0, "damage": 12.0, "type": "Magic", "range": 150.0, "armor": "", "xp": 55.0, "gold": 10, "bar_y": -60.0},
+	EnemyType.ZOMBIE_BRUTE: {"name": "Grave Brute", "art": "zombie_brute", "hp": 120.0, "speed": 40.0, "damage": 15.0, "type": "Melee", "range": 70.0, "armor": "Leather", "xp": 50.0, "gold": 8, "bar_y": -68.0},
+	EnemyType.ZOMBIE_LORD: {"name": "Zombie Lord", "art": "zombie_lord", "hp": 640.0, "speed": 40.0, "damage": 30.0, "type": "Melee", "range": 85.0, "armor": "Plate", "xp": 300.0, "gold": 50, "bar_y": -100.0, "boss": true},
+	EnemyType.MINOTAUR: {"name": "Minotaur Warrior", "art": "minotaur_warrior", "hp": 58.0, "speed": 52.0, "damage": 10.0, "type": "Melee", "range": 65.0, "armor": "", "xp": 28.0, "gold": 5, "bar_y": -64.0},
+	EnemyType.MINOTAUR_HURLER: {"name": "Minotaur Hurler", "art": "minotaur_hurler", "hp": 55.0, "speed": 50.0, "damage": 11.0, "type": "Melee", "range": 150.0, "armor": "", "xp": 45.0, "gold": 8, "bar_y": -66.0},
+	EnemyType.MINOTAUR_SHAMAN: {"name": "Minotaur Shaman", "art": "minotaur_shaman", "hp": 60.0, "speed": 45.0, "damage": 12.0, "type": "Magic", "range": 150.0, "armor": "", "xp": 55.0, "gold": 10, "bar_y": -68.0},
+	EnemyType.MINOTAUR_CHARGER: {"name": "Minotaur Charger", "art": "minotaur_charger", "hp": 85.0, "speed": 70.0, "damage": 14.0, "type": "Melee", "range": 70.0, "armor": "Leather", "xp": 50.0, "gold": 8, "bar_y": -66.0},
+	EnemyType.MINOTAUR_KING: {"name": "Minotaur King", "art": "minotaur_king", "hp": 660.0, "speed": 44.0, "damage": 32.0, "type": "Melee", "range": 85.0, "armor": "Plate", "xp": 300.0, "gold": 50, "bar_y": -104.0, "boss": true},
+	EnemyType.LIZARD_GUARD: {"name": "Scaleguard", "art": "lizard_guard", "hp": 55.0, "speed": 52.0, "damage": 8.0, "type": "Melee", "range": 70.0, "armor": "", "xp": 27.0, "gold": 5, "bar_y": -62.0},
+	EnemyType.LIZARD_DART: {"name": "Dartfang", "art": "lizard_dart", "hp": 42.0, "speed": 60.0, "damage": 10.0, "type": "Melee", "range": 150.0, "armor": "", "xp": 42.0, "gold": 8, "bar_y": -60.0},
+	EnemyType.LIZARD_SEER: {"name": "Swamp Seer", "art": "lizard_seer", "hp": 55.0, "speed": 46.0, "damage": 12.0, "type": "Magic", "range": 150.0, "armor": "", "xp": 55.0, "gold": 10, "bar_y": -70.0},
+	EnemyType.CROC_BRUTE: {"name": "Croc Brute", "art": "croc_brute", "hp": 115.0, "speed": 42.0, "damage": 15.0, "type": "Melee", "range": 70.0, "armor": "Leather", "xp": 50.0, "gold": 8, "bar_y": -68.0},
+	EnemyType.CROC_KING: {"name": "Croc King", "art": "croc_king", "hp": 660.0, "speed": 42.0, "damage": 30.0, "type": "Melee", "range": 85.0, "armor": "Plate", "xp": 300.0, "gold": 50, "bar_y": -108.0, "boss": true},
+	EnemyType.KOBOLD: {"name": "Kobold Spearman", "art": "kobold", "hp": 45.0, "speed": 56.0, "damage": 9.0, "type": "Melee", "range": 70.0, "armor": "", "xp": 26.0, "gold": 5, "bar_y": -58.0},
+	EnemyType.WYRMLING: {"name": "Wyrmling", "art": "wyrmling", "hp": 45.0, "speed": 72.0, "damage": 10.0, "type": "Melee", "range": 80.0, "armor": "", "xp": 42.0, "gold": 8, "bar_y": -72.0},
+	EnemyType.FLAMECALLER: {"name": "Flamecaller", "art": "flamecaller", "hp": 52.0, "speed": 46.0, "damage": 13.0, "type": "Magic", "range": 150.0, "armor": "", "xp": 55.0, "gold": 10, "bar_y": -66.0},
+	EnemyType.FIRE_DRAKE: {"name": "Fire Drake", "art": "fire_drake", "hp": 100.0, "speed": 46.0, "damage": 13.0, "type": "Magic", "range": 130.0, "armor": "Leather", "xp": 55.0, "gold": 8, "bar_y": -58.0},
+	EnemyType.ELDER_DRAGON: {"name": "Elder Dragon", "art": "elder_dragon", "hp": 680.0, "speed": 42.0, "damage": 30.0, "type": "Magic", "range": 130.0, "armor": "Plate", "xp": 300.0, "gold": 50, "bar_y": -118.0, "boss": true},
+}
 enum State { PATROL, CHASE, ATTACK, STUNNED, FLEEING, MARCHING, DEAD }
 
 @export var enemy_type: EnemyType = EnemyType.GOBLIN
@@ -129,6 +157,14 @@ func _configure_type():
 			base_attack_damage = RAT_DAMAGE; kill_xp_value = RAT_KILL_XP
 			vision_radius = RAT_VISION; aggro_radius = RAT_AGGRO
 			patrol_radius = RAT_ROAM_RADIUS
+		_:
+			var st: Dictionary = STATS[enemy_type]
+			unit_name = st["name"]
+			max_health = st["hp"]; move_speed = st["speed"]
+			base_attack_damage = st["damage"]; damage_type = st["type"]; kill_xp_value = st["xp"]
+			attack_range = st["range"]; armor_type = st["armor"]
+			var sight := 200.0 if is_boss() else 160.0 if attack_range >= 130.0 else 140.0
+			vision_radius = sight; aggro_radius = sight - 10.0
 	health = max_health
 
 func _process(delta):
@@ -284,7 +320,7 @@ func make_guard(post: Vector2):
 	is_guard = true
 	march_target = null
 	patrol_origin = post
-	patrol_radius = BOSS_LOITER_RADIUS if enemy_type == EnemyType.GOBLIN_BOSS else GUARD_RADIUS
+	patrol_radius = BOSS_LOITER_RADIUS if is_boss() else GUARD_RADIUS
 	state = State.PATROL
 	_pick_patrol_target()
 
@@ -475,6 +511,10 @@ func _find_nearest_player(max_dist: float, prefer_tank: bool = true) -> Node:
 		if d < closest_dist: closest_dist = d; closest = bld
 	return closest
 
+## A faction's boss (the Goblin Warchief, Zombie Lord, ...): must die for the player to win.
+func is_boss() -> bool:
+	return enemy_type == EnemyType.GOBLIN_BOSS or STATS.get(enemy_type, {}).has("boss")
+
 func is_rat() -> bool:
 	return enemy_type == EnemyType.GIANT_RAT
 
@@ -503,7 +543,7 @@ func die():
 	emit_signal("died", self)
 	_drop_loot()
 	# A boss dying may be the last thing between the player and victory (REQ-FLOW-02)
-	if enemy_type == EnemyType.GOBLIN_BOSS and game_manager and game_manager.has_method("check_win_condition"):
+	if is_boss() and game_manager and game_manager.has_method("check_win_condition"):
 		game_manager.check_win_condition()
 	if is_rat():
 		_rat_death()
@@ -536,7 +576,8 @@ func _drop_loot():
 	if game_manager and game_manager.has_method("add_resource"):
 		if is_rat():
 			return  # rats drop no gold (#227: only XP)
-		var gold_drop = 5 if enemy_type == EnemyType.GOBLIN else \
+		var gold_drop = STATS[enemy_type]["gold"] if STATS.has(enemy_type) else \
+						5 if enemy_type == EnemyType.GOBLIN else \
 						8 if enemy_type == EnemyType.GOBLIN_WARRIOR else \
 						10 if enemy_type == EnemyType.GOBLIN_SHAMAN else 50
 		game_manager.add_resource("gold", gold_drop)
@@ -558,8 +599,8 @@ func _setup_visual():
 	sprite_view.position = Vector2(0, 6)
 
 	# the super-sized boss (D-025) needs its bar above the crown
-	var bar_w := 36.0 if enemy_type == EnemyType.GOBLIN_BOSS else 18.0 if is_rat() else 24.0
-	var bar_y: float = {EnemyType.GOBLIN_BOSS: -100.0, EnemyType.GOBLIN_WARRIOR: -60.0, EnemyType.GOBLIN_SHAMAN: -66.0, EnemyType.GIANT_RAT: -32.0}.get(enemy_type, -50.0)
+	var bar_w := 36.0 if is_boss() else 18.0 if is_rat() else 24.0
+	var bar_y: float = {EnemyType.GOBLIN_BOSS: -100.0, EnemyType.GOBLIN_WARRIOR: -60.0, EnemyType.GOBLIN_SHAMAN: -66.0, EnemyType.GIANT_RAT: -32.0}.get(enemy_type, STATS.get(enemy_type, {}).get("bar_y", -50.0))
 	tap_height = maxf(16.0, -bar_y - 40.0)
 	health_bar_bg = ColorRect.new()
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
@@ -580,6 +621,8 @@ func _setup_visual():
 var tap_height := 16.0
 
 func _sprite_class_key() -> String:
+	if STATS.has(enemy_type):
+		return STATS[enemy_type]["art"]
 	match enemy_type:
 		EnemyType.GOBLIN_WARRIOR: return "goblin_axe_warrior"
 		EnemyType.GOBLIN_SHAMAN:  return "goblin_shaman"
@@ -588,6 +631,8 @@ func _sprite_class_key() -> String:
 		_:                        return "goblin"
 
 func _sprite_scale() -> float:
+	if is_boss():
+		return 0.58
 	match enemy_type:
 		# size differences are drawn into the sheets; the boss is ~2x a goblin (D-025)
 		EnemyType.GOBLIN_BOSS:    return 0.58
