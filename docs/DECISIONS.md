@@ -213,6 +213,14 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - It shows whenever units or a building are selected, in the parchment button style, at least 48 px (D-015), and never covers another panel button: beside the top-right corner of the info panel (one unit or building), or above the right end of the bottom group bar (several units).
   - A tap on empty ground with units selected **stays a move order**.
 
+### D-047: Giant forest rats (owner, 2026-12-22, in chat, [#227](https://github.com/joshuadill89/Age-of-Champions/issues/227))
+- **Decision:** small roaming enemies besides the goblins. Owner: "there should be smaller enemies like large forest rats that appear sporadically throughout the map and also come into the player's base."
+  - A **pack of 2–3 giant forest rats** appears in or near a forest **outside the player's vision every 30–45 s**. Live rats are capped (**12**).
+  - Rats are weak, **about ¼ of a goblin's strength** (health and damage). They roam, **sometimes raid the player's base**, and attack villagers they come across.
+  - **15 XP per rat** killed.
+  - Look: art option **B, the mangy dark rat** (near-black matted fur, spiky back tufts, torn ear, red eyes), drawn by `tools/art/make_rats.py`, with idle, walk, bite and death animations. The death animation plays, then the body fades out.
+  - Values the owner didn't give (share of packs that raid, no gold drop, rats ignoring buildings) are in `docs/NUMBERS.md` and the PR for #227.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

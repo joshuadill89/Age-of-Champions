@@ -58,7 +58,9 @@ func receive_heal(amount: float):
 
 func _spawn_wave():
 	# Count existing raiders (base guards and the boss stay home and don't count, D-024)
-	var alive = get_tree().get_nodes_in_group("enemy_units").filter(func(e): return not e.get("is_guard")).size()
+	# Giant rats (#227) are wildlife with their own cap (RatSpawner.gd) and don't count either.
+	var alive = get_tree().get_nodes_in_group("enemy_units").filter(func(e): return not e.get("is_guard") \
+			and e.get("enemy_type") != Enemy.EnemyType.GIANT_RAT).size()
 	if alive >= MAX_ENEMIES_ALIVE:
 		return
 
