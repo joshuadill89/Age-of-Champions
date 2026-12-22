@@ -1474,6 +1474,10 @@ func scenario_combat():
 	# Inside the knight's vision: enemies hidden by fog can't be tapped
 	# (REQ-FLOW-04), and the tap would become a move order (#73).
 	g.global_position = walkable_spot(k.global_position, 120, 170)
+	# Hold the goblin still until the order is given: on some maps this spot is at the edge of the knight's vision and
+	# one step takes it into the fog, and at low CI fps x QA speed it walks ~60 px (beyond the tap radius) between
+	# reading its position and the tap landing. The pursuit after the order is what this scenario tests.
+	g.set_process(false)
 	await frames(5)
 	await wait_until(func(): return is_instance_valid(g) and g.visible, 5.0)
 	var ghp0: float = g.health
@@ -1481,10 +1485,6 @@ func scenario_combat():
 	check(gm.get_selected_units().has(k), "REQ-CMB-02", "tapping a champion selects it")
 	if not check(is_instance_valid(g), "REQ-CMB-02", "goblin still alive before the attack order"):
 		return
-	# Hold the goblin still while the order is tapped: at low CI fps x QA speed
-	# it walks ~60 px (beyond the tap radius) between reading its position and
-	# the tap landing. The pursuit after the order is what this scenario tests.
-	g.set_process(false)
 	await tap_world(g.global_position)
 	check(k.get("_ordered_target") == g, "REQ-CMB-02", "tapping a visible enemy with a champion selected orders an attack")
 	if is_instance_valid(g):
@@ -7543,6 +7543,7 @@ func scenario_rat_cap():
 	## D-048: at most 12 rats are alive at once; rats don't use up the goblin raid cap.
 	var rs = gm.rat_spawner
 	rs.enabled = false  # spawn by hand
+	town_center().arrow_cooldown = 1e9  # setup: its arrows (D-023) would kill rats that roam into range and change the count
 	var empty_calls := 0
 	for i in 10:
 		if rs.spawn_pack(0).is_empty():
