@@ -7332,36 +7332,70 @@ func scenario_ability_rules():
 		gm.update_population(-1)
 		await frames(3)
 
-	# Eclipse Flare: "Depletes 50% of an enemy's remaining health"
-	var priest = await _qa_ability_champion(spot, Champion.ChampionClass.PRIEST, "DPS")
-	var g = _qa_dummy_goblin(spot + Vector2(50, 10))
-	g.max_health = 1000.0; g.health = 1000.0
-	await frames(2)
-	for i in 20:
-		if g.health < 1000.0:
-			break
-		priest._use_ability(_qa_ability(priest, "eclipse_flare"), g)
-	check(g.health <= 550.0, "REQ-ABL-PRIEST-DPS-L5", "Eclipse Flare takes about 50%% of the target's remaining health (1000 -> %.0f)" % g.health)
-	g.queue_free()
-	priest.queue_free()
-	gm.update_population(-1)
-	await frames(3)
+	# Eclipse Flare: "Depletes 50% of an enemy's remaining health": exactly half each time, at any level, whatever the armor.
+	for lv in [5, 10]:
+		var priest = await _qa_ability_champion(spot, Champion.ChampionClass.PRIEST, "DPS", lv)
+		var flare = _qa_ability(priest, "eclipse_flare")
+		for armor in ["None", "Plate"]:
+			var g = _qa_dummy_goblin(spot + Vector2(50, 10))
+			g.armor_type = armor
+			g.max_health = 1000.0; g.health = 1000.0
+			await frames(2)
+			var hits: Array = []
+			var misses := 0
+			for i in 60:  # it can miss (REQ-CMB-07); 60 casts would also show a crit
+				g.health = 1000.0
+				priest._use_ability(flare, g)
+				if g.health < 1000.0:
+					hits.append(g.health)
+				else:
+					misses += 1
+			check(hits.size() >= 40 and hits.all(func(h): return absf(h - 500.0) < 0.01), "REQ-ABL-PRIEST-DPS-L5",
+				"level %d: Eclipse Flare takes 50%% of the remaining health of a target with %s armor (1000 -> %s; %d hits, %d misses)" % [lv, armor, hits.slice(0, 3), hits.size(), misses])
+			g.health = 200.0
+			for i in 20:
+				if g.health < 200.0:
+					break
+				priest._use_ability(flare, g)
+			check(absf(g.health - 100.0) < 0.01, "REQ-ABL-PRIEST-DPS-L5", "level %d: it counts the remaining health, not the maximum (200 of 1000 -> %.0f)" % [lv, g.health])
+			g.queue_free()
+			await frames(2)
+		priest.queue_free()
+		gm.update_population(-1)
+		await frames(3)
 
-	# Nova of Life: "40% Instant Heal of all nearby Champions"
+	# Nova of Life: "40% Instant Heal of all nearby Champions": 40% of each champion's own max health.
 	var paladin = await _qa_ability_champion(spot, Champion.ChampionClass.PALADIN, "Healer")
+	var near = await _qa_ability_champion(spot + Vector2(40, 10), Champion.ChampionClass.KNIGHT, "Tank")
+	var far = await _qa_ability_champion(spot + Vector2(400, 0), Champion.ChampionClass.KNIGHT, "Tank")
 	paladin.max_health = 1000.0; paladin.health = 100.0
-	paladin._use_ability(_qa_ability(paladin, "nova_of_life"), paladin)
-	check(paladin.health >= 450.0, "REQ-ABL-PALADIN-HEALER-L10", "Nova of Life heals a nearby champion by about 40%% of its max health (100 -> %.0f of 1000)" % paladin.health)
-	paladin.queue_free()
-	gm.update_population(-1)
+	near.max_health = 500.0; near.health = 50.0
+	far.max_health = 500.0; far.health = 50.0
+	var vil = get_tree().get_nodes_in_group("villagers")[0]
+	vil.set_process(false)
+	vil.global_position = spot + Vector2(-30, 10)
+	vil.health = 10.0
+	var nova = _qa_ability(paladin, "nova_of_life")
+	paladin._use_ability(nova, paladin)
+	check(absf(paladin.health - 500.0) < 0.01 and absf(near.health - 250.0) < 0.01, "REQ-ABL-PALADIN-HEALER-L10",
+		"Nova of Life heals each nearby champion by 40%% of its max health (100 -> %.0f of 1000, 50 -> %.0f of 500)" % [paladin.health, near.health])
+	check(far.health == 50.0 and vil.health == 10.0, "REQ-ABL-PALADIN-HEALER-L10",
+		"it doesn't heal a champion out of range (%.0f) or a villager (%.0f)" % [far.health, vil.health])
+	near.health = 400.0
+	paladin._use_ability(nova, paladin)
+	check(near.health == 500.0, "REQ-ABL-PALADIN-HEALER-L10", "it stops at full health (400 -> %.0f of 500)" % near.health)
+	for c in [paladin, near, far]:
+		c.queue_free()
+		gm.update_population(-1)
+	vil.set_process(true)
 	tc.set_process(true)
 
-## A level-10 champion that doesn't act on its own: the scenario casts its abilities with _use_ability().
-func _qa_ability_champion(pos: Vector2, cls: int, role: String) -> Node:
+## A champion (level 10 by default) that doesn't act on its own: the scenario casts its abilities with _use_ability().
+func _qa_ability_champion(pos: Vector2, cls: int, role: String, level := 10) -> Node:
 	var c = _qa_champion(pos, cls)
 	await frames(2)
 	c.set_role(role)
-	c.role_levels[role] = 10
+	c.role_levels[role] = level
 	c._refresh_abilities()
 	c.set_process(false)
 	return c
