@@ -132,8 +132,8 @@ func _on_population_changed(current: int, cap: int):
 	pop_label.text = "Pop: %d/%d" % [current, cap]
 
 func _on_unit_selected(units: Array):
-	if units.size() == 0:
-		_hide_panels()
+	if units.size() == 0 or _is_game_over():
+		_hide_panels()  # #221: no selection panel behind the Victory/Defeat screen
 		return
 	# Build panel only visible when ALL selected are villagers (or single villager)
 	var all_villagers = units.size() > 0 and units.all(func(u): return u.is_in_group("villagers"))
@@ -711,10 +711,21 @@ func update_selection_box(start: Vector2, end: Vector2):
 func hide_selection_box():
 	selection_box.visible = false
 
+func _is_game_over() -> bool:
+	return game_manager != null and (game_manager.game_won or game_manager.game_lost)
+
 func show_game_over(won: bool):
 	# Game over is the end state: only the game-over screen accepts input (REQ-CORE-02, #16)
 	pause_button.visible = false
 	pause_menu.visible = false
+	# #221: hide the selection panels (info, group, build) so their Train / Build / Garrison buttons can't act
+	# behind the game-over screen, and drop any build placement in progress.
+	if build_manager and build_manager.is_in_build_mode:
+		build_manager.exit_build_mode()
+	_is_in_build_mode = false
+	_hide_panels()
+	if build_panel:
+		build_panel.visible = false
 	_close_spells(true)
 	if spells_button:
 		spells_button.visible = false
@@ -728,7 +739,7 @@ func show_game_over(won: bool):
 
 func _on_game_over(won: bool): show_game_over(won)
 func _on_pause_pressed():
-	if game_manager and (game_manager.game_won or game_manager.game_lost):
+	if _is_game_over():
 		return
 	_close_spells(true)
 	pause_menu.visible = true

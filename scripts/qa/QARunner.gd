@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -6604,6 +6604,7 @@ func scenario_game_over_panels_locked():
 	await tap_world(tc.global_position)
 	gm.notify_game_over(true)
 	await frames(4)
+	check(not ui.info_panel.is_visible_in_tree() and not ui.group_panel.is_visible_in_tree(), "REQ-CORE-02", "selection panel hidden behind the game-over screen (#221)")
 	var res0: Dictionary = gm.get_resources().duplicate()
 	await tap_button("Train Villager")
 	await frames(4)
@@ -6616,3 +6617,28 @@ func scenario_game_over_panels_locked():
 	await frames(4)
 	await snap("game_over_panels_locked")
 	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "tapping House on a finished game does not start build placement")
+	check(ui.build_panel == null or not ui.build_panel.is_visible_in_tree(), "REQ-CORE-02", "build panel hidden behind the game-over screen (#221)")
+	var st0 = v.state
+	await tap_button("Garrison")
+	await frames(4)
+	check(v.state == st0 and v.state != v.State.GARRISONING, "REQ-CORE-02", "tapping Garrison on a finished game does not send the villager to garrison (#221)")
+	check(find_button("Cancel Build") == null, "REQ-CORE-02", "no Cancel Build button beside the game-over screen (#221)")
+
+func scenario_game_over_ends_build_placement():
+	## #221 (REQ-CORE-02): build placement in progress when the game ends is dropped, and its build panel and
+	## Cancel Build button do not stay beside the game-over screen.
+	give_resources(500)
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	await tap_world(v.global_position)
+	if not check(await tap_button("House"), "REQ-CORE-02", "a selected villager shows the House build button"):
+		return
+	await frames(3)
+	if not check(gm.build_manager.is_in_build_mode, "REQ-CORE-02", "tapping House enters build placement"):
+		return
+	gm.notify_game_over(false)
+	await frames(4)
+	await snap("game_over_ends_build_placement")
+	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "build placement ends when the game is over (#221)")
+	check(ui.build_panel == null or not ui.build_panel.is_visible_in_tree(), "REQ-CORE-02", "build panel hidden behind the Defeat screen (#221)")
+	check(find_button("Cancel Build") == null, "REQ-CORE-02", "no Cancel Build button beside the Defeat screen (#221)")
+	check(find_button("New Game") != null, "REQ-CORE-02", "Defeat screen still offers New Game")
