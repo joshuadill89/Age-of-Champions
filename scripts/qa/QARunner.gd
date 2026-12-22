@@ -458,12 +458,13 @@ func nearest_resource(key: String, from: Vector2) -> Node:
 				best = n
 	return best
 
-func walkable_spot(near: Vector2, min_d: float, max_d: float) -> Vector2:
+## open_ground: skip spots where a tap would pick a unit or a building instead of the ground.
+func walkable_spot(near: Vector2, min_d: float, max_d: float, open_ground := false) -> Vector2:
 	var mg = gm.map_generator
 	for ring in range(int(min_d), int(max_d), 20):
 		for a in range(0, 360, 20):
 			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
-			if mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p):
+			if mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p) and not (open_ground and (gm._get_unit_at(p) != null or gm._get_building_at(p) != null)):
 				return p
 	return near + Vector2(min_d, 0)
 
@@ -1477,11 +1478,7 @@ func scenario_champion_orders():
 	await frames(10)
 	check(k.state == k.State.ATTACKING, "REQ-CMB-02", "champion is attacking the enemy")
 	var start: Vector2 = k.global_position
-	var dest := walkable_spot(start, 260, 420)
-	for _i in 20:  # open ground: a tap on a villager selects the villager instead
-		if gm._get_unit_at(dest) == null:
-			break
-		dest = walkable_spot(start, 260, 420)
+	var dest := walkable_spot(start, 260, 420, true)
 	if not (k in gm.get_selected_units()):
 		await tap_world(k.global_position)
 	await tap_world(dest)
