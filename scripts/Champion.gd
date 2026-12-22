@@ -1179,10 +1179,10 @@ func _setup_visual():
 	selection_indicator.visible = false; add_child(selection_indicator)
 	health_bar_bg = ColorRect.new(); health_bar_bg.color = Color(0.15,0.15,0.15)
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
-	health_bar_bg.size = Vector2(24,3); health_bar_bg.position = Vector2(-12,-46+ofs); add_child(health_bar_bg)
+	health_bar_bg.size = Vector2(24,3); health_bar_bg.position = Vector2(-12,-62+ofs); add_child(health_bar_bg)
 	health_bar = ColorRect.new(); health_bar.color = Color(0.2,0.8,0.2)
 	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
-	health_bar.size = Vector2(24,3); health_bar.position = Vector2(-12,-46+ofs); add_child(health_bar)
+	health_bar.size = Vector2(24,3); health_bar.position = Vector2(-12,-62+ofs); add_child(health_bar)
 	z_index = 55
 
 func _sprite_class_key() -> String:

@@ -6642,3 +6642,98 @@ func scenario_game_over_ends_build_placement():
 	check(ui.build_panel == null or not ui.build_panel.is_visible_in_tree(), "REQ-CORE-02", "build panel hidden behind the Defeat screen (#221)")
 	check(find_button("Cancel Build") == null, "REQ-CORE-02", "no Cancel Build button beside the Defeat screen (#221)")
 	check(find_button("New Game") != null, "REQ-CORE-02", "Defeat screen still offers New Game")
+
+
+func _demo_unit(script: String, prop: String, val: int, pos: Vector2) -> Node:
+	var u = load(script).new()
+	u.set(prop, val)
+	main.get_units_layer().add_child(u)
+	u.global_position = pos
+	return u
+
+func _demo_pan(to: Vector2, zoom: float, secs: float):
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(main.get_camera(), "position", to, secs)
+	tw.tween_property(main.get_camera(), "zoom", Vector2(zoom, zoom), secs)
+	await tw.finished
+
+func scenario_demo():
+	Engine.time_scale = 1.0
+	give_resources(500)
+	var cam = main.get_camera()
+	var tc := town_center()
+	tc.arrow_cooldown = 1e9
+	gm.fog_of_war.reveal_starting_area(tc.global_position, 11)
+	var c: Vector2 = tc.global_position
+	for r in [c + Vector2(-190, 40), c + Vector2(-60, 125)]:
+		var h = gm.build_manager._create_building_instance(1)
+		main.get_buildings_layer().add_child(h)
+		h.global_position = MapGenerator_tile(r)
+		h._complete_construction()
+	var trees := get_tree().get_nodes_in_group("resource_nodes").filter(func(n): return n.resource_type == 0)
+	trees.sort_custom(func(a, b): return a.global_position.distance_to(c) < b.global_position.distance_to(c))
+	var gold := get_tree().get_nodes_in_group("resource_nodes").filter(func(n): return n.resource_type == 1)
+	gold.sort_custom(func(a, b): return a.global_position.distance_to(c) < b.global_position.distance_to(c))
+	var vs := get_tree().get_nodes_in_group("villagers")
+	for i in 3:
+		vs.append(_demo_unit("res://scripts/Villager.gd", "carry_amount", 0, c + Vector2(40 + i * 34, 95)))
+	for i in vs.size():
+		vs[i].command_gather(trees[i % 2] if i < 4 else gold[0])
+	var ks := []
+	for i in 3:
+		ks.append(_demo_unit("res://scripts/Champion.gd", "champion_class", 1, c + Vector2(372 + (i % 2) * 16, -80 + i * 36)))
+	cam.position = c + Vector2(20, 10)
+	cam.zoom = Vector2(1.35, 1.35)
+	await wait_game(2.5)
+	await snap("base")
+	await _demo_pan(trees[0].global_position + Vector2(0, -20), 1.9, 2.0)
+	await wait_game(3.0)
+	await snap("chop")
+	await _demo_pan(ks[1].global_position + Vector2(45, 0), 2.0, 1.5)
+	var gs := []
+	for i in 5:
+		gs.append(_demo_unit("res://scripts/Enemy.gd", "enemy_type", 0, ks[1].global_position + Vector2(125 + (i % 2) * 34, -52 + i * 25)))
+	await frames(2)
+	for i in 5:
+		gs[i].current_target = ks[i % 3]
+		gs[i].state = 1
+	for i in 3:
+		ks[i].set("_ordered_target", gs[i])
+		ks[i].current_target = gs[i]
+	await wait_game(1.5)
+	await snap("fight1")
+	await wait_game(1.1)
+	await snap("fight2")
+	await wait_game(3.0)
+	await _demo_pan(c + Vector2(0, 0), 0.8, 2.0)
+	await snap("wide")
+	var hall = get_tree().get_first_node_in_group("enemy_base")
+	gm.fog_of_war.reveal_starting_area(hall.global_position, 9)
+	cam.position = hall.global_position + Vector2(0, 0)
+	cam.zoom = Vector2(1.35, 1.35)
+	var sc := _demo_unit("res://scripts/Champion.gd", "champion_class", 1, hall.global_position + Vector2(-60 if hall.global_position.x > c.x else 60, 120))
+	sc.set_process(false)
+	await wait_game(1.5)
+	await snap("goblins")
+	# some water
+	var best := Vector2.ZERO
+	var bn := -1
+	for x in range(4, gm.map_generator.MAP_WIDTH - 4):
+		for y in range(4, gm.map_generator.MAP_HEIGHT - 4):
+			var n := 0
+			for dx in range(-3, 4):
+				for dy in range(-3, 4):
+					if gm.map_generator.map_data[x + dx][y + dy] == 1: n += 1
+			if n <= 26 and n > bn:
+				bn = n; best = gm.map_generator.tile_to_world(Vector2i(x, y))
+	_demo_unit("res://scripts/Champion.gd", "champion_class", 1, gm.map_generator.find_nearest_walkable_world(best, 5))
+	gm.fog_of_war.reveal_starting_area(best, 9)
+	cam.position = best
+	await wait_game(1.5)
+	await snap("water")
+
+func MapGenerator_tile(w: Vector2) -> Vector2:
+	return gm.map_generator.tile_to_world(gm.map_generator.world_to_tile(w))
+
+func wait_game(s: float):
+	await get_tree().create_timer(s).timeout

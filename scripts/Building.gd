@@ -77,7 +77,7 @@ func _ready():
 	add_to_group("player_buildings")
 	_add_to_type_groups()
 	_setup_visual()
-	z_index = 60
+	(func(): z_index = HQArt.depth(global_position.y)).call_deferred()
 
 func _add_to_type_groups():
 	match building_type:
@@ -114,6 +114,7 @@ func _draw_building():
 		Vector2(0,-hh+3),Vector2(hw+3,3),Vector2(0,hh+3),Vector2(-hw-3,3)
 	])
 	shadow.color = Color(0,0,0,0.25)
+	shadow.visible = int(building_type) > 1
 	add_child(shadow)
 
 	# Hand-drawn building sprite (Tiny Swords)
@@ -171,7 +172,7 @@ func _get_sprite_height() -> float:
 	match building_type:
 		BuildingType.TOWN_CENTER:   return 150.0
 		BuildingType.FARM:          return 40.0
-		BuildingType.HOUSE:         return 78.0
+		BuildingType.HOUSE:         return 84.0
 		BuildingType.BARRACKS:      return 138.0
 		BuildingType.ARCHERY_RANGE: return 138.0
 		BuildingType.SANCTUM:       return 172.0

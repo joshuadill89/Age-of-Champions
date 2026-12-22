@@ -46,7 +46,7 @@ func setup(cls: String, custom_scale: float = DEFAULT_SCALE) -> void:
 	var entry: Dictionary = _manifest[cls]
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
-	var dir := "res://assets/sprites/units/%s/" % cls
+	var dir := "res://assets/sprites/units/%s/" % entry.get("dir", cls)
 	for anim_name in entry["anims"].keys():
 		var a: Dictionary = entry["anims"][anim_name]
 		var tex: Texture2D = load(dir + a["file"])
@@ -62,7 +62,10 @@ func setup(cls: String, custom_scale: float = DEFAULT_SCALE) -> void:
 			at.region = Rect2(i * fsz, 0, fsz, fsz)
 			frames.add_frame(anim_name, at)
 	sprite_frames = frames
-	scale = Vector2(custom_scale, custom_scale)
+	scale = Vector2(custom_scale, custom_scale) * float(entry.get("rel", 1.0))
+	if entry.has("dir"):
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		(func(): var sh = get_parent().get_child(0); if sh is Polygon2D: sh.visible = false).call_deferred()
 	# anchor feet at origin
 	var fsz0: int = entry["anims"][entry["anims"].keys()[0]]["frame_size"]
 	var feet: int = int(entry.get("feet_y", fsz0 - 20))

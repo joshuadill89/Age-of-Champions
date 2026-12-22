@@ -159,7 +159,7 @@ func get_footprint_size() -> Vector2:
 #  Visuals
 # ─────────────────────────────────────────────────────────────────────────
 func _setup_visual():
-	z_index = 65
+	(func(): z_index = HQArt.depth(global_position.y)).call_deferred()
 
 	# Original goblin hall art: hide roof, log palisade, skulls, banners, green flags
 	# (tools/art/make_goblin_hall.py, D-025). Spans about the 3x3 tiles the hall blocks.
@@ -172,13 +172,13 @@ func _setup_visual():
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.color = Color(0.15,0.15,0.15)
 	health_bar_bg.size = Vector2(50, 5)
-	health_bar_bg.position = Vector2(-25, -140)
+	health_bar_bg.position = Vector2(-25, -128)
 	add_child(health_bar_bg)
 	health_bar = ColorRect.new()
 	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar.color = Color(0.85, 0.12, 0.12)
 	health_bar.size = Vector2(50, 5)
-	health_bar.position = Vector2(-25, -140)
+	health_bar.position = Vector2(-25, -128)
 	add_child(health_bar)
 
 	# Fortress name label
