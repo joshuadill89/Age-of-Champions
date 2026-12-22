@@ -128,6 +128,8 @@ const HQ_DECO := {
 	DecorationType.PINE_TREE_2: ["pine2"], DecorationType.SHRUB_SMALL: ["bush2"], DecorationType.SHRUB_BUSH: ["bush1"], DecorationType.OAK_LARGE: ["oak1", "oak2"],
 }
 
+const GROUND_MARGIN := 4  # tiles of ground drawn past the map's edge, fading into the dark
+
 ## The whole ground is one quad: a shader blends grass, bare earth, beaches and moving water from a mask with one
 ## texel per tile.
 func _add_hq_ground():
@@ -162,7 +164,12 @@ func _add_hq_ground():
 				decoration_layer.add_child(s)
 	# The costly part (smooth coastlines, noise) doesn't change, so it is drawn once into a small texture. The ground
 	# shader then needs 3 texture reads per pixel instead of 11 (phones were slow, owner playtest).
-	var area := Rect2(-MAP_WIDTH * TILE_WIDTH / 2.0 - 8.0, -24.0, (MAP_WIDTH + MAP_HEIGHT) * TILE_WIDTH / 2.0 + 16.0, (MAP_WIDTH + MAP_HEIGHT) * TILE_HEIGHT / 2.0 + 48.0)
+	# It reaches GROUND_MARGIN tiles past the map, where the ground fades out (#252).
+	var top := tile_to_world(Vector2i(-GROUND_MARGIN, -GROUND_MARGIN))
+	var right := tile_to_world(Vector2i(MAP_WIDTH - 1 + GROUND_MARGIN, -GROUND_MARGIN))
+	var bottom := tile_to_world(Vector2i(MAP_WIDTH - 1 + GROUND_MARGIN, MAP_HEIGHT - 1 + GROUND_MARGIN))
+	var left := tile_to_world(Vector2i(-GROUND_MARGIN, MAP_HEIGHT - 1 + GROUND_MARGIN))
+	var area := Rect2(left.x, top.y, right.x - left.x, bottom.y - top.y)
 	var bake := SubViewport.new()
 	bake.name = "GroundBake"
 	bake.size = Vector2i((area.size / 3.0).ceil())
@@ -187,12 +194,14 @@ func _add_hq_ground():
 	mat.set_shader_parameter("noise", load("res://assets/tilesets/hq_noise.png"))
 	mat.set_shader_parameter("area_pos", area.position)
 	mat.set_shader_parameter("area_size", area.size)
+	mat.set_shader_parameter("map_size", Vector2(MAP_WIDTH, MAP_HEIGHT))
+	mat.set_shader_parameter("outside", HQArt.NAVY)
 	for k in ["light", "grass", "dirt", "sand", "water_a", "water_b", "water_c", "lava"]:
 		if Faction.data().has(k):
 			var c = Faction.data()[k]
 			mat.set_shader_parameter(k if k == "lava" else k + "_col", Vector3(c.r, c.g, c.b) if c is Color else c)
 	var p := Polygon2D.new()
-	p.polygon = PackedVector2Array([tile_to_world(Vector2i(0, 0)) + Vector2(0, -20), tile_to_world(Vector2i(MAP_WIDTH - 1, 0)) + Vector2(36, 0), tile_to_world(Vector2i(MAP_WIDTH - 1, MAP_HEIGHT - 1)) + Vector2(0, 20), tile_to_world(Vector2i(0, MAP_HEIGHT - 1)) + Vector2(-36, 0)])
+	p.polygon = PackedVector2Array([top, right, bottom, left])
 	p.material = mat
 	p.z_index = -5
 	terrain_layer.add_child(p)
@@ -781,50 +790,18 @@ func _place_resource_deposit(x: int, y: int, res_type: String):
 	if node:
 		node.tree_sprite = deposit
 
+## The dark outside the map. Under the ground, so it never covers units, buildings or trees on the outer tiles (#252).
 func _add_border_mask():
-	var top    = tile_to_world(Vector2i(0, 0))
-	var right  = tile_to_world(Vector2i(MAP_WIDTH-1, 0))
-	var bottom = tile_to_world(Vector2i(MAP_WIDTH-1, MAP_HEIGHT-1))
-	var left   = tile_to_world(Vector2i(0, MAP_HEIGHT-1))
-	var margin = 2000.0
-	var pad    = 2.0
-
-	var border = Node2D.new()
-	border.z_index = 200
+	var margin := 2000.0
+	var border := Polygon2D.new()
+	border.name = "OutsideMap"
+	var left := tile_to_world(Vector2i(0, MAP_HEIGHT - 1)).x - margin
+	var right := tile_to_world(Vector2i(MAP_WIDTH - 1, 0)).x + margin
+	var bottom := tile_to_world(Vector2i(MAP_WIDTH - 1, MAP_HEIGHT - 1)).y + margin
+	border.polygon = PackedVector2Array([Vector2(left, -margin), Vector2(right, -margin), Vector2(right, bottom), Vector2(left, bottom)])
+	border.color = HQArt.NAVY
+	border.z_index = -6
 	terrain_layer.get_parent().add_child(border)
-
-	_add_border_tri(border, [
-		Vector2(top.x-margin, top.y-margin),
-		Vector2(right.x+margin, right.y-margin),
-		Vector2(top.x, top.y-pad),
-		Vector2(left.x-pad, left.y),
-		Vector2(left.x-margin, left.y+margin),
-	])
-	_add_border_tri(border, [
-		Vector2(right.x+margin, right.y-margin),
-		Vector2(right.x+margin, bottom.y+margin),
-		Vector2(bottom.x, bottom.y+pad),
-		Vector2(right.x+pad, right.y),
-		Vector2(top.x, top.y-pad),
-	])
-	_add_border_tri(border, [
-		Vector2(right.x+margin, bottom.y+margin),
-		Vector2(left.x-margin, left.y+margin),
-		Vector2(left.x-pad, left.y),
-		Vector2(bottom.x, bottom.y+pad),
-	])
-	_add_border_tri(border, [
-		Vector2(top.x-margin, top.y-margin),
-		Vector2(left.x-margin, left.y+margin),
-		Vector2(left.x-pad, left.y),
-		Vector2(top.x, top.y-pad),
-	])
-
-func _add_border_tri(parent: Node2D, points: Array):
-	var poly = Polygon2D.new()
-	poly.polygon = PackedVector2Array(points)
-	poly.color = HQArt.NAVY
-	parent.add_child(poly)
 
 func _place_resource_node(x: int, y: int, resource_type: String, deco_type: int = -1):
 	var ResourceScript = load("res://scripts/ResourceNode.gd")

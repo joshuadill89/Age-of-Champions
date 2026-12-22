@@ -12,6 +12,7 @@ const FOG_COLOR_EXPLORED = Color(0.0, 0.0, 0.0, 0.5)
 # What FOG_COLOR_EXPLORED does to whatever is under it (50% black), for things shaded by their own tile.
 const EXPLORED_SHADE = Color(0.5, 0.5, 0.5, 1.0)
 const FOG_TILE_Z = 500
+const EDGE_MARGIN := 4  # tiles
 
 var map_width: int
 var map_height: int
@@ -65,6 +66,8 @@ func initialize(width: int, height: int):
 		var fm := ShaderMaterial.new()
 		fm.shader = load("res://assets/shaders/hq_fog.gdshader")
 		fm.set_shader_parameter("noise", load("res://assets/tilesets/hq_noise.png"))
+		fm.set_shader_parameter("map_size", Vector2(width, height))
+		fm.set_shader_parameter("margin", float(EDGE_MARGIN))
 		_fog_canvas.material = fm
 		_fog_canvas.draw.connect(_draw_fog)
 		add_child(_fog_canvas)
@@ -72,13 +75,16 @@ func initialize(width: int, height: int):
 
 ## Texel (u, v) of the fog texture maps to world origin + u * (hw, hh) + v * (-hw, hh), so texel (x, y) covers the
 ## diamond of tile (x, y) centred on _tile_to_world((x, y)), exactly where the per-tile polygons used to be.
+## The fog reaches EDGE_MARGIN tiles past the map, repeating the outer tiles' state (the texture clamps), so whatever
+## stands on an outer tile and rises past the edge is fogged like its tile (#252).
 func _draw_fog():
 	if _fog_texture == null:
 		return
 	var hw := TILE_WIDTH / 2.0
 	var hh := TILE_HEIGHT / 2.0
 	_fog_canvas.draw_set_transform_matrix(Transform2D(Vector2(hw, hh), Vector2(-hw, hh), Vector2(0.0, -hh)))
-	_fog_canvas.draw_texture(_fog_texture, Vector2.ZERO)
+	var whole := Rect2(0, 0, map_width, map_height).grow(EDGE_MARGIN)
+	_fog_canvas.draw_texture_rect_region(_fog_texture, whole, whole, Color.WHITE, false, false)
 
 ## The fog colour drawn over a tile (alpha 0 while it is in vision).
 func tile_fog_color(tile: Vector2i) -> Color:
