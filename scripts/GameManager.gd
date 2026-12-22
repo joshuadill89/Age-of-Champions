@@ -523,12 +523,16 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	if build_manager and build_manager.is_in_build_mode:
 		build_manager.try_place_building(world_pos)
 		return
-	var tapped_unit = _get_unit_at(world_pos)
 	var tapped_building = _get_building_at(world_pos)
-	# When both a unit and a building are in reach, the object the finger is
-	# actually on wins: compare the unit's distance with the distance to the
-	# building's footprint (0 when the tap is inside it). Issue #1.
-	if tapped_unit != null and tapped_building != null:
+	var on_picture := _on_building_picture(tapped_building, world_pos)
+	# D-053: on a building's picture only a unit standing in front of it wins the tap.
+	var tapped_unit = _get_unit_at(world_pos, tapped_building if on_picture else null)
+	if on_picture:
+		if tapped_unit != null:
+			tapped_building = null
+	# Beside an unfinished site: compare the unit's distance with the distance to the
+	# site's footprint (0 when the tap is inside it). Issue #1.
+	elif tapped_unit != null and tapped_building != null:
 		# A tap right on a unit's body always picks the unit (villagers stand on the TC's base when they spawn).
 		var unit_d: float = tapped_unit.global_position.distance_to(world_pos)
 		if unit_d > UNIT_TAP_RADIUS and _distance_to_footprint(tapped_building, world_pos) <= unit_d:
@@ -642,14 +646,17 @@ func _tap_prefers_resource(resource: Node, world_pos: Vector2, tapped_unit, tapp
 			return false
 		if resource.get_parent() == tapped_building:
 			return true  # the tapped building is the farm itself
+		if _on_building_picture(tapped_building, world_pos):
+			# D-053: the building, unless a tree or deposit in front of it covers it here.
+			return resource.global_position.y > tapped_building.global_position.y and _on_resource_picture(resource, world_pos)
 		return res_d <= _distance_to_footprint(tapped_building, world_pos)
 	return true
 
 func handle_right_click(world_pos: Vector2):
 	if selected_units.size() > 0:
-		var enemy = _get_unit_at(world_pos)
 		var resource = _get_resource_at(world_pos)
 		var building = _get_building_at(world_pos)
+		var enemy = _get_unit_at(world_pos, building if _on_building_picture(building, world_pos) else null)
 		if enemy != null and (enemy.is_in_group("enemy_units")):
 			for unit in selected_units:
 				if unit.has_method("set_attack_target"):
@@ -827,17 +834,20 @@ func _deselect_all():
 func get_selected_units() -> Array:
 	return selected_units
 
-func _get_unit_at(world_pos: Vector2):
+## The unit nearest to a tap. With `in_front_of` (the tap is on that building's picture, D-053), only units standing in
+## front of the building and right under the finger count: the ones behind it are hidden by it.
+func _get_unit_at(world_pos: Vector2, in_front_of: Node2D = null):
 	var closest = null
-	var closest_dist = 44.0
+	var closest_dist = 44.0 if in_front_of == null else UNIT_TAP_RADIUS
+	var min_y := -INF if in_front_of == null else in_front_of.global_position.y
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		# Garrisoned villagers are hidden inside the Town Center: a tap there is on the building (#49)
-		if not is_instance_valid(unit) or not unit.visible: continue
+		if not is_instance_valid(unit) or not unit.visible or unit.global_position.y < min_y: continue
 		var d = _tap_distance(unit, world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	for unit in get_tree().get_nodes_in_group("enemy_units"):
 		# Enemies hidden by fog can't be tapped (REQ-FLOW-04)
-		if not is_instance_valid(unit) or not unit.visible: continue
+		if not is_instance_valid(unit) or not unit.visible or unit.global_position.y < min_y: continue
 		var d = _tap_distance(unit, world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	return closest
@@ -860,18 +870,39 @@ func _get_resource_at(world_pos: Vector2):
 			if d < closest_dist: closest_dist = d; closest = node
 	return closest
 
+## D-053 / REQ-CORE-02: the building whose picture is under the tap; where two overlap, the one drawn in front.
+## An unfinished site shows only a slice of its picture, so it also reacts near its base (REQ-BLD-03).
+const SITE_TAP_RADIUS := 64.0
+
 func _get_building_at(world_pos: Vector2):
-	var closest = null
-	var closest_dist = 64.0
+	var front = null
+	var site = null
+	var site_dist := SITE_TAP_RADIUS
 	for building in get_tree().get_nodes_in_group("player_buildings"):
 		if not is_instance_valid(building): continue
-		var d = building.global_position.distance_to(world_pos)
-		if d < closest_dist: closest_dist = d; closest = building
-	for building in get_tree().get_nodes_in_group("enemy_buildings"):
-		if not is_instance_valid(building): continue
-		var d = building.global_position.distance_to(world_pos)
-		if d < closest_dist: closest_dist = d; closest = building
-	return closest
+		if _on_building_picture(building, world_pos):
+			if front == null or building.z_index >= front.z_index: front = building
+		elif building.get("build_state") != Building.BuildState.COMPLETE:
+			var d = building.global_position.distance_to(world_pos)
+			if d < site_dist: site_dist = d; site = building
+	# An enemy building can't be tapped through black fog (REQ-FLOW-04).
+	if fog_of_war == null or fog_of_war.is_explored_at(world_pos):
+		for building in get_tree().get_nodes_in_group("enemy_buildings"):
+			if is_instance_valid(building) and _on_building_picture(building, world_pos) \
+					and (front == null or building.z_index >= front.z_index):
+				front = building
+	return front if front != null else site
+
+func _on_building_picture(building, world_pos: Vector2) -> bool:
+	return building != null and building.sprite_view != null and building.sprite_view.on_picture(world_pos)
+
+## Is the tap on the drawn tree, stump or deposit of a resource node?
+func _on_resource_picture(resource: Node, world_pos: Vector2) -> bool:
+	for view in [resource.get("tree_sprite"), resource.get("stump_node"), resource.get("animal_sprite")]:
+		if not is_instance_valid(view) or not view.visible: continue
+		for s in [view] + view.get_children():
+			if s is Sprite2D and HQArt.on_picture(s, world_pos): return true
+	return false
 
 # Distance from world_pos to a building's isometric footprint diamond (0 inside).
 func _distance_to_footprint(building: Node, world_pos: Vector2) -> float:

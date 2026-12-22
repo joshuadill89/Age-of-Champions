@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -468,6 +468,21 @@ func walkable_spot(near: Vector2, min_d: float, max_d: float, open_ground := fal
 				return p
 	return near + Vector2(min_d, 0)
 
+## A walkable spot at least `gap` px from each of `others`.
+func _spot_apart(near: Vector2, min_d: float, max_d: float, others: Array, gap := 170.0) -> Vector2:
+	var mg = gm.map_generator
+	for ring in range(int(min_d), int(max_d), 20):
+		for a in range(0, 360, 20):
+			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p) and others.all(func(o): return o.global_position.distance_to(p) >= gap):
+				return p
+	return walkable_spot(near, min_d, max_d)
+
+## Is `p` on the picture of a building in front of `unit`, so a tap there gets the building (D-053)?
+func _covered(unit: Node2D, p: Vector2) -> bool:
+	var b = gm._get_building_at(p)
+	return b != null and b.global_position.y > unit.global_position.y and b.sprite_view.on_picture(p)
+
 func fog_explored(p: Vector2) -> bool:
 	var f = gm.fog_of_war
 	return f == null or not f.has_method("is_explored_at") or f.is_explored_at(p)
@@ -890,7 +905,14 @@ func scenario_reassign_gather():
 	mine.global_position = other.global_position + Vector2(40, 12)
 	mine._complete_construction()
 	await frames(3)
-	await tap_world(other.global_position)
+	# The Mine is drawn over part of the deposit (D-053): tap a part of the deposit that shows.
+	var shown := other.global_position
+	for off in [Vector2(0, 0), Vector2(-15, -8), Vector2(-25, -12), Vector2(-35, -5), Vector2(-10, -25)]:
+		if gm._on_resource_picture(other, other.global_position + off) and not mine.sprite_view.on_picture(other.global_position + off):
+			shown = other.global_position + off
+			break
+	check(not mine.sprite_view.on_picture(shown), "REQ-VIL-02", "part of the deposit shows beside the Mine (%s from its middle)" % str(shown - other.global_position))
+	await tap_world(shown)
 	await snap("reassign_near_building")
 	ok = await wait_until(func(): return v.get("current_resource") == other, 5.0)
 	check(ok and not gm.get_selected_units().has(mine), "REQ-VIL-02", "villager reassigned to %s next to a building (now: %s)" % [other.get_resource_key(), str(v.get("current_resource"))])
@@ -1155,6 +1177,135 @@ func scenario_touch_reliability():
 	settle_camera()
 	gm._deselect_all()
 
+## World points on a building's picture as it is drawn now, read from the art itself: the top, left, right and bottom
+## of its solid part (a few pixels in from the edge), a point on its soft shadow and a transparent corner.
+func _picture_points(b: Node) -> Dictionary:
+	var s: Sprite2D = b.sprite_view.sprite
+	var img: Image = s.texture.get_image()
+	var all := Rect2i(0, 0, img.get_width(), img.get_height())
+	var solid := BitMap.new()
+	solid.create_from_image_alpha(img, 0.9)
+	solid.grow_mask(-3, all)
+	var some := BitMap.new()  # everything that isn't clearly transparent or shadow
+	some.create_from_image_alpha(img, 0.47)
+	some.grow_mask(3, all)
+	var px := {}
+	for y in range(3, all.size.y - 3, 2):
+		for x in range(3, all.size.x - 3, 2):
+			if solid.get_bit(x, y):
+				if not px.has("top"): px["top"] = Vector2(x, y)
+				px["bottom"] = Vector2(x, y)
+				if not px.has("left") or x < px["left"].x: px["left"] = Vector2(x, y)
+				if not px.has("right") or x > px["right"].x: px["right"] = Vector2(x, y)
+			elif not some.get_bit(x, y):
+				var a := img.get_pixel(x, y).a
+				if a > 0.3 and not px.has("shadow"): px["shadow"] = Vector2(x, y)
+				if a == 0.0 and not px.has("transparent"): px["transparent"] = Vector2(x, y)
+	var out := {}
+	for k in px:
+		out[k] = s.to_global(px[k] + Vector2(0.5, 0.5) + s.offset)
+	return out
+
+const PICTURE_PARTS := ["top", "left", "right", "bottom"]
+
+## D-053: every enemy building of this map is an attack target anywhere on its picture, once it is out of the black fog.
+func _check_enemy_building_taps(where: String):
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.queue_free()  # the guards would win some of the taps; units are checked in building_tap_area
+	var c := _qa_champion(walkable_spot(town_center().global_position, 220, 400))
+	c.set_process(false)  # takes orders, stays home
+	await frames(3)
+	var base: Node = get_tree().get_nodes_in_group("enemy_base")[0]
+	gm._deselect_all()
+	gm._select_unit(c)
+	await tap_world(_picture_points(base)["top"])
+	check(c._ordered_target == null, "REQ-FLOW-04", "%s: a base in black fog can't be tapped" % where)
+	for b in get_tree().get_nodes_in_group("enemy_buildings"):
+		gm.fog_of_war.reveal_starting_area(b.global_position, 8)
+	for b in [base] + get_tree().get_nodes_in_group("goblin_huts") + get_tree().get_nodes_in_group("outpost_huts").slice(0, 1):
+		var pts := _picture_points(b)
+		var hits := 0
+		for part in PICTURE_PARTS:
+			gm._deselect_all()
+			gm._select_unit(c)
+			c._ordered_target = null
+			var over = get_tree().get_nodes_in_group("enemy_buildings").filter(func(o): return o != b and o.z_index >= b.z_index and o.sprite_view.on_picture(pts[part]))
+			await tap_world(pts[part])
+			if not over.is_empty():
+				check(c._ordered_target in over, "REQ-CORE-02", "%s: %s %s is behind another building, which gets the tap" % [where, b.unit_name, part])
+				continue
+			hits += 1
+			check(c._ordered_target == b, "REQ-CORE-02", "%s: tapping the %s of the %s's picture attacks it (target=%s)" % [where, part, b.unit_name, str(c._ordered_target)])
+		check(hits >= 2, "REQ-CORE-02", "%s: the %s can be tapped (%d of 4 points in the open)" % [where, b.unit_name, hits])
+		if b == base:
+			c._ordered_target = null
+			await snap("tap_area_" + where.to_lower().replace(" ", "_"))
+	c.queue_free()
+	gm._deselect_all()
+
+func scenario_building_tap_area():
+	## D-053 (#253), REQ-CORE-02: a tap anywhere on a building's picture selects it, a unit standing in front of it still
+	## wins the tap, and the transparent parts and the shadow of the picture are ground.
+	var tc := town_center()
+	tc.arrow_cooldown = 1e9
+	for v in get_tree().get_nodes_in_group("villagers"):
+		v.global_position = tc.global_position + Vector2(-420, 0)  # out of the way of the taps
+	var spot := walkable_spot(tc.global_position, 300, 520, true)
+	for t in range(13):
+		var b: Node = tc if t == 0 else await _qa_building_at(t, spot)
+		if b == null:
+			return
+		var pts := _picture_points(b)
+		if not check(pts.size() >= 5, "D-053", "%s: found its solid parts and transparent corner (%s)" % [b.building_name, str(pts.keys())]):
+			continue
+		for part in PICTURE_PARTS:
+			gm._deselect_all()
+			await tap_world(pts[part])
+			check(gm.get_selected_units() == [b], "REQ-CORE-02", "tapping the %s of the %s's picture selects it (selected=%s)" % [part, b.building_name, str(gm.get_selected_units())])
+		if t in [0, 9]:
+			await snap("tap_area_%d" % t)
+		for part in ["shadow", "transparent"]:
+			if pts.has(part):
+				gm._deselect_all()
+				await tap_world(pts[part])
+				check(not gm.get_selected_units().has(b), "D-053", "the %s part of the %s's picture isn't the building" % [part, b.building_name])
+		if b != tc:
+			b.queue_free()
+			await frames(2)
+
+	# Units: one in front of the Town Center wins the tap, also on its head; one behind the roof doesn't.
+	var pts := _picture_points(tc)
+	var k := _qa_champion(tc.global_position + Vector2(20, 30))
+	k.set_process(false)
+	k.z_index = Building.ground_depth(k.global_position.y)  # as Champion._process sets it (this one stands still)
+	await frames(3)
+	for up in [0.0, k.tap_height]:
+		gm._deselect_all()
+		await tap_world(k.global_position - Vector2(0, up))
+		check(gm.get_selected_units() == [k], "D-053", "a champion in front of the Town Center wins the tap, %d px up its body (selected=%s)" % [int(up), str(gm.get_selected_units())])
+	await snap("tap_area_unit_in_front")
+	var roof: Vector2 = pts["top"]
+	k.global_position = roof
+	await frames(2)
+	gm._deselect_all()
+	await tap_world(roof)
+	check(gm.get_selected_units() == [tc], "D-053", "a champion hidden behind the Town Center doesn't take the tap on its roof (selected=%s)" % str(gm.get_selected_units()))
+	k.queue_free()
+
+	# With a villager selected: the roof still selects the Town Center, the transparent corner is a move order.
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	gm._deselect_all()
+	gm._select_unit(v)
+	await tap_world(roof)
+	check(gm.get_selected_units() == [tc], "REQ-CORE-02", "with a villager selected, a tap on the roof selects the Town Center")
+	gm._deselect_all()
+	gm._select_unit(v)
+	var corner: Vector2 = pts["transparent"]
+	await tap_world(corner)
+	check(gm.get_selected_units() == [v] and (v.state != Villager.State.IDLE), "REQ-CMB-02", "a tap beside the picture is an order, not the building (state %d)" % v.state)
+
+	await _check_enemy_building_taps("Green map")
+
 func scenario_garrison_touch():
 	## #49 / D-018: with villagers selected, a Garrison button sends them into the nearest Town Center
 	## with room (REQ-VIL-04); with the Town Center selected, "Ungarrison All" lets them out again.
@@ -1393,7 +1544,7 @@ func scenario_panel_reselect():
 	var bar = BScript.new()
 	bar.building_type = 7  # BARRACKS
 	main.get_buildings_layer().add_child(bar)
-	bar.global_position = walkable_spot(tc.global_position, 300, 560)
+	bar.global_position = _spot_apart(tc.global_position, 300, 560, [site])  # not over the house site, or it gets the tap (D-053)
 	await frames(3)
 	bar._complete_construction()
 	await frames(3)
@@ -2878,6 +3029,7 @@ func scenario_repair():
 	v2.move_to(tc.global_position + Vector2(0, 160))  # off the TC's base, so the tap lands on the building
 	await wait(2.0)
 	await tap_world(v.global_position)
+	print("DBG v=%s v2=%s tc=%s sel=%s unit=%s bld=%s" % [v.global_position, v2.global_position, tc.global_position, gm.get_selected_units(), gm._get_unit_at(tc.global_position + Vector2(-15, -8), tc), gm._get_building_at(v.global_position)])
 	await tap_world(tc.global_position + Vector2(-15, -8))
 	ok = await wait_until(func(): return v.get("build_target") == tc, 5.0)
 	check(ok, "REQ-VIL-03", "with a villager selected, tapping the damaged Town Center orders a repair (target=%s)" % str(v.get("build_target")))
@@ -4267,6 +4419,8 @@ func _clear_tap_point(unit: Node2D, offsets: Array) -> Vector2:
 	var best := -INF
 	for off in offsets:
 		var q: Vector2 = unit.global_position + off
+		if _covered(unit, q):
+			continue
 		var margin := INF
 		for e in others:
 			margin = minf(margin, e.global_position.distance_to(q))
@@ -4406,7 +4560,7 @@ func scenario_goblin_base():
 	check(k in gm.get_selected_units(), "D-015", "tap selects the champion next to the goblin base")
 	# Tap the boss where it is clearly the nearest unit: a guard can stand a few px from it (#101), and a
 	# tap on a unit picks the nearest one.
-	await tap_world(_clear_tap_point(boss, [Vector2.ZERO, Vector2(0, -12), Vector2(-10, -8), Vector2(10, -8), Vector2(-12, 4), Vector2(12, 4), Vector2(0, -24)]))
+	await tap_world(_clear_tap_point(boss, [Vector2.ZERO, Vector2(0, -12), Vector2(-10, -8), Vector2(10, -8), Vector2(-12, 4), Vector2(12, 4), Vector2(0, -24), Vector2(0, -50), Vector2(-12, -40), Vector2(12, -40)]))
 	check(k.current_target == boss, "REQ-CMB-02", "tapping the boss makes it the champion's attack target")
 	# Tap a hut where no guard stands (a tap on a unit picks the unit).
 	var hut = huts[0]
@@ -4415,6 +4569,8 @@ func scenario_goblin_base():
 	for h in huts:
 		for off in [Vector2(0, -8), Vector2(0, -24), Vector2(-18, -16), Vector2(18, -16), Vector2(0, 8)]:
 			var q: Vector2 = h.global_position + off
+			if gm._get_building_at(q) != h:
+				continue  # the hall or another hut covers it here (D-053)
 			var clear := INF
 			for e in get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("player_units"):
 				clear = minf(clear, e.global_position.distance_to(q))

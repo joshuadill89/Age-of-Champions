@@ -31,6 +31,25 @@ static func sprite(n: String, size: float = 1.0, flip: bool = false) -> Sprite2D
 	if flip:
 		s.offset.x = -(m.w - m.ax)
 	return s
+## D-053: is `world` on the picture `s` draws? Transparent parts and the soft shadow (alpha up to about 0.45) don't count.
+const SOLID_ALPHA := 0.55
+static var _solid: Dictionary = {}  # sheet texture -> BitMap of its solid pixels
+static func on_picture(s: Sprite2D, world: Vector2) -> bool:
+	var at := s.texture as AtlasTexture
+	if at == null:
+		return s.is_pixel_opaque(s.to_local(world))
+	var p := s.to_local(world) - s.offset
+	if s.flip_h:
+		p.x = at.region.size.x - p.x
+	if not Rect2(Vector2.ZERO, at.region.size).has_point(p):
+		return false
+	return solid_mask(at.atlas).get_bitv(Vector2i(at.region.position + p))
+static func solid_mask(sheet: Texture2D) -> BitMap:
+	if not _solid.has(sheet):
+		var bm := BitMap.new()
+		bm.create_from_image_alpha(sheet.get_image(), SOLID_ALPHA)
+		_solid[sheet] = bm
+	return _solid[sheet]
 ## Depth for things standing on the map: the same formula units use.
 static func depth(world_y: float) -> int:
 	return int(world_y / 10.0) + 50
