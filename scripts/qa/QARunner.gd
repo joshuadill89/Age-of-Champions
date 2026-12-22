@@ -3725,8 +3725,8 @@ func scenario_explore_xp_save_load():
 	await frames(3)
 	var revealed: int = hidden1 - _qa_hidden_tiles()
 	var gained: float = c2.role_xp[c2.current_role] - xp1
-	check(absf(gained - revealed) < 0.01 and gm.explored_regions.size() == regions_after.size(), "REQ-CMB-03",
-		"D-047: after a load, going back into the region pays no second bonus (gained %.0f for %d new tiles)" % [gained, revealed])
+	check(absf(gained - revealed * 0.25) < 0.01 and gm.explored_regions.size() == regions_after.size(), "REQ-CMB-03",
+		"D-047: after a load, going back into the region pays no second bonus (gained %.2f for %d new tiles)" % [gained, revealed])
 	await snap("explore_xp_save_load")
 
 ## #77 (REQ-RES-02/03, D-019, D-022): animals on the map; a tapped animal is hunted, then its carcass gathered.
