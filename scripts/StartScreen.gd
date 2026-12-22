@@ -1,5 +1,5 @@
 extends Control
-## Start screen (REQ-FLOW-10, D-014): the app opens here. New Game starts a fresh game;
+## Start screen (REQ-FLOW-10, D-014): the app opens here. New Game asks for a map (D-051), then starts a fresh game;
 ## Load Game opens a saved game (REQ-FLOW-09); Exit closes the app. Pause-menu Quit returns here.
 
 const GAME_SCENE := "res://scenes/Main.tscn"
@@ -12,7 +12,9 @@ func _ready():
 	$Center/VBox/MenuScroll/Buttons/ExitButton.pressed.connect(_on_exit_pressed)
 
 func _on_new_game_pressed():
-	get_tree().change_scene_to_file(GAME_SCENE)
+	var picker := MapPicker.new()
+	add_child(picker)
+	picker.open(func(): get_tree().change_scene_to_file(GAME_SCENE))
 
 # REQ-FLOW-09: load a save from the start screen.
 func _on_load_pressed():

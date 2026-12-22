@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -118,6 +118,7 @@ func _fresh_game():
 	get_tree().paused = false
 	seed(rng.seed)  # same map for every scenario in a run
 	var old_scene = get_tree().current_scene
+	Faction.select(Faction.DEFAULT)  # each scenario starts on the green map (#228)
 	get_tree().change_scene_to_file(GAME_SCENE)  # deferred: wait until the old scene is really gone
 	if not await _await_game(old_scene):
 		push_error("[QA] game did not start")
@@ -3353,6 +3354,7 @@ func scenario_start_screen():
 	_check_start_screen("at launch")
 	var old_scene = get_tree().current_scene
 	check(await tap_button("New Game"), "REQ-FLOW-10", "tap New Game")
+	check(await tap_button("Start Game"), "D-051", "the map picker starts the game")
 	if not check(await _await_game(old_scene), "REQ-FLOW-10", "New Game starts a game"):
 		return
 	await wait(0.5)
@@ -3381,6 +3383,7 @@ func scenario_start_screen():
 	_check_start_screen("after Quit")
 	old_scene = get_tree().current_scene
 	check(await tap_button("New Game"), "REQ-FLOW-10", "tap New Game again")
+	check(await tap_button("Start Game"), "D-051", "the map picker starts the game")
 	if not check(await _await_game(old_scene), "REQ-FLOW-10", "second New Game starts a game"):
 		return
 	await wait(0.5)
@@ -3524,7 +3527,7 @@ func _qa_walk(c: Node, dest: Vector2, timeout := 90.0) -> bool:
 	return await wait_until(func(): return is_instance_valid(c) and c.global_position.distance_to(dest) < 40.0, timeout)
 
 func scenario_explore_xp_tiles():
-	## #226 (D-047), REQ-CMB-03 / REQ-FLOW-03: a champion earns 1 XP per tile its vision reveals first.
+	## #226 (D-047), REQ-CMB-03 / REQ-FLOW-03: a champion earns 0.25 XP (D-052) per tile its vision reveals first.
 	var tc = town_center()
 	var c = _qa_explorer(tc)
 	await frames(5)
@@ -3554,7 +3557,7 @@ func scenario_explore_xp_tiles():
 	var gained: float = c.role_xp[c.current_role] - xp0
 	check(revealed > 0, "REQ-FLOW-03", "walking into the fog reveals tiles (%d)" % revealed)
 	check(absf(gained - (revealed * gm.EXPLORE_TILE_XP + bonus)) < 0.01, "REQ-CMB-03",
-		"D-047: 1 XP per newly revealed tile (gained %.0f, %d tiles + %.0f region bonus)" % [gained, revealed, bonus])
+		"D-052: 0.25 XP per newly revealed tile (gained %.2f, %d tiles + %.0f region bonus)" % [gained, revealed, bonus])
 	# Grants go through grant_xp, so they level a champion up like any other XP.
 	var c2 = _qa_champion(c.global_position + Vector2(20, 0))
 	c2.role_xp[c2.current_role] = CombatManager.xp_needed_for_level(1) - 0.5
@@ -3568,7 +3571,7 @@ func scenario_explore_xp_tiles():
 	await snap("explore_xp_tiles")
 
 func scenario_explore_xp_region():
-	## #226 (D-047), REQ-CMB-03: the first champion into a region gets +25 XP once, with an info message.
+	## #226 (D-047), REQ-CMB-03: the first champion into a region gets +10 XP once, with an info message.
 	var tc = town_center()
 	var start_r: int = gm.region_at(tc.global_position)
 	check(gm.explored_regions.has(start_r) and gm.explored_regions.size() == 1, "REQ-CMB-03",
@@ -3585,21 +3588,21 @@ func scenario_explore_xp_region():
 	var regions0: int = gm.explored_regions.size()
 	var seen := [false]
 	var watch := func():
-		if ui.resource_msg_panel.visible and ui.resource_msg_label.text == "Region explored +25 XP":
+		if ui.resource_msg_panel.visible and ui.resource_msg_label.text == "Region explored +10 XP":
 			seen[0] = true
 	get_tree().process_frame.connect(watch)
 	var ok := await _qa_walk(c, dest)
 	get_tree().process_frame.disconnect(watch)
 	check(ok, "REQ-CMB-03", "the champion walks into region %d" % target_r)
 	check(gm.explored_regions.has(target_r), "REQ-CMB-03", "D-047: region %d is marked explored" % target_r)
-	check(seen[0], "REQ-CMB-03", "D-047: the message 'Region explored +25 XP' shows")
+	check(seen[0], "REQ-CMB-03", "D-047: the message 'Region explored +10 XP' shows")
 	check(ui.resource_msg_label.get_theme_color("font_color") == ui.MSG_INFO_TEXT, "REQ-CORE-02", "the message is in the info style, not the error style")
 	await snap("explore_xp_region")
 	var new_regions: int = gm.explored_regions.size() - regions0
 	var revealed: int = hidden0 - _qa_hidden_tiles()
 	var gained: float = c.role_xp[c.current_role] - xp0
-	check(new_regions >= 1 and absf(gained - (revealed + 25.0 * new_regions)) < 0.01, "REQ-CMB-03",
-		"D-047: +25 XP per region entered on top of tile XP (gained %.0f, %d tiles, %d regions)" % [gained, revealed, new_regions])
+	check(new_regions >= 1 and absf(gained - (revealed * 0.25 + 10.0 * new_regions)) < 0.01, "REQ-CMB-03",
+		"D-047: +10 XP per region entered on top of tile XP (gained %.2f, %d tiles, %d regions)" % [gained, revealed, new_regions])
 	# Back home and in again: tiles are explored and the region is paid, so nothing more.
 	var home := walkable_spot(tc.global_position, 70, 160)
 	await _qa_walk(c, home)
@@ -3609,8 +3612,8 @@ func scenario_explore_xp_region():
 	await _qa_walk(c, dest)
 	var gained2: float = c.role_xp[c.current_role] - xp1
 	var revealed2: int = hidden1 - _qa_hidden_tiles()
-	check(gm.explored_regions.size() == regions1 and absf(gained2 - revealed2) < 0.01, "REQ-CMB-03",
-		"D-047: entering a region again pays no second bonus (gained %.0f for %d new tiles)" % [gained2, revealed2])
+	check(gm.explored_regions.size() == regions1 and absf(gained2 - revealed2 * 0.25) < 0.01, "REQ-CMB-03",
+		"D-047: entering a region again pays no second bonus (gained %.2f for %d new tiles)" % [gained2, revealed2])
 	# A second champion entering the same region gets no bonus either.
 	var c2 = _qa_champion(walkable_spot(tc.global_position, 200, 300))
 	c2.role_levels[c2.current_role] = 10
@@ -3633,8 +3636,8 @@ func scenario_explore_xp_region():
 	var revealed3: int = hidden2 - _qa_hidden_tiles()
 	var g2: float = c2.role_xp[c2.current_role] - xp2
 	var g1: float = c.role_xp[c.current_role] - xp2c
-	check(gm.explored_regions.size() == regions2 and absf(g1 + g2 - revealed3) < 0.01, "REQ-CMB-03",
-		"D-047: only the first champion into a region gets the bonus (champions gained %.0f + %.0f for %d new tiles)" % [g2, g1, revealed3])
+	check(gm.explored_regions.size() == regions2 and absf(g1 + g2 - revealed3 * 0.25) < 0.01, "REQ-CMB-03",
+		"D-047: only the first champion into a region gets the bonus (champions gained %.2f + %.2f for %d new tiles)" % [g2, g1, revealed3])
 
 func scenario_explore_xp_villager():
 	## #226 (D-047): villagers and buildings revealing tiles give nothing; a champion elsewhere gets none of it.
@@ -3722,8 +3725,8 @@ func scenario_explore_xp_save_load():
 	await frames(3)
 	var revealed: int = hidden1 - _qa_hidden_tiles()
 	var gained: float = c2.role_xp[c2.current_role] - xp1
-	check(absf(gained - revealed) < 0.01 and gm.explored_regions.size() == regions_after.size(), "REQ-CMB-03",
-		"D-047: after a load, going back into the region pays no second bonus (gained %.0f for %d new tiles)" % [gained, revealed])
+	check(absf(gained - revealed * 0.25) < 0.01 and gm.explored_regions.size() == regions_after.size(), "REQ-CMB-03",
+		"D-047: after a load, going back into the region pays no second bonus (gained %.2f for %d new tiles)" % [gained, revealed])
 	await snap("explore_xp_save_load")
 
 ## #77 (REQ-RES-02/03, D-019, D-022): animals on the map; a tapped animal is hunted, then its carcass gathered.
@@ -8058,3 +8061,144 @@ func scenario_gallery():
 		await tap_world((tc if i == 0 else blds[i]).global_position)
 		await wait_game(0.4)
 		await snap("panel%d" % i)
+
+# ── Maps and enemy factions (#228, D-051) ─────────────────────────────────
+func scenario_map_picker():
+	## D-051: New Game offers one card per map, each naming its enemy; the picked map is the one that starts.
+	Engine.time_scale = 1.0
+	get_tree().change_scene_to_file(START_SCENE)
+	if not check(await _await_start_screen(), "REQ-FLOW-10", "start screen loads"):
+		return
+	check(await tap_button("New Game"), "REQ-FLOW-10", "tap New Game")
+	await frames(3)
+	await snap("map_picker")
+	var pickers := get_tree().current_scene.find_children("*", "MapPicker", true, false)
+	if not check(pickers.size() == 1, "D-051", "the map picker opens"):
+		return
+	var picker: MapPicker = pickers[0]
+	check(picker.cards.keys() == Faction.ORDER, "D-051", "one card per map (%s)" % [picker.cards.keys()])
+	_check_touch_targets("map picker")
+	var view := get_viewport().get_visible_rect()
+	for id in picker.cards:
+		check(view.encloses(picker.cards[id].get_global_rect()), "REQ-UI-01", "the %s card is on screen" % id)
+	check(await tap_button("Back"), "D-051", "tap Back")
+	await frames(3)
+	check(get_tree().current_scene.find_children("*", "MapPicker", true, false).is_empty(), "D-051", "Back closes the picker")
+	check(await tap_button("New Game"), "REQ-FLOW-10", "tap New Game again")
+	await frames(3)
+	picker = get_tree().current_scene.find_children("*", "MapPicker", true, false)[0]
+	await tap_screen(picker.cards["dragons"].get_global_rect().get_center())
+	await frames(2)
+	check(Faction.current == "dragons" and picker.cards["dragons"].button_pressed, "D-051", "tapping a card picks its map")
+	await snap("map_picker_dragons")
+	var old_scene = get_tree().current_scene
+	check(await tap_button("Start Game"), "D-051", "tap Start Game")
+	if not check(await _await_game(old_scene), "D-051", "the picked map starts"):
+		return
+	await wait(0.5)
+	_check_fresh_game("Ember Peaks")
+	check(get_tree().get_nodes_in_group("enemy_base")[0].unit_name == "Dragon Lair", "D-051", "the dragons' base is on the map")
+
+func scenario_map_zombies():
+	await _check_map("zombies")
+
+func scenario_map_minotaurs():
+	await _check_map("minotaurs")
+
+func scenario_map_lizardfolk():
+	await _check_map("lizardfolk")
+
+func scenario_map_dragons():
+	await _check_map("dragons")
+
+func _check_map(id: String):
+	## D-051: a map has only its own enemy (base, huts, guards, boss, raids), is playable, survives save/load, and is
+	## won the same way as the green map.
+	var d := Faction.data(id)
+	for run in 3:
+		seed(12345 + run * 77)
+		Faction.select(id)
+		var prev = get_tree().current_scene
+		get_tree().change_scene_to_file(GAME_SCENE)
+		if not check(await _await_game(prev), "D-051", "%s: the game starts (map %d)" % [d["map"], run]):
+			return
+		await wait(0.3)
+		var hall = get_tree().get_nodes_in_group("enemy_base")[0]
+		var tcp: Vector2 = town_center().global_position
+		var region: Dictionary = gm.walk_region_from(tcp + Vector2(0, 80))
+		var bt: Vector2i = gm.map_generator.world_to_tile(hall.global_position)
+		var reach := false
+		for dx in range(-3, 4):
+			for dy in range(-3, 4):
+				reach = reach or region.has(bt + Vector2i(dx, dy))
+		check(reach, "D-051", "map %d: the enemy base can be reached on foot" % run)
+		var huts := get_tree().get_nodes_in_group("goblin_huts")
+		check(huts.size() == 3, "D-051", "map %d: 3 huts around the base (got %d)" % [run, huts.size()])
+		for h in huts:
+			var off: Vector2 = h.global_position - hall.global_position
+			check(off.y > 0.0 or absf(off.x) > 130.0, "REQ-ENEMY-02", "map %d: no hut hides behind the base (%s)" % [run, off])
+		check(_outposts().size() == 3, "D-049", "map %d: 3 outposts" % run)
+	var own := [d["grunt"], d["second"], d["caster"], d["heavy"], d["boss"]]
+	var base = get_tree().get_nodes_in_group("enemy_base")[0]
+	var en := get_tree().get_nodes_in_group("enemy_units").filter(func(e): return not e.is_rat())
+	check(base.unit_name == d["base"] and base.get_node("NameLabel").text == d["base"], "D-051", "the base is the %s" % d["base"])
+	check(en.filter(func(e): return e.is_boss()).size() == 1 and en.all(func(e): return int(e.enemy_type) in own), "D-051", "one boss, and only this map's enemy")
+	check(en.filter(func(e): return e.enemy_type == d["grunt"]).size() == en.size() - 1, "D-051", "the guards are regular %s" % d["enemy"])
+	# a late raid brings every kind of regular unit
+	base.wave_number = 6
+	base._spawn_wave()
+	await frames(2)
+	var seen := {}
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		seen[int(e.enemy_type)] = true
+		if not e.is_rat():
+			for a in ["idle", "run"]:
+				check(e.sprite_view.sprite_frames.has_animation(a), "D-051", "%s has its %s art" % [e.unit_name, a])
+	for t in own:
+		check(seen.has(int(t)), "D-051", "unit type %d takes part" % t)
+	Engine.time_scale = 1.0
+	var c: Vector2 = town_center().global_position
+	gm.fog_of_war.reveal_starting_area(c, 13)
+	await snap("%s_start" % id)
+	var shown := []
+	for n in get_tree().get_nodes_in_group("resource_nodes"):  # clear the stage for the line-up picture
+		if n.global_position.distance_to(c + Vector2(0, 190)) < 330.0 and is_instance_valid(n.tree_sprite):
+			n.tree_sprite.visible = false
+	for i in own.size():
+		var e = _demo_unit("res://scripts/Enemy.gd", "enemy_type", own[i], c + Vector2(-200 + i * 100, 190))
+		e.set_process(false)
+		shown.append(e)
+	main.get_camera().position = c + Vector2(0, 150)
+	main.get_camera().zoom = Vector2(2.0, 2.0)
+	await wait_game(0.6)
+	for e in shown:
+		if is_instance_valid(e):
+			e.visible = true
+	await snap("%s_units" % id)
+	gm.fog_of_war.reveal_starting_area(base.global_position, 9)
+	main.get_camera().position = base.global_position
+	main.get_camera().zoom = Vector2(1.1, 1.1)
+	await wait_game(0.6)
+	await snap("%s_base" % id)
+	Engine.time_scale = speed
+	# save and load keep the map and its enemy
+	var sname := "qa_save_map_" + id
+	SaveGame.remove(sname)
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved")
+	Faction.select(Faction.DEFAULT)
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "loaded"):
+		return
+	await frames(3)
+	SaveGame.remove(sname)
+	check(Faction.current == id and get_tree().get_nodes_in_group("enemy_base")[0].unit_name == d["base"], "REQ-FLOW-09", "the save remembers its map")
+	# victory: base, its huts and the boss
+	for b in get_tree().get_nodes_in_group("goblin_huts") + get_tree().get_nodes_in_group("enemy_base"):
+		b.take_damage(1.0e9, null)
+	await wait(0.3)
+	check(not gm.game_won, "REQ-FLOW-02", "no victory while the boss lives")
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if e.is_boss():
+			e.die()
+	await wait(0.3)
+	check(gm.game_won, "REQ-FLOW-02", "victory once the base, its huts and the boss are gone")

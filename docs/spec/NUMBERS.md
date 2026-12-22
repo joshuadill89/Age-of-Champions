@@ -45,6 +45,33 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 | Goblin hut | 250 HP | | | 3 around the hall (D-024) |
 | Base guards | | | | 8 Goblins, stand within 60 px of their post, give up a chase 320 px from it, never raid (D-024) |
 
+### Enemies of the other maps (D-051): starting values, to tune
+
+Base, huts, guards, raids and outposts work exactly as for the goblins.
+
+| Unit | HP | Damage | Speed | Notes |
+|---|---|---|---|---|
+| Zombie | 60 | 8 | 42 | melee |
+| Ghoul | 45 | 9 | 72 | melee |
+| Spitter | 60 | 12 (magic) | 42 | range 150 |
+| Grave Brute | 120 | 15 | 40 | melee; leather armor |
+| Zombie Lord (boss) | 640 | 30 | 40 | melee; plate armor |
+| Minotaur Warrior | 58 | 10 | 52 | melee |
+| Minotaur Hurler | 55 | 11 | 50 | range 150 |
+| Minotaur Shaman | 60 | 12 (magic) | 45 | range 150 |
+| Minotaur Charger | 85 | 14 | 70 | melee; leather armor |
+| Minotaur King (boss) | 660 | 32 | 44 | melee; plate armor |
+| Scaleguard | 55 | 8 | 52 | melee |
+| Dartfang | 42 | 10 | 60 | range 150 |
+| Swamp Seer | 55 | 12 (magic) | 46 | range 150 |
+| Croc Brute | 115 | 15 | 42 | melee; leather armor |
+| Croc King (boss) | 660 | 30 | 42 | melee; plate armor |
+| Kobold Spearman | 45 | 9 | 56 | melee |
+| Wyrmling | 45 | 10 | 72 | melee |
+| Flamecaller | 52 | 13 (magic) | 46 | range 150 |
+| Fire Drake | 100 | 13 (magic) | 46 | range 130; leather armor |
+| Elder Dragon (boss) | 680 | 30 (magic) | 42 | range 130; plate armor |
+
 ## Economy
 | Item | Value |
 |---|---|
