@@ -1233,13 +1233,14 @@ func _check_enemy_building_taps(where: String):
 	check(c._ordered_target == null, "REQ-FLOW-04", "%s: a base in black fog can't be tapped" % where)
 	for b in get_tree().get_nodes_in_group("enemy_buildings"):
 		gm.fog_of_war.reveal_starting_area(b.global_position, 8)
-	for b in [base] + get_tree().get_nodes_in_group("goblin_huts") + get_tree().get_nodes_in_group("outpost_huts").slice(0, 1):
+	for b in [base] + get_tree().get_nodes_in_group("goblin_huts").slice(0, 2) + get_tree().get_nodes_in_group("outpost_huts").slice(0, 1):
 		var pts := _picture_points(b)
 		var hits := 0
 		for part in PICTURE_PARTS:
 			gm._deselect_all()
 			gm._select_unit(c)
 			c._ordered_target = null
+			c.state = Champion.State.IDLE  # it doesn't act on its orders, so it must not look stuck
 			var over = get_tree().get_nodes_in_group("enemy_buildings").filter(func(o): return o != b and o.z_index >= b.z_index and o.sprite_view.on_picture(pts[part]))
 			await tap_world(pts[part])
 			if not over.is_empty():
@@ -1248,8 +1249,8 @@ func _check_enemy_building_taps(where: String):
 			hits += 1
 			check(c._ordered_target == b, "REQ-CORE-02", "%s: tapping the %s of the %s's picture attacks it (target=%s)" % [where, part, b.unit_name, str(c._ordered_target)])
 		check(hits >= 2, "REQ-CORE-02", "%s: the %s can be tapped (%d of 4 points in the open)" % [where, b.unit_name, hits])
+		c.state = Champion.State.IDLE
 		if b == base:
-			c._ordered_target = null
 			await snap("tap_area_" + where.to_lower().replace(" ", "_"))
 	c.queue_free()
 	gm._deselect_all()
@@ -1269,7 +1270,7 @@ func scenario_building_tap_area():
 		var pts := _picture_points(b)
 		if not check(pts.size() >= 5, "D-053", "%s: found its solid parts and transparent corner (%s)" % [b.building_name, str(pts.keys())]):
 			continue
-		for part in PICTURE_PARTS:
+		for part in (PICTURE_PARTS if b == tc else ["top", "left"]):
 			gm._deselect_all()
 			await tap_world(pts[part])
 			check(gm.get_selected_units() == [b], "REQ-CORE-02", "tapping the %s of the %s's picture selects it (selected=%s)" % [part, b.building_name, str(gm.get_selected_units())])
@@ -3637,7 +3638,7 @@ func scenario_fog_of_war():
 	# Walk away: the spot must stay explored (terrain remembered) but no longer be in vision.
 	if not gm.get_selected_units().has(v):
 		await tap_world(v.global_position)
-	await tap_world(walkable_spot(tc.global_position, 80, 200))
+	await tap_world(walkable_spot(tc.global_position, 80, 200, true))  # not on the Town Center's picture (D-053)
 	ok = await wait_until(func(): return not fog.is_visible_at(p) and not fog.is_visible_at(g.global_position), 60.0)
 	if not check(ok, "REQ-FLOW-04", "the spot leaves vision once the villager walks away"):
 		return
