@@ -379,13 +379,15 @@ func _find_nearest_resource(res_type: String, exclude: Node = null) -> Node:
 	var best_dist = INF
 	for node in get_tree().get_nodes_in_group("resource_nodes"):
 		if not is_instance_valid(node): continue
+		# #225: check the distance first; the map has thousands of resource nodes (same result).
+		var d = global_position.distance_to(node.global_position)
+		if d >= best_dist: continue
 		if not node.has_method("can_gather") or not node.can_gather(): continue
 		if not node.has_method("get_resource_key"): continue
 		if node.get_resource_key() != res_type: continue
 		if node == exclude: continue
 		# Only an explicit tap starts a hunt; idle villagers don't chase live animals.
 		if node.has_method("is_alive_animal") and node.is_alive_animal(): continue
-		var d = global_position.distance_to(node.global_position)
 		if d < best_dist:
 			best_dist = d
 			best = node

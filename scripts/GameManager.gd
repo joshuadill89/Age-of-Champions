@@ -235,12 +235,19 @@ func _setup_minimap():
 		mm_container.add_child(minimap)
 		minimap.position = Vector2(2, 2)
 
+## #225: time spent updating the fog of war, read by the QA performance benchmark and guard.
+var perf_fog_usec := 0
+var perf_fog_updates := 0
+
 func _process(delta):
 	if is_paused:
 		return
 	game_time += delta
 	_cleanup_selection()
+	var t0 := Time.get_ticks_usec()
 	_update_fog_of_war()
+	perf_fog_usec += Time.get_ticks_usec() - t0
+	perf_fog_updates += 1
 	_check_lose_condition()
 
 func _cleanup_selection():
@@ -265,6 +272,14 @@ func _cleanup_selection():
 func _update_fog_of_war():
 	if fog_of_war == null:
 		return
+	fog_of_war.update_vision(vision_sources())
+	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e):
+			e.visible = fog_of_war.is_visible_at(e.global_position)
+
+## What reveals the fog of war: [{pos, radius}] for every player unit and building, and active vision spells.
+func vision_sources() -> Array:
 	var vision_sources = []
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		if is_instance_valid(unit):
@@ -276,11 +291,7 @@ func _update_fog_of_war():
 			vision_sources.append({"pos": building.global_position, "radius": vr})
 	if spell_manager:
 		vision_sources.append_array(spell_manager.vision_sources())  # Far Sight / Farther Sight (REQ-ARCH-02/03)
-	fog_of_war.update_vision(vision_sources)
-	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
-	for e in get_tree().get_nodes_in_group("enemy_units"):
-		if is_instance_valid(e):
-			e.visible = fog_of_war.is_visible_at(e.global_position)
+	return vision_sources
 
 func _check_lose_condition():
 	if game_lost or game_won:
@@ -933,6 +944,7 @@ func _restore_game(d: Dictionary):
 			for y in fh:
 				if fog[x * fh + y] == "1" and fog_of_war.fog_state[x][y] == fog_of_war.FOG_HIDDEN:
 					fog_of_war.fog_state[x][y] = fog_of_war.FOG_EXPLORED
+		fog_of_war.mark_all_dirty()  # #225: the fog redraws only tiles it changed itself
 
 	var amounts: Array = d.get("resource_amounts", [])
 	for i in mini(amounts.size(), map_generator.resource_nodes.size()):
