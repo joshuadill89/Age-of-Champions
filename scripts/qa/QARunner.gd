@@ -7410,7 +7410,9 @@ func scenario_long_walks():
 	var t0: float = gm.game_time
 	while is_instance_valid(c) and c.state == Champion.State.MOVING and gm.game_time - t0 < 120.0:
 		await frames(1)
-		var t: Vector2i = mg.world_to_tile(c.global_position)
+		if not c._ordered_move:
+			break  # arrived: from here on it may chase goblins nearby
+		var t: Vector2i = PathfindingSystem.drawn_tile(mg, c.global_position)
 		if not mg.is_walkable(t) and not crossed.has(t):
 			crossed[t] = true
 			if mg.map_data[t.x][t.y] == mg.TILE_WATER:
@@ -7424,14 +7426,14 @@ func scenario_long_walks():
 	check(is_instance_valid(c) and c.global_position.distance_to(worst[1]) < 40.0, "REQ-CMB-02",
 		"the champion arrives (%d px from the goal)" % (int(c.global_position.distance_to(worst[1])) if is_instance_valid(c) else -1))
 
-## Blocked tiles that a walk from `from` along `path` crosses.
+## Blocked tiles (as drawn) that a walk from `from` along `path` crosses.
 func _route_blocked_tiles(from: Vector2, path: Array) -> int:
 	var mg = gm.map_generator
 	var crossed := {}
 	var a := from
 	for b in path:
 		for k in 9:
-			var t: Vector2i = mg.world_to_tile(a.lerp(b, k / 8.0))
+			var t: Vector2i = PathfindingSystem.drawn_tile(mg, a.lerp(b, k / 8.0))
 			if not mg.is_walkable(t):
 				crossed[t] = true
 		a = b

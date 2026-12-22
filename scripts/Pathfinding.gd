@@ -151,11 +151,16 @@ static func _nearest_tile_in(map_gen: Node, world: Vector2, tile: Vector2i, regi
 # Shortest distance on screen that one more ring of 64x32 tiles adds (the height of half a tile's diamond).
 const RING_MIN_DIST := 28.0
 
+## The tile whose drawn diamond contains `world`. Tiles are drawn centred on tile_to_world(), while world_to_tile() rounds
+## down, so for a unit walking between tile centres it can name the tile next to the one the unit is seen on.
+static func drawn_tile(map_gen: Node, world: Vector2) -> Vector2i:
+	return map_gen.world_to_tile(world + Vector2(0, _MapGen.TILE_HEIGHT / 2.0))
+
 ## True when the straight line between two points crosses no water.
 static func _dry_line(map_gen: Node, from: Vector2, to: Vector2) -> bool:
 	var steps := ceili(from.distance_to(to) / 8.0)
 	for i in steps + 1:
-		var t: Vector2i = map_gen.world_to_tile(from.lerp(to, float(i) / maxi(steps, 1)))
+		var t := drawn_tile(map_gen, from.lerp(to, float(i) / maxi(steps, 1)))
 		if t.x < 0 or t.x >= MAP_WIDTH or t.y < 0 or t.y >= MAP_HEIGHT or map_gen.map_data[t.x][t.y] == _MapGen.TILE_WATER:
 			return false
 	return true
