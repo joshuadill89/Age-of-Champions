@@ -7348,8 +7348,9 @@ func scenario_outpost_save_load():
 		"D-049", "an outpost cleared after load pays its loot once (+%d food, +%d wood, +%d gold)" % [r1["food"] - r0["food"], r1["wood"] - r0["wood"], r1["gold"] - r0["gold"]])
 	SaveGame.remove(sname)
 
-## Walks between random reachable tiles on the 80x80 map (D-049). PathfindingSystem.find_path returns one straight
-## line when it gives up, so a unit then walks over water, trees and rocks.
+## Walks between random reachable tiles on the 80x80 map (D-049). Every route must stay on walkable ground up
+## to its goal (#250: a search that gave up became a straight line over water, trees and rocks), and searching must be
+## quick enough for a phone.
 func scenario_long_walks():
 	var mg = gm.map_generator
 	await wait_until(func(): return gm.setup_done, 5.0)
@@ -7361,6 +7362,8 @@ func scenario_long_walks():
 	var gave_up: Array = []
 	var worst: Array = []  # the given-up trip whose straight line crosses the most blocked tiles
 	var worst_blocked := 0
+	var longest: Array = []  # the start and route of the longest trip
+	var slowest := 0.0       # ms
 	for i in 200:
 		if i % 20 == 0:
 			await frames(1)
@@ -7371,7 +7374,16 @@ func scenario_long_walks():
 		trips += 1
 		var from: Vector2 = mg.tile_to_world(a)
 		var to: Vector2 = mg.tile_to_world(b)
-		if PathfindingSystem.find_path(mg, from, to).size() > 1:
+		var took := INF  # best of 3, so other work on the machine doesn't count
+		var path: Array = []
+		for k in 3:
+			var us := Time.get_ticks_usec()
+			path = PathfindingSystem.find_path(mg, from, to)
+			took = minf(took, (Time.get_ticks_usec() - us) / 1000.0)
+		slowest = maxf(slowest, took)
+		if not path.is_empty() and path.back() == to and _route_blocked_tiles(from, path) == 0:
+			if path.size() > longest.size():
+				longest = [from] + path
 			continue
 		gave_up.append("%s->%s" % [a, b])
 		var blocked := 0
@@ -7384,8 +7396,10 @@ func scenario_long_walks():
 	check(trips > 150, "D-049", "setup: %d trips between reachable tiles" % trips)
 	check(gave_up.is_empty(), "D-049", "every trip between reachable tiles gets a path (%d of %d gave up: %s)" % [
 		gave_up.size(), trips, ", ".join(gave_up.slice(0, 5))])
+	check(slowest < 10.0, "D-049", "the slowest route search takes %.2f ms (limit 10 ms)" % slowest)
+	_check_unreachable_goal(region)
 	if worst.is_empty():
-		return
+		worst = [longest[0], longest.back()]
 	# What the player sees: a champion ordered along such a trip.
 	var c = _qa_champion(worst[0])
 	c.set_meta("qa_overheal_ok", true)
@@ -7394,7 +7408,7 @@ func scenario_long_walks():
 	var crossed := {}
 	var water := 0
 	var t0: float = gm.game_time
-	while is_instance_valid(c) and c.state == Champion.State.MOVING and gm.game_time - t0 < 90.0:
+	while is_instance_valid(c) and c.state == Champion.State.MOVING and gm.game_time - t0 < 120.0:
 		await frames(1)
 		var t: Vector2i = mg.world_to_tile(c.global_position)
 		if not mg.is_walkable(t) and not crossed.has(t):
@@ -7407,6 +7421,50 @@ func scenario_long_walks():
 					await frames(1)
 					await snap("walking_on_water")
 	check(crossed.is_empty(), "D-049", "a champion on a long walk stays on walkable ground (crossed %d blocked tiles, %d of them water)" % [crossed.size(), water])
+	check(is_instance_valid(c) and c.global_position.distance_to(worst[1]) < 40.0, "REQ-CMB-02",
+		"the champion arrives (%d px from the goal)" % (int(c.global_position.distance_to(worst[1])) if is_instance_valid(c) else -1))
+
+## Blocked tiles that a walk from `from` along `path` crosses.
+func _route_blocked_tiles(from: Vector2, path: Array) -> int:
+	var mg = gm.map_generator
+	var crossed := {}
+	var a := from
+	for b in path:
+		for k in 9:
+			var t: Vector2i = mg.world_to_tile(a.lerp(b, k / 8.0))
+			if not mg.is_walkable(t):
+				crossed[t] = true
+		a = b
+	return crossed.size()
+
+## #250: with no route to the goal, a unit goes to the closest point it can reach and doesn't cross the water.
+func _check_unreachable_goal(region: Dictionary):
+	var mg = gm.map_generator
+	var island := Vector2i(-1, -1)
+	for x in range(2, 78):
+		for y in range(2, 78):
+			var all_water := true
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					all_water = all_water and mg.map_data[x + dx][y + dy] == mg.TILE_WATER
+			if all_water and island.x < 0:
+				island = Vector2i(x, y)
+	if not check(island.x >= 0, "D-049", "setup: a lake with room for an island"):
+		return
+	mg.walkable[island.x][island.y] = true  # setup: one dry tile in a lake
+	var goal: Vector2 = mg.tile_to_world(island)
+	var from: Vector2 = town_center().global_position + Vector2(0, 80)
+	var path: Array = PathfindingSystem.find_path(mg, from, goal)
+	var closest := INF
+	for t in region:
+		closest = minf(closest, goal.distance_to(mg.tile_to_world(t)))
+	check(not path.is_empty() and _route_blocked_tiles(from, path) == 0 and path.back().distance_to(goal) <= closest + 0.5, "D-049",
+		"no route: the walk ends at the closest reachable point (%d px from the goal, closest possible %d px)" % [
+			int(path.back().distance_to(goal)) if not path.is_empty() else -1, int(closest)])
+	var again: Array = PathfindingSystem.find_path(mg, path.back(), goal)
+	check(_route_blocked_tiles(path.back(), again) == 0 and again.back().distance_to(path.back()) < 1.0, "D-049",
+		"no route: a unit at that point stays there instead of crossing the water")
+	mg.walkable[island.x][island.y] = false
 
 ## REQ-VIL-02/03, REQ-ENEMY-01: a unit that walks plays its walking animation, not its working or idle one.
 func scenario_walk_animations():
