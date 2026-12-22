@@ -39,13 +39,13 @@ func _ready():
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.color = Color(0.15, 0.15, 0.15)
 	health_bar_bg.size = Vector2(36, 4)
-	health_bar_bg.position = Vector2(-18, -66)
+	health_bar_bg.position = Vector2(-18, -80)
 	add_child(health_bar_bg)
 	health_bar = ColorRect.new()
 	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar.color = Color(0.85, 0.12, 0.12)
 	health_bar.size = Vector2(36, 4)
-	health_bar.position = Vector2(-18, -66)
+	health_bar.position = Vector2(-18, -80)
 	add_child(health_bar)
 
 # The buildings layer is not y-sorted: the depth from the position also draws a hut behind the tall hall under it, and

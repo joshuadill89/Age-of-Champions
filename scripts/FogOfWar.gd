@@ -61,7 +61,11 @@ func initialize(width: int, height: int):
 		_fog_canvas = Node2D.new()
 		_fog_canvas.name = "FogTiles"
 		_fog_canvas.z_index = FOG_TILE_Z
-		_fog_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_fog_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		var fm := ShaderMaterial.new()
+		fm.shader = load("res://assets/shaders/hq_fog.gdshader")
+		fm.set_shader_parameter("noise", load("res://assets/tilesets/hq_noise.png"))
+		_fog_canvas.material = fm
 		_fog_canvas.draw.connect(_draw_fog)
 		add_child(_fog_canvas)
 	_fog_canvas.queue_redraw()

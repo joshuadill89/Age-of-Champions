@@ -136,7 +136,7 @@ func _spawn_starting_entities():
 		var v = VillagerScript.new()
 		v.name = "Villager%d" % (i + 1)
 		v.unit_name = "Villager %d" % (i + 1)
-		v.global_position = start_pos + Vector2(50.0 * (float(i) - 0.5), 25.0)
+		v.global_position = exit_spot(start_pos, Vector2(84.0 * (float(i) - 0.5), 86.0))
 		main_scene.get_units_layer().add_child(v)
 		update_population(1)
 
@@ -146,6 +146,14 @@ func _spawn_starting_entities():
 	await get_tree().process_frame
 	_spawn_goblin_base(start_pos)
 	setup_done = true
+
+## Where a unit leaving a building at `from` stands: `offset` away, in front of the building's art so the unit and the
+## building can be tapped separately, or the nearest free ground if that spot is blocked.
+func exit_spot(from: Vector2, offset: Vector2) -> Vector2:
+	var p := from + offset
+	if map_generator == null or map_generator.is_walkable(map_generator.world_to_tile(p)):
+		return p
+	return map_generator.find_nearest_walkable_world(p, 4)
 
 func _setup_build_manager():
 	var BuildManagerScript = load("res://scripts/BuildManager.gd")
@@ -825,14 +833,23 @@ func _get_unit_at(world_pos: Vector2):
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		# Garrisoned villagers are hidden inside the Town Center: a tap there is on the building (#49)
 		if not is_instance_valid(unit) or not unit.visible: continue
-		var d = unit.global_position.distance_to(world_pos)
+		var d = _tap_distance(unit, world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	for unit in get_tree().get_nodes_in_group("enemy_units"):
 		# Enemies hidden by fog can't be tapped (REQ-FLOW-04)
 		if not is_instance_valid(unit) or not unit.visible: continue
-		var d = unit.global_position.distance_to(world_pos)
+		var d = _tap_distance(unit, world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	return closest
+
+## How far a tap is from a unit's body: a line from its position up to the chest, so a tap on the head or the health bar
+## of a tall sprite still counts as a tap on the unit.
+const TAP_BODY_HEIGHT := 16.0
+
+func _tap_distance(unit: Node2D, world_pos: Vector2) -> float:
+	var p := unit.global_position
+	var h := maxf(TAP_BODY_HEIGHT, unit.tap_height if "tap_height" in unit else 0.0)
+	return Geometry2D.get_closest_point_to_segment(world_pos, p, p - Vector2(0.0, h)).distance_to(world_pos)
 
 func _get_resource_at(world_pos: Vector2):
 	var closest = null

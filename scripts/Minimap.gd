@@ -37,8 +37,11 @@ var perf_terrain_usec := 0
 var perf_terrain_updates := 0
 
 func _draw_terrain():
-	# Black background sized to fit diamond
-	_terrain.draw_rect(Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10)), Color(0.05, 0.05, 0.05))
+	# Night-blue background (the colour of the unexplored map) sized to fit the diamond, in a wood and gold frame
+	var r := Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10))
+	_terrain.draw_rect(r.grow(2), HQArt.NAVY)
+	_terrain.draw_rect(r.grow(1.5), Color("4d2911"), false, 5.0)
+	_terrain.draw_rect(r.grow(1.5), Color("f0b24e"), false, 2.0)
 
 	if map_data.size() == 0 or _terrain_texture == null:
 		return
@@ -126,8 +129,6 @@ func _draw():
 			if _in_bounds(mp):
 				draw_circle(mp, 2.5, Color(1.0, 0.2, 0.2))
 
-	# Border
-	draw_rect(Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10)), Color(0.6, 0.6, 0.6), false, 1.5)
 
 const GOBLIN_BUILDING_COLOR := Color(1.0, 0.2, 0.2)
 const GOBLIN_BUILDING_GREY := Color(0.55, 0.45, 0.45)
@@ -164,10 +165,10 @@ func _world_to_minimap(world_pos: Vector2) -> Vector2:
 
 func _get_tile_color(tile_type: int) -> Color:
 	match tile_type:
-		0: return Color(0.43, 0.56, 0.22)
-		1: return Color(0.38, 0.55, 0.76)
-		2: return Color(0.45, 0.55, 0.21)
-	return Color(0.43, 0.56, 0.22)
+		0: return Color(0.44, 0.71, 0.20)
+		1: return Color(0.16, 0.52, 0.86)
+		2: return Color(0.24, 0.55, 0.24)
+	return Color(0.44, 0.71, 0.20)
 
 func _process(_delta):
 	var v: int = fog_of_war.visual_version if fog_of_war else 0

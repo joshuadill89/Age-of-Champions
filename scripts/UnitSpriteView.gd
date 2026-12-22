@@ -47,8 +47,12 @@ func setup(cls: String, custom_scale: float = DEFAULT_SCALE) -> void:
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
 	var dir := "res://assets/sprites/units/%s/" % cls
+	if entry.has("sheet"):
+		_add_sheet_anims(frames, entry)
 	for anim_name in entry["anims"].keys():
 		var a: Dictionary = entry["anims"][anim_name]
+		if entry.has("sheet"):
+			break
 		var tex: Texture2D = load(dir + a["file"])
 		if tex == null:
 			continue
@@ -62,7 +66,10 @@ func setup(cls: String, custom_scale: float = DEFAULT_SCALE) -> void:
 			at.region = Rect2(i * fsz, 0, fsz, fsz)
 			frames.add_frame(anim_name, at)
 	sprite_frames = frames
-	scale = Vector2(custom_scale, custom_scale)
+	scale = Vector2(custom_scale, custom_scale) * float(entry.get("rel", 1.0))
+	if entry.has("sheet"):
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		(func(): var sh = get_parent().get_child(0); if sh is Polygon2D: sh.visible = false).call_deferred()
 	# anchor feet at origin
 	var fsz0: int = entry["anims"][entry["anims"].keys()[0]]["frame_size"]
 	var feet: int = int(entry.get("feet_y", fsz0 - 20))
@@ -71,6 +78,37 @@ func setup(cls: String, custom_scale: float = DEFAULT_SCALE) -> void:
 	_build_alias(entry)
 	animation_finished.connect(_on_native_finished)
 	play_anim("idle")
+
+
+static var _cells: Dictionary = {}
+static var _sheet_frames: Dictionary = {}  # "sheet/anim" -> Array[AtlasTexture], shared by every unit
+
+## New-look characters: every animation of a character is on one sheet, each frame trimmed to its visible part
+## (tools/art/hq/pack.py). The margin gives a trimmed frame its full size back, so the anchor is the same.
+func _add_sheet_anims(frames: SpriteFrames, entry: Dictionary) -> void:
+	if _cells.is_empty():
+		_cells = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites/units/hq/cells.json"))
+	var sheet: String = entry["sheet"]
+	for anim_name in entry["anims"]:
+		var a: Dictionary = entry["anims"][anim_name]
+		var key := sheet + "/" + str(a["cell"])
+		if not _sheet_frames.has(key):
+			var c: Dictionary = _cells[sheet][a["cell"]]
+			var full := Vector2(a["frame_size"], a["frame_size"])
+			var size := Vector2(c["size"][0], c["size"][1])
+			var list: Array[AtlasTexture] = []
+			for p in c["cells"]:
+				var at := AtlasTexture.new()
+				at.atlas = load("res://assets/sprites/units/hq/%s.png" % sheet)
+				at.region = Rect2(Vector2(p[0], p[1]), size)
+				at.margin = Rect2(Vector2(c["at"][0], c["at"][1]), full - size)
+				list.append(at)
+			_sheet_frames[key] = list
+		frames.add_animation(anim_name)
+		frames.set_animation_speed(anim_name, a.get("fps", 8))
+		frames.set_animation_loop(anim_name, a.get("loop", true))
+		for at in _sheet_frames[key]:
+			frames.add_frame(anim_name, at)
 
 
 func _build_alias(entry: Dictionary) -> void:

@@ -71,13 +71,7 @@ func setup_animal(flip: bool):
 	health = ANIMAL_HP
 	var tex: Texture2D = load(PROPS_PATH) as Texture2D
 	if tex:
-		animal_sprite = Sprite2D.new()
-		animal_sprite.texture = tex
-		animal_sprite.region_enabled = true
-		animal_sprite.region_rect = SHEEP_REGION
-		animal_sprite.flip_h = flip
-		animal_sprite.scale = Vector2(0.85, 0.85)
-		animal_sprite.position = Vector2(0, -SHEEP_REGION.size.y * 0.85 * 0.5 + 6.0)
+		animal_sprite = HQArt.sprite("sheep", 1.0, flip)
 		add_child(animal_sprite)
 	var bg = ColorRect.new()
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
@@ -145,7 +139,9 @@ func _show_chopped():
 	# Stump + wood pile from the Tiny Swords props atlas
 	stump_node = Node2D.new()
 	var tex: Texture2D = load(PROPS_PATH) as Texture2D
-	if tex:
+	if true:
+		stump_node.add_child(HQArt.sprite("stump"))
+	elif tex:
 		var region: Rect2 = STUMP_REGIONS[(int(tx) * 3 + int(ty)) % STUMP_REGIONS.size()]
 		var sc := 0.85
 		var stump = Sprite2D.new()
@@ -178,7 +174,7 @@ func _show_chopped():
 	# #175: same depth as the tree it replaces (MapGenerator draws decorations at tile x + y + 1). A fixed z of 51 put
 	# the stump under the ground tiles of every tile with x + y > 51 (about half the map), so those trees looked
 	# like they vanished at the first chop although their wood was still there.
-	stump_node.z_index = tx + ty + 1
+	stump_node.z_index = HQArt.depth(global_position.y)
 	stump_node.set_meta("tile_x", tx)
 	stump_node.set_meta("tile_y", ty)
 	if get_parent():

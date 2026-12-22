@@ -473,7 +473,7 @@ func start_champion_training(building, cenum: int, cname: String, seconds: float
 		var ul = get_node_or_null("/root/Main/MapRoot/UnitsLayer")
 		if ul:
 			ul.add_child(c)
-			c.global_position = building.global_position + Vector2(55, 30)
+			c.global_position = game_manager.exit_spot(building.global_position, Vector2(randf_range(-45, 45), randf_range(56, 70)))
 		# Increment trained count on the building
 		var tc_count = building.get("trained_count") if building.get("trained_count") != null else 0
 		building.set("trained_count", tc_count + 1)
@@ -508,7 +508,7 @@ func start_villager_training(tc, seconds: float):
 		var ul = get_node_or_null("/root/Main/MapRoot/UnitsLayer")
 		if ul:
 			ul.add_child(v)
-			v.global_position = tc.global_position + Vector2(65, 25)
+			v.global_position = gm.exit_spot(tc.global_position, Vector2(randf_range(-80, 80), randf_range(82, 100)))
 		if is_instance_valid(t): t.queue_free()
 		# Rebuild panel to show Train button again
 		if current_selected == tc and is_instance_valid(tc) and info_panel.visible:

@@ -121,6 +121,76 @@ const WATER_FILL_COLOR    = Color(0.22, 0.44, 0.62)  # water blue
 const CLIFF_FILL_COLOR    = Color(0.28, 0.28, 0.24)  # dark rock
 
 var tile_shader: Shader = null
+const HQ_DECO := {
+	DecorationType.GRASS_SMALL: ["tuft1"], DecorationType.GRASS_PATCH1: ["tuft2", "tuft1"], DecorationType.GRASS_PATCH2: ["tuft2"],
+	DecorationType.GRASS_PATCH3: ["bush2", "tuft1"], DecorationType.SHRUB: ["rock1"], DecorationType.DEAD_TWIGS: ["rock2", "rock1"],
+	DecorationType.BARE_TREE_SM: ["autumn"], DecorationType.BARE_TREE_MD: ["autumn"], DecorationType.PINE_TREE_1: ["pine1"],
+	DecorationType.PINE_TREE_2: ["pine2"], DecorationType.SHRUB_SMALL: ["bush2"], DecorationType.SHRUB_BUSH: ["bush1"], DecorationType.OAK_LARGE: ["oak1", "oak2"],
+}
+
+## The whole ground is one quad: a shader blends grass, bare earth, beaches and moving water from a mask with one
+## texel per tile.
+func _add_hq_ground():
+	var img := Image.create(MAP_WIDTH, MAP_HEIGHT, false, Image.FORMAT_RGB8)
+	var ore := {}
+	for n in resource_nodes:
+		if is_instance_valid(n) and n.resource_type in [1, 2]:
+			ore[Vector2i(int(n.get_meta("tile_x")), int(n.get_meta("tile_y")))] = true
+	for x in MAP_WIDTH:
+		for y in MAP_HEIGHT:
+			var water := 1.0 if map_data[x][y] == TILE_WATER else 0.0
+			var d := Vector2(x - start_cell.x, y - start_cell.y).length()
+			var earth := clampf(1.0 - (d - 1.9) * 0.55, 0.0, 0.62)
+			if map_data[x][y] == TILE_CLIFF:
+				earth = 1.0
+				var r := HQArt.sprite("rock3", 1.25)
+				r.position = tile_to_world(Vector2i(x, y))
+				r.z_index = HQArt.depth(r.position.y)
+				r.set_meta("tile_x", x); r.set_meta("tile_y", y)
+				decoration_layer.add_child(r)
+			if ore.has(Vector2i(x, y)):
+				earth = 0.95
+			img.set_pixel(x, y, Color(water, earth, 0.0))
+			# a sprinkle of grass tufts and flowers on open ground
+			var h := absi(x * 7919 + y * 104729 + x * y * 31) % 100
+			if water == 0.0 and walkable[x][y] and h < 13 and d > 3.5:
+				var s := HQArt.sprite("tuft1" if h < 7 else "tuft2", 0.85)
+				s.position = tile_to_world(Vector2i(x, y)) + Vector2(h * 3 % 23 - 11, h % 9 - 4)
+				s.z_index = 0
+				s.set_meta("tile_x", x); s.set_meta("tile_y", y)
+				decoration_layer.add_child(s)
+	# The costly part (smooth coastlines, noise) doesn't change, so it is drawn once into a small texture. The ground
+	# shader then needs 3 texture reads per pixel instead of 11 (phones were slow, owner playtest).
+	var area := Rect2(-MAP_WIDTH * TILE_WIDTH / 2.0 - 8.0, -24.0, (MAP_WIDTH + MAP_HEIGHT) * TILE_WIDTH / 2.0 + 16.0, (MAP_WIDTH + MAP_HEIGHT) * TILE_HEIGHT / 2.0 + 48.0)
+	var bake := SubViewport.new()
+	bake.name = "GroundBake"
+	bake.size = Vector2i((area.size / 3.0).ceil())
+	bake.disable_3d = true
+	bake.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var bm := ShaderMaterial.new()
+	bm.shader = load("res://assets/shaders/hq_ground_bake.gdshader")
+	bm.set_shader_parameter("mask", ImageTexture.create_from_image(img))
+	bm.set_shader_parameter("noise", load("res://assets/tilesets/hq_noise.png"))
+	bm.set_shader_parameter("map_size", Vector2(MAP_WIDTH, MAP_HEIGHT))
+	bm.set_shader_parameter("area_pos", area.position)
+	bm.set_shader_parameter("area_size", area.size)
+	var br := ColorRect.new()
+	br.size = Vector2(bake.size)
+	br.material = bm
+	bake.add_child(br)
+	terrain_layer.add_child(bake)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/hq_terrain.gdshader")
+	mat.set_shader_parameter("fields", bake.get_texture())
+	mat.set_shader_parameter("grass", load("res://assets/tilesets/hq_grass.png"))
+	mat.set_shader_parameter("noise", load("res://assets/tilesets/hq_noise.png"))
+	mat.set_shader_parameter("area_pos", area.position)
+	mat.set_shader_parameter("area_size", area.size)
+	var p := Polygon2D.new()
+	p.polygon = PackedVector2Array([tile_to_world(Vector2i(0, 0)) + Vector2(0, -20), tile_to_world(Vector2i(MAP_WIDTH - 1, 0)) + Vector2(36, 0), tile_to_world(Vector2i(MAP_WIDTH - 1, MAP_HEIGHT - 1)) + Vector2(0, 20), tile_to_world(Vector2i(0, MAP_HEIGHT - 1)) + Vector2(-36, 0)])
+	p.material = mat
+	p.z_index = -5
+	terrain_layer.add_child(p)
 
 func generate(tm: TileMapLayer, deco: Node2D):
 	tile_map = tm
@@ -142,13 +212,13 @@ func generate(tm: TileMapLayer, deco: Node2D):
 	_tile_vertices = {}
 	_tile_uvs = {}
 	_generate_terrain()
-	_add_fill_meshes()
 	_place_decorations()
 	_ensure_starting_area()
 	_place_deposits()
 	_place_starter_forests()
 	_place_animals()
 	_add_border_mask()
+	_add_hq_ground()
 
 func _init_noise():
 	noise = FastNoiseLite.new()
@@ -174,7 +244,7 @@ func _generate_terrain():
 				tile_type = TILE_CLIFF  # elevated rock areas
 			map_data[x][y] = tile_type
 			walkable[x][y] = (tile_type == TILE_GRASS)
-			_place_tile_sprite(x, y, tile_type)
+			pass
 
 func _load_shader():
 	tile_shader = load("res://assets/shaders/tile_alpha.gdshader") as Shader
@@ -351,21 +421,12 @@ func _place_decoration(x: int, y: int, noise_val: float, hash_val: int):
 	_place_deco_sprite(x, y, deco_type, world_pos, is_tree)
 
 func _place_deco_sprite(x: int, y: int, deco_type: int, world_pos: Vector2, is_tree: bool):
-	if props_texture == null:
-		return
-
-	var region = DECO_REGIONS[deco_type]
-	var sc = DECO_SCALES.get(deco_type, 0.5)
-
-	var sprite = Sprite2D.new()
-	sprite.texture = props_texture
-	sprite.region_enabled = true
-	sprite.region_rect = region
-	sprite.centered = false
-	sprite.scale = Vector2(sc, sc)
-	# bottom-center anchored on the tile
-	sprite.position = world_pos + Vector2(-region.size.x * sc * 0.5, -region.size.y * sc + 6.0)
-	sprite.z_index = x + y + 1
+	var h := absi(x * 73 + y * 151 + x * y * 7)
+	var opts: Array = HQ_DECO[deco_type]
+	var sprite := HQArt.sprite(opts[h % opts.size()], 0.92 + float(h % 17) / 100.0)
+	var jit := Vector2(float(h % 13) - 6.0, float(h % 7) - 3.0)
+	sprite.position = world_pos + jit
+	sprite.z_index = HQArt.depth(sprite.position.y)
 
 	sprite.set_meta("tile_x", x)
 	sprite.set_meta("tile_y", y)
@@ -604,7 +665,7 @@ func _place_animal(t: Vector2i) -> Node:
 	node.setup_animal(_animal_rng.randf() < 0.5)
 	node.set_meta("tile_x", t.x)
 	node.set_meta("tile_y", t.y)
-	node.z_index = t.x + t.y + 2
+	node.z_index = HQArt.depth(tile_to_world(t).y)
 	decoration_layer.add_child(node)
 	node.global_position = tile_to_world(t)
 	node.add_to_group("resource_nodes")
@@ -648,7 +709,7 @@ func _place_resource_deposit(x: int, y: int, res_type: String):
 
 	var deposit = Node2D.new()
 	deposit.position = world_pos
-	deposit.z_index = x + y + 2
+	deposit.z_index = HQArt.depth(world_pos.y)
 	deposit.set_meta("tile_x", x)
 	deposit.set_meta("tile_y", y)
 	deposit.set_meta("deco_type", 99)
@@ -657,7 +718,9 @@ func _place_resource_deposit(x: int, y: int, res_type: String):
 	var pool: Array = GOLD_ROCK_REGIONS if is_gold else STONE_ROCK_REGIONS
 	var hash_val = (x * 7 + y * 13) % 100
 
-	if props_texture:
+	if true:
+		deposit.add_child(HQArt.sprite("gold" if is_gold else "stone", 0.92))
+	elif props_texture:
 		# Cluster of 3 ore rocks so a deposit reads as a bigger feature
 		var spots = [Vector2(0, 0), Vector2(-16, -5), Vector2(15, 4)]
 		var scales = [1.15, 0.85, 0.75]
@@ -733,7 +796,7 @@ func _add_border_mask():
 func _add_border_tri(parent: Node2D, points: Array):
 	var poly = Polygon2D.new()
 	poly.polygon = PackedVector2Array(points)
-	poly.color = Color(0,0,0,1)
+	poly.color = HQArt.NAVY
 	parent.add_child(poly)
 
 func _place_resource_node(x: int, y: int, resource_type: String, deco_type: int = -1):

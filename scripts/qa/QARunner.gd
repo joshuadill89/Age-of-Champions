@@ -458,12 +458,13 @@ func nearest_resource(key: String, from: Vector2) -> Node:
 				best = n
 	return best
 
-func walkable_spot(near: Vector2, min_d: float, max_d: float) -> Vector2:
+## open_ground: skip spots where a tap would pick a unit or a building instead of the ground.
+func walkable_spot(near: Vector2, min_d: float, max_d: float, open_ground := false) -> Vector2:
 	var mg = gm.map_generator
 	for ring in range(int(min_d), int(max_d), 20):
 		for a in range(0, 360, 20):
 			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
-			if mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p):
+			if mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p) and not (open_ground and (gm._get_unit_at(p) != null or gm._get_building_at(p) != null)):
 				return p
 	return near + Vector2(min_d, 0)
 
@@ -629,6 +630,9 @@ func scenario_boot():
 	await frames(2)
 	_check_buildings_drawn("new game, first frames")
 	_check_villagers_drawn("new game, first frames")
+	for v in get_tree().get_nodes_in_group("villagers"):
+		var off: Vector2 = v.global_position - town_center().global_position
+		check(off.y >= 70.0, "REQ-CORE-02", "a starting villager stands in front of the Town Center, not on it (%s)" % off)
 	await snap("boot")
 	check(town_center() != null and get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "exactly one Town Center at start")
 	check(get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "2 starting villagers")
@@ -1531,7 +1535,7 @@ func scenario_champion_orders():
 	await frames(10)
 	check(k.state == k.State.ATTACKING, "REQ-CMB-02", "champion is attacking the enemy")
 	var start: Vector2 = k.global_position
-	var dest := walkable_spot(start, 260, 420)
+	var dest := walkable_spot(start, 260, 420, true)
 	if not (k in gm.get_selected_units()):
 		await tap_world(k.global_position)
 	await tap_world(dest)
@@ -7727,3 +7731,147 @@ func _qa_ability(c: Node, id: String) -> Object:
 		if ab.id == id:
 			return ab
 	return null
+
+
+func _demo_unit(script: String, prop: String, val, pos: Vector2) -> Node:
+	var u = load(script).new()
+	u.set(prop, val)
+	main.get_units_layer().add_child(u)
+	u.global_position = pos
+	return u
+
+func _demo_pan(to: Vector2, zoom: float, secs: float):
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(main.get_camera(), "position", to, secs)
+	tw.tween_property(main.get_camera(), "zoom", Vector2(zoom, zoom), secs)
+	await tw.finished
+
+func scenario_demo():
+	Engine.time_scale = 1.0
+	give_resources(500)
+	var cam = main.get_camera()
+	var tc := town_center()
+	tc.arrow_cooldown = 1e9
+	gm.fog_of_war.reveal_starting_area(tc.global_position, 11)
+	var c: Vector2 = tc.global_position
+	for r in [c + Vector2(-190, 40), c + Vector2(-60, 125)]:
+		var h = gm.build_manager._create_building_instance(1)
+		main.get_buildings_layer().add_child(h)
+		h.global_position = MapGenerator_tile(r)
+		h._complete_construction()
+	var trees := get_tree().get_nodes_in_group("resource_nodes").filter(func(n): return n.resource_type == 0)
+	trees.sort_custom(func(a, b): return a.global_position.distance_to(c) < b.global_position.distance_to(c))
+	var gold := get_tree().get_nodes_in_group("resource_nodes").filter(func(n): return n.resource_type == 1)
+	gold.sort_custom(func(a, b): return a.global_position.distance_to(c) < b.global_position.distance_to(c))
+	var vs := get_tree().get_nodes_in_group("villagers")
+	for i in 3:
+		vs.append(_demo_unit("res://scripts/Villager.gd", "carry_amount", 0, c + Vector2(40 + i * 34, 95)))
+	for i in vs.size():
+		vs[i].command_gather(trees[i % 2] if i < 4 else gold[0])
+	var ks := []
+	for i in 3:
+		ks.append(_demo_unit("res://scripts/Champion.gd", "champion_class", 1, c + Vector2(372 + (i % 2) * 16, -80 + i * 36)))
+	cam.position = c + Vector2(20, 10)
+	cam.zoom = Vector2(1.35, 1.35)
+	await wait_game(2.5)
+	await snap("base")
+	await _demo_pan(trees[0].global_position + Vector2(0, -20), 1.9, 2.0)
+	await wait_game(3.0)
+	await snap("chop")
+	await _demo_pan(ks[1].global_position + Vector2(45, 0), 2.0, 1.5)
+	var gs := []
+	for i in 5:
+		gs.append(_demo_unit("res://scripts/Enemy.gd", "enemy_type", 0, ks[1].global_position + Vector2(125 + (i % 2) * 34, -52 + i * 25)))
+	await frames(2)
+	for i in 5:
+		gs[i].current_target = ks[i % 3]
+		gs[i].state = 1
+	for i in 3:
+		ks[i].set("_ordered_target", gs[i])
+		ks[i].current_target = gs[i]
+	await wait_game(1.5)
+	await snap("fight1")
+	await wait_game(1.1)
+	await snap("fight2")
+	await wait_game(3.0)
+	await _demo_pan(c + Vector2(0, 0), 0.8, 2.0)
+	await snap("wide")
+	var hall = get_tree().get_first_node_in_group("enemy_base")
+	gm.fog_of_war.reveal_starting_area(hall.global_position, 9)
+	cam.position = hall.global_position + Vector2(0, 0)
+	cam.zoom = Vector2(1.35, 1.35)
+	var sc := _demo_unit("res://scripts/Champion.gd", "champion_class", 1, hall.global_position + Vector2(-60 if hall.global_position.x > c.x else 60, 120))
+	sc.set_process(false)
+	await wait_game(1.5)
+	await snap("goblins")
+	# some water
+	var best := Vector2.ZERO
+	var bn := -1
+	for x in range(4, gm.map_generator.MAP_WIDTH - 4):
+		for y in range(4, gm.map_generator.MAP_HEIGHT - 4):
+			var n := 0
+			for dx in range(-3, 4):
+				for dy in range(-3, 4):
+					if gm.map_generator.map_data[x + dx][y + dy] == 1: n += 1
+			if n <= 26 and n > bn:
+				bn = n; best = gm.map_generator.tile_to_world(Vector2i(x, y))
+	_demo_unit("res://scripts/Champion.gd", "champion_class", 1, gm.map_generator.find_nearest_walkable_world(best, 5))
+	gm.fog_of_war.reveal_starting_area(best, 9)
+	cam.position = best
+	await wait_game(1.5)
+	await snap("water")
+
+func MapGenerator_tile(w: Vector2) -> Vector2:
+	return gm.map_generator.tile_to_world(gm.map_generator.world_to_tile(w))
+
+func wait_game(s: float):
+	await get_tree().create_timer(s).timeout
+
+
+## Every building, champion, goblin and villager load side by side, and the main panels (for looking at the art).
+func scenario_gallery():
+	Engine.time_scale = 1.0
+	give_resources(5000)
+	var cam = main.get_camera()
+	var tc := town_center()
+	tc.arrow_cooldown = 1e9
+	var c: Vector2 = tc.global_position
+	gm.fog_of_war.reveal_starting_area(c, 14)
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if n.global_position.distance_to(c) < 900.0: n.queue_free()
+	for d in main.find_children("*", "Sprite2D", true, false):  # scenery trees would cover the line-up
+		if d.global_position.distance_to(c) < 900.0 and d.global_position.y > c.y + 40.0: d.visible = false
+	for v in get_tree().get_nodes_in_group("villagers"): v.global_position = c + Vector2(-60, -60)
+	var blds := []
+	for t in range(1, 13):
+		var b = gm.build_manager._create_building_instance(t)
+		main.get_buildings_layer().add_child(b)
+		b.global_position = c + Vector2(-330 + ((t - 1) % 4) * 220 , -330 + ((t - 1) / 4) * 150 + (330 if t > 8 else 0))
+		b._complete_construction()
+		blds.append(b)
+	for i in 8:
+		var k = _demo_unit("res://scripts/Champion.gd", "champion_class", i, c + Vector2(-260 + i * 74, 120))
+		k.set_process(false)
+	for i in 5:
+		var e = _demo_unit("res://scripts/Enemy.gd", "enemy_type", i, c + Vector2(-150 + i * 80, 185))
+		e.visible = true
+		e.set_process(false)
+	var loads := ["", "wood", "gold", "stone", "food"]
+	for i in 5:
+		var v = _demo_unit("res://scripts/Villager.gd", "carry_type", loads[i], c + Vector2(-300, 60 + i * 34))
+		v.carry_amount = 5 if i > 0 else 0
+	cam.position = c + Vector2(0, -190)
+	cam.zoom = Vector2(1.05, 1.05)
+	await wait_game(1.0)
+	await snap("top")
+	cam.position = c + Vector2(0, 170)
+	await wait_game(0.5)
+	await snap("bottom")
+	cam.position = c + Vector2(0, 130)
+	cam.zoom = Vector2(1.9, 1.9)
+	await wait_game(0.5)
+	await snap("units")
+	for i in [0, 6, 8, 5]:
+		await tap_world((tc if i == 0 else blds[i]).global_position)
+		await wait_game(0.4)
+		await snap("panel%d" % i)

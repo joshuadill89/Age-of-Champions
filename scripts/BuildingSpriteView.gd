@@ -47,7 +47,19 @@ var _fire_time: float = 0.0
 var _flash_time: float = 0.0
 
 
+const HQ := {0: "castle", 1: "house", 2: "farm", 3: "lumber_mill", 4: "granary", 5: "mine", 6: "guard_tower", 7: "barracks",
+		8: "archery_range", 9: "wizards_tower", 10: "thieves_den", 11: "grove", 12: "sanctum"}
+var _hq := ""
+
+func _attach_hq(n: String, size: float = 1.0) -> void:
+	_hq = n
+	sprite = HQArt.sprite(n, size)
+	add_child(sprite)
+
 func setup(building_type: int, enemy: bool = false) -> void:
+	if HQ.has(building_type):
+		_attach_hq(HQ[building_type])
+		return
 	var file: String = FILES.get(building_type, "house1.png")
 	var dir := DIR_ENEMY if enemy else DIR_PLAYER
 	var tex: Texture2D = load(dir + file)
@@ -61,6 +73,9 @@ func setup(building_type: int, enemy: bool = false) -> void:
 
 ## Use a specific texture (e.g. the goblin camp art from tools/art/make_goblin_hall.py, D-025).
 func setup_file(path: String, s: float) -> void:
+	if "goblin_hall" in path or "goblin_hut" in path:
+		_attach_hq("hall" if "hall" in path else "hut", 0.95 if "hall" in path else 1.0)
+		return
 	var tex: Texture2D = load(path)
 	if tex == null:
 		push_error("BuildingSpriteView: missing texture " + path)
@@ -92,11 +107,11 @@ func set_build_state(state: int, progress: float = 0.0) -> void:
 			sprite.modulate = Color(0.8, 0.85, 0.95, 0.75)
 			sprite.region_enabled = false
 			sprite.scale.y = SCALES.get(0, 0.5) * 0.0 + sprite.scale.x * p
-			sprite.position.y = -sprite.texture.get_height() * sprite.scale.y + 6.0
+			sprite.position.y = 0.0 if _hq != "" else -sprite.texture.get_height() * sprite.scale.y + 6.0
 		2:
 			sprite.modulate = Color(1, 1, 1, 1)
 			sprite.scale.y = sprite.scale.x
-			sprite.position.y = -sprite.texture.get_height() * sprite.scale.y + 6.0
+			sprite.position.y = 0.0 if _hq != "" else -sprite.texture.get_height() * sprite.scale.y + 6.0
 
 
 func flash_damage() -> void:

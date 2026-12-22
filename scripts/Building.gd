@@ -85,11 +85,10 @@ func _notification(what):
 	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
 		z_index = ground_depth(position.y)
 
-## Depth of a building (also the goblin hall and huts) standing at world `y` (#240). Ground tiles draw at z = tile x + y
-## and trees 1-2 above their tile, so a fixed depth put buildings under the ground on the lower part of the map.
-## +4 clears the tiles under the building's base; trees standing further in front still draw over it.
+## Depth of a building (also the goblin hall and huts) standing at world `y` (#240): the depth everything standing on
+## the map uses, always above the ground.
 static func ground_depth(y: float) -> int:
-	return roundi(y * 2.0 / MapGeneratorScript.TILE_HEIGHT) + 4
+	return HQArt.depth(y)
 
 func _add_to_type_groups():
 	match building_type:
@@ -126,6 +125,7 @@ func _draw_building():
 		Vector2(0,-hh+3),Vector2(hw+3,3),Vector2(0,hh+3),Vector2(-hw-3,3)
 	])
 	shadow.color = Color(0,0,0,0.25)
+	shadow.visible = int(building_type) > 1
 	add_child(shadow)
 
 	# Hand-drawn building sprite (Tiny Swords)
@@ -164,10 +164,11 @@ func _draw_building():
 	# Selection ring
 	selection_ring = Polygon2D.new()
 	selection_ring.name = "SelectionRing"
-	selection_ring.polygon = PackedVector2Array([
-		Vector2(0,-hh-3),Vector2(hw+3,0),Vector2(0,hh+3),Vector2(-hw-3,0)
-	])
-	selection_ring.color = Color(1,1,0,0.4)
+	# On the ground, behind the building's art and wide enough to show around it.
+	var rw: float = {BuildingType.TOWN_CENTER: 122.0, BuildingType.FARM: 66.0, BuildingType.HOUSE: 56.0}.get(building_type, 70.0)
+	selection_ring.polygon = PackedVector2Array([Vector2(0, -rw / 2.0), Vector2(rw, 0), Vector2(0, rw / 2.0), Vector2(-rw, 0)])
+	selection_ring.color = Color(1, 0.9, 0.2, 0.55)
+	selection_ring.show_behind_parent = true
 	selection_ring.visible = selected
 	add_child(selection_ring)
 
@@ -183,7 +184,7 @@ func _get_sprite_height() -> float:
 	match building_type:
 		BuildingType.TOWN_CENTER:   return 150.0
 		BuildingType.FARM:          return 40.0
-		BuildingType.HOUSE:         return 78.0
+		BuildingType.HOUSE:         return 84.0
 		BuildingType.BARRACKS:      return 138.0
 		BuildingType.ARCHERY_RANGE: return 138.0
 		BuildingType.SANCTUM:       return 172.0
@@ -478,9 +479,10 @@ func ungarrison_unit(unit: Node):
 	garrisoned_units.erase(unit)
 	auto_garrisoned.erase(unit)
 	if unit.has_method("ungarrison"):
-		# Place unit right next to building, not far away
-		var offset = Vector2(randf_range(-30, 30), randf_range(10, 30))
-		unit.global_position = global_position + offset
+		# Place unit right in front of the building, clear of its art
+		var big := building_type == BuildingType.TOWN_CENTER
+		var offset := Vector2(randf_range(-80, 80), randf_range(82, 100)) if big else Vector2(randf_range(-40, 40), randf_range(46, 60))
+		unit.global_position = game_manager.exit_spot(global_position, offset) if game_manager else global_position + offset
 		unit.ungarrison()
 	emit_signal("garrison_changed", garrisoned_units)
 

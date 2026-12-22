@@ -1,0 +1,15 @@
+import json,sys; sys.path.insert(0,'.'); p='wt/assets/sprites/units/manifest.json'; m=json.load(open(p)); CELLS=json.load(open('wt/assets/sprites/units/hq/cells.json'))
+V=dict(mage=(80,1.),priest=(80,1.),warlock=(80,1.),goblin_shaman=(80,1.),goblin_axe_warrior=(104,.68),goblin_boss=(84,.8),giant_rat=(118,.45),villager=(110,.6)); 
+A=lambda f,fps,loop,c: dict(frames=f,frame_size=240,fps=fps,loop=loop,cell=c)
+def ent(n,S,cs,anims):
+    ppu,up=V.get(n,(96,.8));
+    if not all(a['cell'] in CELLS.get(n,{}) for a in anims.values()): print('skip',n); return
+    m[n]=dict(anims=anims,feet_y=(160+up*ppu)*.75,center_x=120,rel=S/(ppu*.75*cs),sheet=n)
+C=lambda att,fps=20,run=17: {'idle':A(12,12,True,'idle'),'run':A(12,run,True,'run'),att:A(14,fps,False,'attack')}
+for n,S,att,fps in(('paladin',36,'attack1',20),('rogue',37,'attack1',20),('archer',37,'shoot',18),('mage',37,'heal',17),('priest',37,'heal',17),('warlock',37,'heal',17),('treant',42,'attack',18)): ent(n,S,.55,C(att,fps))
+for n,S,cs,att in(('goblin_axe_warrior',40,.5,'attack1'),('goblin_shaman',37,.5,'attack1'),('goblin_boss',60,.58,'attack1')): ent(n,S,cs,C(att,20,19))
+ent('giant_rat',34,.5,{**C('attack1',20,20),'death':A(10,14,False,'death')})
+v={'idle':A(12,12,True,'idle'),'run':A(12,17,True,'run')}
+for t in('axe','hammer','knife','pickaxe'): v['idle_'+t]=v['idle']; v['run_'+t]=v['run']; v['interact_'+t]=A(14,15,True,{'axe':'attack','pickaxe':'hitpick'}.get(t,'hit'+t))
+for l in('wood','gold','stone','meat'): v['idle_'+l]=A(12,12,True,'idle'+l); v['run_'+l]=A(12,17,True,'run'+l)
+ent('villager',36,.5,v); json.dump(m,open(p,'w'),indent=1)

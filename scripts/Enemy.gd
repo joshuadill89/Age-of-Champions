@@ -555,7 +555,8 @@ func _setup_visual():
 
 	# the super-sized boss (D-025) needs its bar above the crown
 	var bar_w := 36.0 if enemy_type == EnemyType.GOBLIN_BOSS else 18.0 if is_rat() else 24.0
-	var bar_y := -74.0 if enemy_type == EnemyType.GOBLIN_BOSS else -32.0 if is_rat() else -44.0
+	var bar_y: float = {EnemyType.GOBLIN_BOSS: -100.0, EnemyType.GOBLIN_WARRIOR: -60.0, EnemyType.GOBLIN_SHAMAN: -66.0, EnemyType.GIANT_RAT: -32.0}.get(enemy_type, -50.0)
+	tap_height = maxf(16.0, -bar_y - 40.0)
 	health_bar_bg = ColorRect.new()
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.color = Color(0.15,0.15,0.15)
@@ -570,6 +571,9 @@ func _setup_visual():
 	health_bar.position = Vector2(-bar_w / 2.0, bar_y)
 	add_child(health_bar)
 	z_index = 55
+
+## How far up the body a tap still counts as a tap on this unit (GameManager._tap_distance).
+var tap_height := 16.0
 
 func _sprite_class_key() -> String:
 	match enemy_type:
