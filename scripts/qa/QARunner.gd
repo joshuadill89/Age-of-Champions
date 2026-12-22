@@ -7858,6 +7858,7 @@ func scenario_dot_kill_xp():
 	var tc := town_center()
 	tc.set_process(false)
 	var spot := walkable_spot(tc.global_position, 140, 300)
+	gm.fog_of_war.reveal_starting_area(spot, 16)  # no exploration XP (D-052) in the counts
 	var other = await _qa_ability_champion(spot + Vector2(-60, 20), Champion.ChampionClass.KNIGHT, "DPS")
 	for cfg in [[Champion.ChampionClass.WARLOCK, "void_bolt"], [Champion.ChampionClass.PALADIN, "solar_brand"],
 			[Champion.ChampionClass.ARCHER, "barbed_arrow"]]:
