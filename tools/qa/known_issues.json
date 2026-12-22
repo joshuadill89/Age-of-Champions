@@ -12,24 +12,6 @@
       "req": "REQ-CMB-05",
       "msg_contains": "swings are spaced by its attack interval",
       "issue": "#212"
-    },
-    {
-      "scenario": "walk_animations",
-      "req": "REQ-VIL-02",
-      "msg_contains": "villager going to a tree plays its walking animation",
-      "issue": "#251"
-    },
-    {
-      "scenario": "walk_animations",
-      "req": "REQ-VIL-03",
-      "msg_contains": "villager going to a building site plays its walking animation",
-      "issue": "#251"
-    },
-    {
-      "scenario": "walk_animations",
-      "req": "REQ-ENEMY-01",
-      "msg_contains": "goblin raider marching plays its walking animation",
-      "issue": "#251"
     }
   ],
   "script_errors": []
