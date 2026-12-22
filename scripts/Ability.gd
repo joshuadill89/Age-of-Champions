@@ -52,6 +52,7 @@ var current_cooldown: float = 0.0  # runtime countdown
 var target_type: TargetType = TargetType.SINGLE_ENEMY
 var effect_type: EffectType = EffectType.DAMAGE
 var base_value: float = 0.0       # damage / heal / shield amount
+var is_percent: bool = false      # DAMAGE: base_value is a share of the target's remaining health; HEAL: of its max health
 var duration: float = 0.0         # seconds for DoT / buff / CC
 var radius: float = 0.0           # AoE radius
 var stacks: int = 1               # max stack count
@@ -88,6 +89,11 @@ static func make(id_str: String, name: String, desc: String, lvl: int, cd: float
 	a.target_type = tt; a.effect_type = et
 	a.base_value = val; a.duration = dur; a.radius = rad
 	return a
+
+## The spec gives this ability as a fixed percentage of health: it doesn't grow with level (#236).
+func percent() -> Ability:
+	is_percent = true
+	return self
 
 # ── MAGE ──────────────────────────────────────────────────────────────────
 static func mage_dps_abilities() -> Array:
@@ -173,7 +179,7 @@ static func paladin_healer_abilities() -> Array:
 		make("shield_of_grace","Shield of Grace","Absorb shield + heal on break.",
 			7, 18.0, TargetType.SINGLE_ALLY, EffectType.SHIELD, 80.0, 0.0),
 		make("nova_of_life","Nova of Life","Instant 40% heal all nearby champions.",
-			10, 60.0, TargetType.CIRCLE_ALLY, EffectType.HEAL, 0.40, 0.0, 250.0),
+			10, 60.0, TargetType.CIRCLE_ALLY, EffectType.HEAL, 0.40, 0.0, 250.0).percent(),
 	]
 
 # ── PRIEST ────────────────────────────────────────────────────────────────
@@ -198,7 +204,7 @@ static func priest_dps_abilities() -> Array:
 		make("gaze_abyss","Gaze of the Abyss","4-second stun.",
 			3, 20.0, TargetType.SINGLE_ENEMY, EffectType.STUN, 0.0, 4.0),
 		make("eclipse_flare","Eclipse Flare","Depletes 50% of enemy's remaining health.",
-			5, 10.0, TargetType.SINGLE_ENEMY, EffectType.DAMAGE, 0.50),
+			5, 10.0, TargetType.SINGLE_ENEMY, EffectType.DAMAGE, 0.50).percent(),
 		make("dark_matter","Dark Matter","AoE explosion on target death.",
 			7, 20.0, TargetType.CIRCLE_ENEMY, EffectType.DAMAGE, 65.0, 0.0, 150.0),
 		make("supernova","Supernova","Massive damage + 5s no spellcasting.",

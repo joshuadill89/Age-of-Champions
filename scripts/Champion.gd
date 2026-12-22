@@ -492,13 +492,18 @@ func _use_ability(ab: Object, primary_target: Node):
 
 	match ab.effect_type:
 		Ability.EffectType.DAMAGE:
-			if ab.radius > 0:
+			if ab.is_percent:
+				if is_instance_valid(primary_target):
+					combat_manager.resolve_percent_attack(self, primary_target, ab.base_value)
+			elif ab.radius > 0:
 				_aoe_damage(primary_target.global_position if is_instance_valid(primary_target) else global_position, ab.radius, val)
 			else:
 				if is_instance_valid(primary_target):
 					_hit(primary_target, val, crit_bonus + 0.05)
 		Ability.EffectType.HEAL:
-			if ab.radius > 0:
+			if ab.is_percent:
+				_aoe_heal_percent(global_position, ab.radius, ab.base_value)
+			elif ab.radius > 0:
 				_aoe_heal(global_position, ab.radius, val)
 			else:
 				if is_instance_valid(primary_target):
@@ -579,6 +584,13 @@ func _aoe_heal(center: Vector2, radius: float, amount: float):
 		if not is_instance_valid(ally): continue
 		if ally.global_position.distance_to(center) <= radius:
 			combat_manager.resolve_heal(self, ally, amount)
+
+## Nova of Life (REQ-ABL-PALADIN-HEALER-L10): heals nearby champions, not villagers, by a share of their own max health.
+func _aoe_heal_percent(center: Vector2, radius: float, fraction: float):
+	for ally in get_tree().get_nodes_in_group("champions"):
+		if not is_instance_valid(ally): continue
+		if ally.global_position.distance_to(center) <= radius:
+			combat_manager.resolve_heal(self, ally, ally.max_health * fraction)
 
 func _attempt_revive():
 	for grave in get_tree().get_nodes_in_group("graves"):
