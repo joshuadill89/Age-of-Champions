@@ -671,7 +671,7 @@ func _place_resource_deposit(x: int, y: int, res_type: String):
 			rock.centered = false
 			rock.scale = Vector2(sc, sc)
 			rock.position = spots[i] + Vector2(-region.size.x * sc * 0.5, -region.size.y * sc + 4.0)
-			rock.z_index = int(spots[i].y)
+			rock.z_index = signi(int(spots[i].y))  # back, middle, front; never under the ground tiles (#240)
 			deposit.add_child(rock)
 	else:
 		# Fallback: simple coloured diamond

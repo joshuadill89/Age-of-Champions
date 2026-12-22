@@ -33,6 +33,7 @@ var trained_count: int = 0  # For military buildings - champions trained so far
 
 # REQ-BLD-04/05/06 (D-017): timed upgrades, no villagers needed.
 const MAX_LEVEL := 3
+const MapGeneratorScript = preload("res://scripts/MapGenerator.gd")
 ## Name labels draw this far above their building, so units (z up to ~y/10 + 50, about 320 on the 80x80 map, D-049)
 ## never cover them (#195). FogOfWar._shade_building_names then raises each name above the fog and shades it by its
 ## building's own tile: readable in vision, greyed while only explored, hidden while unexplored (#211, D-044).
@@ -77,7 +78,18 @@ func _ready():
 	add_to_group("player_buildings")
 	_add_to_type_groups()
 	_setup_visual()
-	z_index = 60
+	set_notify_local_transform(true)
+	z_index = ground_depth(position.y)
+
+func _notification(what):
+	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+		z_index = ground_depth(position.y)
+
+## Depth of a building (also the goblin hall and huts) standing at world `y` (#240). Ground tiles draw at z = tile x + y
+## and trees 1-2 above their tile, so a fixed depth put buildings under the ground on the lower part of the map.
+## +4 clears the tiles under the building's base; trees standing further in front still draw over it.
+static func ground_depth(y: float) -> int:
+	return roundi(y * 2.0 / MapGeneratorScript.TILE_HEIGHT) + 4
 
 func _add_to_type_groups():
 	match building_type:
