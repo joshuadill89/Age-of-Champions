@@ -57,6 +57,8 @@ signal game_over(player_won: bool)
 func initialize(main: Node2D):
 	main_scene = main
 	_load_data = SaveGame.pending
+	if not _load_data.is_empty():
+		Faction.select(str(_load_data.get("faction", Faction.DEFAULT)))  # before the map is generated (#228)
 	SaveGame.pending = {}
 	map_seed = int(_load_data["map_seed"]) if not _load_data.is_empty() else randi()
 	seed(map_seed)
@@ -214,6 +216,7 @@ func _place_goblin_base(target_tile: Vector2i) -> Node:
 	goblin_base.base_destroyed.connect(_on_enemy_base_destroyed)
 	main_scene.get_buildings_layer().add_child(goblin_base)
 	goblin_base.global_position = base_pos
+	map_generator.clear_plants(target_tile, 2)
 	# Mark a small footprint (3x3) as unwalkable around the base
 	for fx in range(-1, 2):
 		for fy in range(-1, 2):
@@ -226,18 +229,31 @@ func _place_goblin_base(target_tile: Vector2i) -> Node:
 # Tile offsets (from the hall's tile) tried in order for the 3 huts around it (D-024).
 const HUT_OFFSETS := [Vector2i(3, -1), Vector2i(-1, 3), Vector2i(-3, -2), Vector2i(2, 3), Vector2i(-3, 1),
 	Vector2i(1, -3), Vector2i(3, 2), Vector2i(-2, -3), Vector2i(4, 0), Vector2i(0, 4), Vector2i(-4, 0), Vector2i(0, -4)]
+## The bases of the other maps are bigger (D-051): their huts stay out from behind them, where they couldn't be tapped.
+const HUT_OFFSETS_BIG := [Vector2i(4, -2), Vector2i(-2, 4), Vector2i(-5, 1), Vector2i(1, -5), Vector2i(2, 4), Vector2i(4, 2),
+	Vector2i(5, -1), Vector2i(-1, 5), Vector2i(-4, 3), Vector2i(3, -4), Vector2i(4, 4)]
 const HUT_COUNT := 3
 
 func _place_goblin_huts(base_tile: Vector2i):
 	var placed := 0
-	for off in HUT_OFFSETS:
+	for off in (HUT_OFFSETS if Faction.current == Faction.DEFAULT else HUT_OFFSETS_BIG):
 		if placed >= HUT_COUNT:
 			break
 		var t: Vector2i = base_tile + off
 		if t.x < 1 or t.y < 1 or t.x >= MAP_WIDTH - 1 or t.y >= MAP_HEIGHT - 1 or not map_generator.is_walkable(t):
 			continue
+		if Faction.current != Faction.DEFAULT and _near_deposit(t):
+			continue
 		_place_goblin_hut(map_generator.tile_to_world(t))
 		placed += 1
+
+## A gold or stone deposit close enough to `t` to cover a hut there.
+func _near_deposit(t: Vector2i) -> bool:
+	for n in map_generator.resource_nodes:
+		if _alive(n) and not n.is_animal and n.resource_type in [ResourceNode.Type.GOLD, ResourceNode.Type.STONE] \
+				and map_generator.tile_to_world(t).distance_to(n.global_position) < 100.0:
+			return true
+	return false
 
 func _place_goblin_hut(pos: Vector2, outpost: Node = null) -> Node:
 	var hut = load("res://scripts/GoblinHut.gd").new()
@@ -342,7 +358,7 @@ func _create_outpost(i: int, center: Vector2) -> Node:
 
 func _spawn_outpost_guard(op: Node, post: Vector2) -> Node:
 	var e = Enemy.new()
-	e.enemy_type = Enemy.EnemyType.GOBLIN
+	e.enemy_type = Faction.data()["grunt"]
 	main_scene.get_units_layer().add_child(e)
 	e.global_position = post
 	e.make_guard(post)
@@ -500,7 +516,7 @@ func check_win_condition():
 		if not b.is_in_group("outpost_huts"):
 			return
 	for e in get_tree().get_nodes_in_group("enemy_units"):
-		if e.get("enemy_type") == Enemy.EnemyType.GOBLIN_BOSS:
+		if e.is_boss():
 			return
 	game_won = true
 	pause_game()  # #215: a finished game stays paused behind the Victory/Defeat screen
@@ -1103,6 +1119,7 @@ func build_save_data() -> Dictionary:
 			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target), "guard": en.is_guard,  # raiders mid-fight keep raiding
 			"attack_timer": en.attack_timer})  # attack cooldown, so a load doesn't grant a free hit (#84)
 	d["enemies"] = enemies
+	d["faction"] = Faction.current
 
 	for base in get_tree().get_nodes_in_group("enemy_base"):
 		if _alive(base) and not base.is_destroyed:
@@ -1228,7 +1245,7 @@ func _restore_game(d: Dictionary):
 			_place_goblin_huts(map_generator.world_to_tile(pos))
 			var has_boss := false
 			for e in d.get("enemies", []):
-				if int(e.get("type", 0)) == Enemy.EnemyType.GOBLIN_BOSS:
+				if int(e.get("type", 0)) == int(Faction.data()["boss"]):
 					has_boss = true
 			base.spawn_garrison(not has_boss)
 

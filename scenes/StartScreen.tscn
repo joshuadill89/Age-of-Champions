@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/StartScreen.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://fw58kpb1fo6j" path="res://assets/icon/adaptive_foreground_432.png" id="2"]
-[ext_resource type="Texture2D" uid="uid://di3d0xirocfb" path="res://assets/sprites/buildings/player/castle.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/title_castle.png" id="3"]
 
 [sub_resource type="Gradient" id="sky_gradient"]
 offsets = PackedFloat32Array(0, 1)
@@ -74,7 +74,6 @@ grow_horizontal = 2
 color = Color(0.31, 0.5, 0.204, 1)
 
 [node name="Castle" type="TextureRect" parent="."]
-texture_filter = 1
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
@@ -87,6 +86,8 @@ offset_right = 160.0
 offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 0
+expand_mode = 1
+stretch_mode = 5
 texture = ExtResource("3")
 
 [node name="Center" type="CenterContainer" parent="."]

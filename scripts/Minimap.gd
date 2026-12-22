@@ -164,6 +164,13 @@ func _world_to_minimap(world_pos: Vector2) -> Vector2:
 	)
 
 func _get_tile_color(tile_type: int) -> Color:
+	var theme := Faction.data()
+	if theme.has("grass"):  # the other maps' own ground and water colours (#228)
+		var ground: Color = theme["grass"]
+		match tile_type:
+			1: return theme["water_b"]
+			2: return ground.darkened(0.35)
+		return ground
 	match tile_type:
 		0: return Color(0.44, 0.71, 0.20)
 		1: return Color(0.16, 0.52, 0.86)
