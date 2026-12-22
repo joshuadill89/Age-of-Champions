@@ -245,6 +245,22 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - **Each new enemy** has four regular units, a boss, a main base and huts. A save remembers its map; older saves are the green map.
   - **Not specified by the owner, starting values to tune:** the map names, and the units' stats (`Enemy.STATS`), set close to the goblins'.
 
+### D-052: Exploring gives about a quarter of the XP (owner, 2026-12-22, in chat)
+- **Decision:** champions gained XP too quickly from exploring. Owner: "Take the experience gained down a good amount, at least half if not more".
+  - **0.25 XP per newly revealed tile** (1 XP per 4 tiles; was 1 per tile) and **10 XP per new region** (was 25). Exploring a whole 80×80 map now pays about 1,800 XP instead of 7,000. Changes the numbers in D-047; its other rules stay. The exact values are starting values the owner can tune.
+
+### D-053: A building's whole picture reacts to taps (owner, 2026-12-22, in chat, [#253](https://github.com/joshuadill89/Age-of-Champions/issues/253))
+- **Decision:** option 1 (REQ-CORE-02). Tapping anywhere on a building's picture selects it. Units standing in front of it still win the tap.
+
+### D-054: Units in view stay bright up to the edge of the map (owner, 2026-12-22, in chat, [#252](https://github.com/joshuadill89/Age-of-Champions/issues/252))
+- **Decision:** option 1 (REQ-FLOW-04). The fog's edge fade lies only outside the map; everything in view is at full brightness up to the last tile.
+
+### D-055: Gold mines are shaded as a whole (owner, 2026-12-22, in chat, [#239](https://github.com/joshuadill89/Age-of-Champions/issues/239))
+- **Decision:** option 1 (REQ-FLOW-04). A mine is shaded by its own tile, like building names (D-044): fully bright in view, fully grey when only explored.
+
+### D-056: Damage over time earns kill XP only (owner, 2026-12-22, in chat, [#237](https://github.com/joshuadill89/Age-of-Champions/issues/237))
+- **Decision:** option 1 (REQ-CMB-03). A kill by damage over time pays its kill XP to the champion that caused it. The ticks themselves pay nothing.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

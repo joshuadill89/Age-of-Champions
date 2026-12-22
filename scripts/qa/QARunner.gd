@@ -3527,7 +3527,7 @@ func _qa_walk(c: Node, dest: Vector2, timeout := 90.0) -> bool:
 	return await wait_until(func(): return is_instance_valid(c) and c.global_position.distance_to(dest) < 40.0, timeout)
 
 func scenario_explore_xp_tiles():
-	## #226 (D-047), REQ-CMB-03 / REQ-FLOW-03: a champion earns 1 XP per tile its vision reveals first.
+	## #226 (D-047), REQ-CMB-03 / REQ-FLOW-03: a champion earns 0.25 XP (D-052) per tile its vision reveals first.
 	var tc = town_center()
 	var c = _qa_explorer(tc)
 	await frames(5)
@@ -3557,7 +3557,7 @@ func scenario_explore_xp_tiles():
 	var gained: float = c.role_xp[c.current_role] - xp0
 	check(revealed > 0, "REQ-FLOW-03", "walking into the fog reveals tiles (%d)" % revealed)
 	check(absf(gained - (revealed * gm.EXPLORE_TILE_XP + bonus)) < 0.01, "REQ-CMB-03",
-		"D-047: 1 XP per newly revealed tile (gained %.0f, %d tiles + %.0f region bonus)" % [gained, revealed, bonus])
+		"D-052: 0.25 XP per newly revealed tile (gained %.2f, %d tiles + %.0f region bonus)" % [gained, revealed, bonus])
 	# Grants go through grant_xp, so they level a champion up like any other XP.
 	var c2 = _qa_champion(c.global_position + Vector2(20, 0))
 	c2.role_xp[c2.current_role] = CombatManager.xp_needed_for_level(1) - 0.5
@@ -3571,7 +3571,7 @@ func scenario_explore_xp_tiles():
 	await snap("explore_xp_tiles")
 
 func scenario_explore_xp_region():
-	## #226 (D-047), REQ-CMB-03: the first champion into a region gets +25 XP once, with an info message.
+	## #226 (D-047), REQ-CMB-03: the first champion into a region gets +10 XP once, with an info message.
 	var tc = town_center()
 	var start_r: int = gm.region_at(tc.global_position)
 	check(gm.explored_regions.has(start_r) and gm.explored_regions.size() == 1, "REQ-CMB-03",
@@ -3588,21 +3588,21 @@ func scenario_explore_xp_region():
 	var regions0: int = gm.explored_regions.size()
 	var seen := [false]
 	var watch := func():
-		if ui.resource_msg_panel.visible and ui.resource_msg_label.text == "Region explored +25 XP":
+		if ui.resource_msg_panel.visible and ui.resource_msg_label.text == "Region explored +10 XP":
 			seen[0] = true
 	get_tree().process_frame.connect(watch)
 	var ok := await _qa_walk(c, dest)
 	get_tree().process_frame.disconnect(watch)
 	check(ok, "REQ-CMB-03", "the champion walks into region %d" % target_r)
 	check(gm.explored_regions.has(target_r), "REQ-CMB-03", "D-047: region %d is marked explored" % target_r)
-	check(seen[0], "REQ-CMB-03", "D-047: the message 'Region explored +25 XP' shows")
+	check(seen[0], "REQ-CMB-03", "D-047: the message 'Region explored +10 XP' shows")
 	check(ui.resource_msg_label.get_theme_color("font_color") == ui.MSG_INFO_TEXT, "REQ-CORE-02", "the message is in the info style, not the error style")
 	await snap("explore_xp_region")
 	var new_regions: int = gm.explored_regions.size() - regions0
 	var revealed: int = hidden0 - _qa_hidden_tiles()
 	var gained: float = c.role_xp[c.current_role] - xp0
-	check(new_regions >= 1 and absf(gained - (revealed + 25.0 * new_regions)) < 0.01, "REQ-CMB-03",
-		"D-047: +25 XP per region entered on top of tile XP (gained %.0f, %d tiles, %d regions)" % [gained, revealed, new_regions])
+	check(new_regions >= 1 and absf(gained - (revealed * 0.25 + 10.0 * new_regions)) < 0.01, "REQ-CMB-03",
+		"D-047: +10 XP per region entered on top of tile XP (gained %.2f, %d tiles, %d regions)" % [gained, revealed, new_regions])
 	# Back home and in again: tiles are explored and the region is paid, so nothing more.
 	var home := walkable_spot(tc.global_position, 70, 160)
 	await _qa_walk(c, home)
@@ -3612,8 +3612,8 @@ func scenario_explore_xp_region():
 	await _qa_walk(c, dest)
 	var gained2: float = c.role_xp[c.current_role] - xp1
 	var revealed2: int = hidden1 - _qa_hidden_tiles()
-	check(gm.explored_regions.size() == regions1 and absf(gained2 - revealed2) < 0.01, "REQ-CMB-03",
-		"D-047: entering a region again pays no second bonus (gained %.0f for %d new tiles)" % [gained2, revealed2])
+	check(gm.explored_regions.size() == regions1 and absf(gained2 - revealed2 * 0.25) < 0.01, "REQ-CMB-03",
+		"D-047: entering a region again pays no second bonus (gained %.2f for %d new tiles)" % [gained2, revealed2])
 	# A second champion entering the same region gets no bonus either.
 	var c2 = _qa_champion(walkable_spot(tc.global_position, 200, 300))
 	c2.role_levels[c2.current_role] = 10
@@ -3636,8 +3636,8 @@ func scenario_explore_xp_region():
 	var revealed3: int = hidden2 - _qa_hidden_tiles()
 	var g2: float = c2.role_xp[c2.current_role] - xp2
 	var g1: float = c.role_xp[c.current_role] - xp2c
-	check(gm.explored_regions.size() == regions2 and absf(g1 + g2 - revealed3) < 0.01, "REQ-CMB-03",
-		"D-047: only the first champion into a region gets the bonus (champions gained %.0f + %.0f for %d new tiles)" % [g2, g1, revealed3])
+	check(gm.explored_regions.size() == regions2 and absf(g1 + g2 - revealed3 * 0.25) < 0.01, "REQ-CMB-03",
+		"D-047: only the first champion into a region gets the bonus (champions gained %.2f + %.2f for %d new tiles)" % [g2, g1, revealed3])
 
 func scenario_explore_xp_villager():
 	## #226 (D-047): villagers and buildings revealing tiles give nothing; a champion elsewhere gets none of it.
@@ -3725,8 +3725,8 @@ func scenario_explore_xp_save_load():
 	await frames(3)
 	var revealed: int = hidden1 - _qa_hidden_tiles()
 	var gained: float = c2.role_xp[c2.current_role] - xp1
-	check(absf(gained - revealed) < 0.01 and gm.explored_regions.size() == regions_after.size(), "REQ-CMB-03",
-		"D-047: after a load, going back into the region pays no second bonus (gained %.0f for %d new tiles)" % [gained, revealed])
+	check(absf(gained - revealed * 0.25) < 0.01 and gm.explored_regions.size() == regions_after.size(), "REQ-CMB-03",
+		"D-047: after a load, going back into the region pays no second bonus (gained %.2f for %d new tiles)" % [gained, revealed])
 	await snap("explore_xp_save_load")
 
 ## #77 (REQ-RES-02/03, D-019, D-022): animals on the map; a tapped animal is hunted, then its carcass gathered.
