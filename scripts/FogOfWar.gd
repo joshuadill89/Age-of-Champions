@@ -27,6 +27,9 @@ var _shown_state: Array = []
 ## Goes up whenever a fog tile is drawn differently (the minimap redraws its terrain only then).
 var visual_version: int = 0
 var _deco_count := -1
+## #226: how many hidden (never explored) tiles each vision source revealed in the last update_vision, in the order
+## the sources were given. A tile counts for the first source that reaches it. Counted while revealing, so free.
+var last_revealed: PackedInt32Array = PackedInt32Array()
 var _gold_count := -1
 
 # Full screen black overlay for areas outside the map
@@ -99,12 +102,18 @@ func update_vision(vision_sources: Array):
 	if _cover.size() != map_width * map_height:
 		_cover.resize(map_width * map_height)
 		_cover.fill(0)
+	last_revealed.resize(vision_sources.size())
+	last_revealed.fill(0)
 	var now := {}
-	for source in vision_sources:
+	var first := {}  # key -> the first source with that disk, credited with the hidden tiles it reveals (#226)
+	for i in vision_sources.size():
+		var source = vision_sources[i]
 		var tile = _world_to_tile(source.pos)
 		var radius_tiles = int(source.radius / (TILE_WIDTH / 2.0))
 		var key := Vector3i(tile.x, tile.y, radius_tiles)
 		now[key] = int(now.get(key, 0)) + 1
+		if not first.has(key):
+			first[key] = i
 	# Tiles revealed without a source (the starting area) only stay visible while a source covers them.
 	for idx in _loose_visible:
 		_dirty.append(idx)
@@ -118,13 +127,15 @@ func update_vision(vision_sources: Array):
 	for key in now:
 		var added: int = int(now[key]) - int(_sources.get(key, 0))
 		if added > 0:
-			_cover_disk(key, added)
+			last_revealed[first[key]] = _cover_disk(key, added)
 	_sources = now
 	_update_fog_visuals()
 
 ## Adds `delta` coverings to every map tile in the disk `key` (tile x, tile y, radius); a tile whose count goes from
-## zero becomes visible, one whose count drops to zero becomes explored.
-func _cover_disk(key: Vector3i, delta: int):
+## zero becomes visible, one whose count drops to zero becomes explored. Returns how many of the tiles were hidden
+## (never explored) before (#226: exploration XP).
+func _cover_disk(key: Vector3i, delta: int) -> int:
+	var newly := 0
 	var offs := _disk(key.z)
 	var i := 0
 	while i < offs.size():
@@ -138,11 +149,14 @@ func _cover_disk(key: Vector3i, delta: int):
 		var after := before + delta
 		_cover[idx] = after
 		if before == 0 and after > 0:
+			if fog_state[tx][ty] == FOG_HIDDEN:
+				newly += 1
 			fog_state[tx][ty] = FOG_VISIBLE
 			_dirty.append(idx)
 		elif before > 0 and after == 0:
 			fog_state[tx][ty] = FOG_EXPLORED
 			_dirty.append(idx)
+	return newly
 
 ## The (dx, dy) offsets within `radius` tiles (dx^2 + dy^2 <= radius^2), as flat pairs.
 func _disk(radius: int) -> PackedInt32Array:

@@ -213,6 +213,12 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - It shows whenever units or a building are selected, in the parchment button style, at least 48 px (D-015), and never covers another panel button: beside the top-right corner of the info panel (one unit or building), or above the right end of the bottom group bar (several units).
   - A tap on empty ground with units selected **stays a move order**.
 
+### D-047: Champions earn XP for exploring (owner, 2026-12-21, in chat, [#226](https://github.com/joshuadill89/Age-of-Champions/issues/226))
+- **Decision:** a faster XP source than the goblin waves (REQ-CMB-03, REQ-FLOW-03). Owner: "Champions should also get experience for exploring unexplored parts of the map."
+  - **1 XP per newly revealed tile**, to the champion whose vision reveals it first. Tiles explored at game start give nothing, and villagers and buildings revealing tiles give nothing (a tile a champion and a villager reveal at the same moment goes to the champion).
+  - The map splits into a **5×5 grid of regions**, sized from the map (16×16 tiles on an 80×80 map). The first champion to enter a region gets a **25 XP** bonus and the info message "Region explored +25 XP". The starting region doesn't count.
+  - XP goes through the normal path (Role XP, levelling). Explored tiles and entered regions are saved, so nothing is paid twice after a load.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
