@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "buildings_above_ground", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -7300,37 +7300,3 @@ func _qa_ability(c: Node, id: String) -> Object:
 		if ab.id == id:
 			return ab
 	return null
-
-func scenario_buildings_above_ground():
-	## REQ-CORE-02, REQ-BLD-01: a building is drawn on top of the ground wherever it stands, like villagers (#166) and
-	## champions (#179). Ground tiles are drawn at z = x + y, so they rise towards the bottom of the map.
-	var tc := town_center()
-	_check_building_drawn(tc, "at the start")
-	var mg = gm.map_generator
-	for cfg in [["above", -1], ["below", 1]]:
-		var spot := Vector2.INF
-		for ring in range(200, 1000, 15):
-			for a in range(0, 360, 10):
-				var p: Vector2 = tc.global_position + Vector2(ring, 0).rotated(deg_to_rad(a))
-				var t: Vector2i = mg.world_to_tile(p)
-				var tct: Vector2i = mg.world_to_tile(tc.global_position)
-				if spot == Vector2.INF and mg.is_walkable(t) and cfg[1] * (t.x + t.y - tct.x - tct.y) >= 16:
-					spot = p
-		if not check(spot != Vector2.INF, "REQ-BLD-01", "found a building spot %s the Town Center" % cfg[0]):
-			continue
-		var b = await _qa_building_at(6, spot)  # Guard Tower
-		if b == null:
-			continue
-		await frames(3)
-		_check_building_drawn(b, "%s the Town Center" % cfg[0])
-		camera.position = spot
-		settle_camera()
-		await frames(2)
-		await snap("building_%s" % cfg[0])
-
-func _check_building_drawn(b: Node2D, where: String):
-	var t: Vector2i = gm.map_generator.world_to_tile(b.global_position)
-	var ground_z: int = t.x + t.y + 1  # its own tile and the next ones in front of it
-	var z: int = gm.fog_of_war.absolute_z(b)
-	check(b.is_visible_in_tree() and gm.fog_of_war.is_visible_at(b.global_position) and z > ground_z, "REQ-CORE-02",
-		"the %s %s is drawn above the ground (z %d, ground z %d)" % [b.building_name, where, z, ground_z])

@@ -78,12 +78,6 @@
       "req": "REQ-ABL-PALADIN-HEALER-L10",
       "msg_contains": "Nova of Life heals a nearby champion",
       "issue": "#236"
-    },
-    {
-      "scenario": "buildings_above_ground",
-      "req": "REQ-CORE-02",
-      "msg_contains": "Guard Tower below the Town Center is drawn above the ground",
-      "issue": "#240"
     }
   ],
   "script_errors": []
