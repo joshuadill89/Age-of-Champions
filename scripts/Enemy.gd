@@ -363,11 +363,15 @@ func apply_fear(duration: float):
 	fear_timer = duration
 	waypoints.clear()
 
-func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int):
+## `source`: the champion that caused it. It gets the kill XP when a tick kills; the ticks themselves pay nothing (D-056).
+func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int, source: Node = null):
+	var source_id := source.get_instance_id() if source != null else 0  # the champion may be gone by the last tick
 	for i in range(int(duration)):
 		get_tree().create_timer(float(i) + 1.0, false).timeout.connect(func():
 			if is_instance_valid(self) and state != State.DEAD:
 				take_damage(damage_per_tick, null)
+				if state == State.DEAD and combat_manager and is_instance_id_valid(source_id):
+					combat_manager.resolve_kill_xp(instance_from_id(source_id), self)
 		)
 
 func set_march_target(target: Node):

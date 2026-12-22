@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -7759,7 +7759,7 @@ func scenario_rat_corpse_ignored():
 
 func scenario_ability_rules():
 	## REQ-CMB-03, D-048: a killing blow pays the kill XP whichever ability lands it (a hit is worth XP_HIT, a rat's
-	## kill 15 more). Only abilities whose own hit kills are tested, not damage over time.
+	## kill 15 more). Kills by damage over time: scenario dot_kill_xp.
 	## REQ-ABL-PRIEST-DPS-L5 / REQ-ABL-PALADIN-HEALER-L10: abilities given as a percentage of health use the percentage.
 	var tc := town_center()
 	tc.set_process(false)
@@ -7847,6 +7847,69 @@ func scenario_ability_rules():
 		c.queue_free()
 		gm.update_population(-1)
 	vil.set_process(true)
+	tc.set_process(true)
+
+func scenario_dot_kill_xp():
+	## D-056 (#237), REQ-CMB-03: a kill by damage over time pays its kill XP, once, to the champion that caused it. The
+	## ticks themselves pay nothing.
+	var tc := town_center()
+	tc.set_process(false)
+	var spot := walkable_spot(tc.global_position, 140, 300)
+	var other = await _qa_ability_champion(spot + Vector2(-60, 20), Champion.ChampionClass.KNIGHT, "DPS")
+	for cfg in [[Champion.ChampionClass.WARLOCK, "void_bolt"], [Champion.ChampionClass.PALADIN, "solar_brand"],
+			[Champion.ChampionClass.ARCHER, "barbed_arrow"]]:
+		var c = await _qa_ability_champion(spot, cfg[0], "DPS")
+		var ab = _qa_ability(c, cfg[1])
+		if not check(ab != null, "REQ-CMB-03", "%s has %s" % [c.unit_name, cfg[1]]):
+			continue
+		# A target that survives: no XP for the ticks.
+		var g = _qa_dummy_goblin(spot + Vector2(50, 10))
+		await frames(2)
+		var hp0: float = g.health
+		c._use_ability(ab, g)
+		var t0: float = gm.game_time
+		await wait_game_since(t0, ab.duration + 0.5)
+		check(g.health < hp0 and c.role_xp["DPS"] == 0.0, "D-056",
+			"%s: the ticks pay nothing (%.0f damage, %.0f XP)" % [ab.display_name, hp0 - g.health, c.role_xp["DPS"]])
+		g.queue_free()
+		# A rat dies on the first tick, a goblin on the second.
+		for type in [Enemy.EnemyType.GIANT_RAT, Enemy.EnemyType.GOBLIN]:
+			var rat: bool = type == Enemy.EnemyType.GIANT_RAT
+			var e = _qa_rat(spot + Vector2(50, 10)) if rat else _qa_dummy_goblin(spot + Vector2(50, 10))
+			e.set_process(false)  # a target dummy
+			await frames(2)
+			var xp0: float = c.role_xp["DPS"]
+			c._use_ability(ab, e)
+			if not rat:
+				await wait_until(func(): return e.health < 100000.0, 5.0)
+				e.health = 1.0
+			var died := [false]
+			e.died.connect(func(_n): died[0] = true)
+			await wait_until(func(): return died[0], 5.0)
+			var kill_xp: float = 15.0 if rat else 25.0
+			t0 = gm.game_time
+			await wait_game_since(t0, ab.duration)  # the remaining ticks must not pay again
+			check(died[0] and absf(c.role_xp["DPS"] - xp0 - kill_xp) < 0.01, "D-056",
+				"%s's %s kills a %s: +%.0f XP (expected %.0f)" % [c.unit_name, ab.display_name, "rat" if rat else "goblin", c.role_xp["DPS"] - xp0, kill_xp])
+			if is_instance_valid(e):
+				e.queue_free()
+		c.queue_free()
+		gm.update_population(-1)
+		await frames(3)
+	check(other.role_xp["DPS"] == 0.0, "D-056", "a champion standing by gets nothing (%.0f XP)" % other.role_xp["DPS"])
+
+	# The champion is gone before the tick lands: the enemy still dies, without an error.
+	var w = await _qa_ability_champion(spot, Champion.ChampionClass.WARLOCK, "DPS")
+	var r = _qa_rat(spot + Vector2(50, 10))
+	r.set_process(false)
+	await frames(2)
+	w._use_ability(_qa_ability(w, "void_bolt"), r)
+	w.queue_free()
+	gm.update_population(-1)
+	var ok := await wait_until(func(): return not is_instance_valid(r) or r.state == Enemy.State.DEAD, 5.0)
+	check(ok, "D-056", "the tick still kills after its champion is gone")
+	other.queue_free()
+	gm.update_population(-1)
 	tc.set_process(true)
 
 ## A champion (level 10 by default) that doesn't act on its own: the scenario casts its abilities with _use_ability().
