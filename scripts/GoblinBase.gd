@@ -25,8 +25,6 @@ var health_bar_bg: ColorRect = null
 var fire_node: Node2D        = null
 var sprite_view: BuildingSpriteView = null
 
-const HALL_SCALE := 0.55
-
 # References
 var game_manager: Node  = null
 var spawn_layer: Node2D = null
@@ -34,6 +32,7 @@ var spawn_layer: Node2D = null
 signal base_destroyed()
 
 func _ready():
+	unit_name = Faction.data()["base"]
 	add_to_group("enemy_buildings")
 	add_to_group("enemy_base")
 	game_manager = get_node_or_null("/root/Main/GameManager")
@@ -73,15 +72,7 @@ func _spawn_wave():
 
 	for i in range(spawn_count):
 		var e = Enemy.new()
-		# Wave composition scales up over time
-		if wave_number <= 2:
-			e.enemy_type = 0  # GOBLIN
-		elif wave_number <= 5:
-			e.enemy_type = 1 if (i % 3 == 0) else 0  # mix warriors
-		else:
-			if i == 0:   e.enemy_type = 2  # Shaman
-			elif i <= 2: e.enemy_type = 1  # Warriors
-			else:        e.enemy_type = 0  # Goblins
+		e.enemy_type = Faction.raider(wave_number, i)  # the mix scales up over time
 
 		var angle = (float(i) / float(spawn_count)) * TAU
 		var offset = Vector2(cos(angle), sin(angle)) * (60.0 + randf() * 40.0)
@@ -120,7 +111,7 @@ func spawn_garrison(include_boss: bool = true):
 	for i in range(GUARD_COUNT + (1 if include_boss else 0)):
 		var boss := i == GUARD_COUNT
 		var e = Enemy.new()
-		e.enemy_type = 3 if boss else 0  # GOBLIN_BOSS / GOBLIN
+		e.enemy_type = Faction.data()["boss" if boss else "grunt"]
 		var angle = (float(i) / float(GUARD_COUNT)) * TAU + 0.3
 		var post = _walkable_near(mg, global_position + Vector2(cos(angle), sin(angle) * 0.5) * (75.0 if boss else 110.0))
 		parent.add_child(e)
@@ -174,7 +165,7 @@ func _setup_visual():
 	var view := BuildingSpriteView.new()
 	add_child(view)
 	sprite_view = view
-	view.setup_file("res://assets/sprites/buildings/enemy/goblin_hall.png", HALL_SCALE)
+	view.setup_hq(Faction.data()["base_art"], 0.95)
 
 	# Health bar (larger for base)
 	health_bar_bg = ColorRect.new()
@@ -192,7 +183,7 @@ func _setup_visual():
 
 	# Fortress name label
 	var lbl = Label.new()
-	lbl.text = "Goblin Hall"
+	lbl.text = unit_name
 	lbl.name = "NameLabel"
 	lbl.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
 	lbl.theme_type_variation = &"WorldLabel"  # outlined over the map, 12 px (#186, #195)

@@ -238,6 +238,13 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-050: Goblin outposts are optional for winning (owner, 2026-12-22, in chat, [#224](https://github.com/joshuadill89/Age-of-Champions/issues/224))
 - **Decision:** the player wins once the goblin base (the Goblin Hall and its huts) and the boss are destroyed. Outpost huts and guards don't have to be destroyed; clearing one still pays its loot (D-049). Updates D-007 and REQ-FLOW-02. Owner: "Yes, make outposts optional".
 
+### D-051: Five maps, each with its own enemy (owner, 2026-12-22, in chat, [#228](https://github.com/joshuadill89/Age-of-Champions/issues/228))
+- **Decision:** New Game asks which map to play. Each map has exactly one enemy for now. Owner: "you'll need to add an option on the start page to select your map and enemy. Each enemy should be linked and available with one map only for now".
+  - **Maps:** Greenwood (goblins), Gravemire (zombies), Sunscar Canyon (minotaurs), Serpent Jungle (lizardfolk), Ember Peaks (dragons).
+  - **Same rules on every map:** size, start, raids, base garrison, 3 outposts, loot and win condition. Only the look, the amount of water and rock, and the enemy differ.
+  - **Each new enemy** has four regular units, a boss, a main base and huts. A save remembers its map; older saves are the green map.
+  - **Not specified by the owner, starting values to tune:** the map names, and the units' stats (`Enemy.STATS`), set close to the goblins'.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
