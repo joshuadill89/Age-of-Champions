@@ -45,7 +45,7 @@ const PATROL_RADIUS: float  = 120.0
 const PATROL_WAIT: float    = 2.5
 var patrol_radius: float    = PATROL_RADIUS
 
-# Giant forest rats (#227, D-047): about a quarter of a goblin, roam near forests (RatSpawner.gd sends packs).
+# Giant forest rats (#227, D-048): about a quarter of a goblin, roam near forests (RatSpawner.gd sends packs).
 const RAT_MAX_HEALTH: float    = 11.0   # goblin 45
 const RAT_DAMAGE: float        = 2.0    # goblin 8
 const RAT_KILL_XP: float       = 15.0

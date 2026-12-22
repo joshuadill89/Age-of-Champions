@@ -1,6 +1,6 @@
 extends Node
 class_name RatSpawner
-## Giant forest rats (#227, D-047): every 30-45 s a pack of 2-3 rats appears next to a forest tree outside the
+## Giant forest rats (#227, D-048): every 30-45 s a pack of 2-3 rats appears next to a forest tree outside the
 ## player's vision, as long as fewer than MAX_LIVE rats are alive. Most packs roam around their forest; some
 ## raid the player's base and roam there instead, biting villagers they meet. Rat stats are in Enemy.gd (RAT_*).
 ## GameManager creates this node, saves `timer` and restores it on load (the rats themselves are saved as enemies).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Giant forest rat sprite sheets (issue #227, D-047).
+"""Giant forest rat sprite sheets (issue #227, D-048).
 
 Same method and style as tools/art/make_goblins.py (192 px frames, feet at y=136, 1 px navy outline,
 light from the upper left). The rat faces right like the goblins; the game flips it for left.

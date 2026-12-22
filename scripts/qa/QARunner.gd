@@ -6645,7 +6645,7 @@ func scenario_game_over_ends_build_placement():
 	check(find_button("New Game") != null, "REQ-CORE-02", "Defeat screen still offers New Game")
 
 # ─────────────────────────────────────────────────────────────────────────
-#  Giant forest rats (#227, D-047)
+#  Giant forest rats (#227, D-048)
 # ─────────────────────────────────────────────────────────────────────────
 ## Rat packs spawn on their own every 30-45 s. Scenarios that don't test rats turn the spawner off so a pack
 ## can't wander into what they measure; the rat scenarios and the monkey keep it on.
@@ -6671,11 +6671,11 @@ func _nearest_tree_dist(p: Vector2) -> float:
 	return best
 
 func scenario_rat_spawn():
-	## D-047: a pack of 2-3 rats appears next to a forest, outside the player's vision, every 30-45 s.
+	## D-048: a pack of 2-3 rats appears next to a forest, outside the player's vision, every 30-45 s.
 	var rs = gm.rat_spawner
-	check(rs != null and rs.timer >= RatSpawner.INTERVAL_MIN - 1.0 and rs.timer <= RatSpawner.INTERVAL_MAX, "D-047",
+	check(rs != null and rs.timer >= RatSpawner.INTERVAL_MIN - 1.0 and rs.timer <= RatSpawner.INTERVAL_MAX, "D-048",
 		"first pack is due 30-45 s into the game (%.1f s left)" % (rs.timer if rs else -1.0))
-	check(_rats().is_empty(), "D-047", "no rats at the start")
+	check(_rats().is_empty(), "D-048", "no rats at the start")
 	var got: Array = []
 	var spots: Array = []   # [position at spawn, out of sight then]
 	rs.pack_spawned.connect(func(rats, _raid):
@@ -6684,13 +6684,13 @@ func scenario_rat_spawn():
 			spots.append([r.global_position, not gm.fog_of_war.is_visible_at(r.global_position)]))
 	rs.timer = 1.0  # let the timer run out instead of waiting 30 s
 	var ok := await wait_until(func(): return not got.is_empty(), 10.0)
-	check(ok and got.size() >= RatSpawner.PACK_MIN and got.size() <= RatSpawner.PACK_MAX, "D-047",
+	check(ok and got.size() >= RatSpawner.PACK_MIN and got.size() <= RatSpawner.PACK_MAX, "D-048",
 		"the timer spawns a pack of 2-3 rats (%d)" % got.size())
-	check(rs.timer >= RatSpawner.INTERVAL_MIN - 2.0 and rs.timer <= RatSpawner.INTERVAL_MAX, "D-047",
+	check(rs.timer >= RatSpawner.INTERVAL_MIN - 2.0 and rs.timer <= RatSpawner.INTERVAL_MAX, "D-048",
 		"next pack due in 30-45 s (%.1f s)" % rs.timer)
 	var dists: Array = spots.map(func(sp): return int(_nearest_tree_dist(sp[0])))
-	check(not spots.is_empty() and dists.all(func(d): return d <= 110), "D-047", "every rat starts next to a forest tree (%s px)" % [dists])
-	check(not spots.is_empty() and spots.all(func(sp): return sp[1]), "D-047", "rats appear outside the player's vision")
+	check(not spots.is_empty() and dists.all(func(d): return d <= 110), "D-048", "every rat starts next to a forest tree (%s px)" % [dists])
+	check(not spots.is_empty() and spots.all(func(sp): return sp[1]), "D-048", "rats appear outside the player's vision")
 	await frames(2)
 	check(got.all(func(r): return not is_instance_valid(r) or not r.visible or gm.fog_of_war.is_visible_at(r.global_position)),
 		"REQ-FLOW-04", "rats in the fog are not drawn")
@@ -6703,15 +6703,15 @@ func scenario_rat_spawn():
 	if r0 and is_instance_valid(r0):
 		var hp_ratio: float = r0.max_health / gob.max_health
 		var dmg_ratio: float = r0.base_attack_damage / gob.base_attack_damage
-		check(hp_ratio > 0.2 and hp_ratio < 0.3 and dmg_ratio > 0.2 and dmg_ratio < 0.3, "D-047",
+		check(hp_ratio > 0.2 and hp_ratio < 0.3 and dmg_ratio > 0.2 and dmg_ratio < 0.3, "D-048",
 			"a rat has about 1/4 of a goblin's health (%.0f vs %.0f) and damage (%.0f vs %.0f)" % [r0.max_health, gob.max_health, r0.base_attack_damage, gob.base_attack_damage])
-		check(r0.kill_xp_value == 15.0 and r0.unit_name == "Giant Rat", "D-047", "a rat is worth 15 XP (%.0f)" % r0.kill_xp_value)
+		check(r0.kill_xp_value == 15.0 and r0.unit_name == "Giant Rat", "D-048", "a rat is worth 15 XP (%.0f)" % r0.kill_xp_value)
 		check(r0.sprite_view != null and r0.sprite_view.unit_class == "giant_rat" and r0.sprite_view.sprite_frames.has_animation("death"),
-			"D-047", "rats use the giant_rat sprites (idle/run/attack1/death)")
+			"D-048", "rats use the giant_rat sprites (idle/run/attack1/death)")
 	gob.queue_free()
 
 func scenario_rat_cap():
-	## D-047: at most 12 rats are alive at once; rats don't use up the goblin raid cap.
+	## D-048: at most 12 rats are alive at once; rats don't use up the goblin raid cap.
 	var rs = gm.rat_spawner
 	rs.enabled = false  # spawn by hand
 	var empty_calls := 0
@@ -6720,14 +6720,14 @@ func scenario_rat_cap():
 			empty_calls += 1
 		await frames(1)
 	var n := _rats().size()
-	check(n == RatSpawner.MAX_LIVE, "D-047", "rats stop at the cap of %d (%d alive after 10 packs)" % [RatSpawner.MAX_LIVE, n])
-	check(rs.spawn_pack(0).is_empty() and _rats().size() == RatSpawner.MAX_LIVE, "D-047", "no pack spawns while the cap is reached")
+	check(n == RatSpawner.MAX_LIVE, "D-048", "rats stop at the cap of %d (%d alive after 10 packs)" % [RatSpawner.MAX_LIVE, n])
+	check(rs.spawn_pack(0).is_empty() and _rats().size() == RatSpawner.MAX_LIVE, "D-048", "no pack spawns while the cap is reached")
 	# A dead rat frees a place
 	var r = _rats()[0]
 	r.take_damage(1000.0, null)
 	await frames(2)
-	check(_rats().size() == RatSpawner.MAX_LIVE - 1, "D-047", "a killed rat leaves the count (%d)" % _rats().size())
-	check(rs.spawn_pack(0).size() == 1, "D-047", "the next pack fills only the free place")
+	check(_rats().size() == RatSpawner.MAX_LIVE - 1, "D-048", "a killed rat leaves the count (%d)" % _rats().size())
+	check(rs.spawn_pack(0).size() == 1, "D-048", "the next pack fills only the free place")
 	# The goblin base still sends its waves while 12 rats are alive (rats are not raiders).
 	var base = get_tree().get_nodes_in_group("enemy_base")[0]
 	var w0: int = base.wave_number
@@ -6735,33 +6735,33 @@ func scenario_rat_cap():
 	check(base.wave_number == w0 + 1, "REQ-ENEMY-01", "a goblin wave still spawns with %d rats alive" % _rats().size())
 
 func scenario_rat_raid():
-	## D-047: some packs raid the player's base; there they attack units, never buildings.
+	## D-048: some packs raid the player's base; there they attack units, never buildings.
 	var rs = gm.rat_spawner
 	rs.enabled = false
 	var tc := town_center()
 	var tc_hp: float = tc.health
 	var rats: Array = rs.spawn_pack(1)
-	check(not rats.is_empty(), "D-047", "a raiding pack spawned (%d rats)" % rats.size())
+	check(not rats.is_empty(), "D-048", "a raiding pack spawned (%d rats)" % rats.size())
 	if rats.is_empty():
 		return
-	check(rats.all(func(r): return not gm.fog_of_war.is_visible_at(r.global_position)), "D-047",
+	check(rats.all(func(r): return not gm.fog_of_war.is_visible_at(r.global_position)), "D-048",
 		"raiders start out of sight (%s px from the Town Center)" % [rats.map(func(r): return int(r.global_position.distance_to(tc.global_position)))])
-	check(rats.all(func(r): return r.patrol_origin.distance_to(tc.global_position) < RatSpawner.RAID_SPREAD + 64.0), "D-047",
+	check(rats.all(func(r): return r.patrol_origin.distance_to(tc.global_position) < RatSpawner.RAID_SPREAD + 64.0), "D-048",
 		"raiders head for the Town Center")
 	var arrived := await wait_until(func(): return rats.any(func(r): return is_instance_valid(r) and r.global_position.distance_to(tc.global_position) < 200.0), 90.0)
-	check(arrived, "D-047", "a raiding rat reaches the base (closest %s px)" % [rats.filter(func(r): return is_instance_valid(r)).map(func(r): return int(r.global_position.distance_to(tc.global_position)))])
+	check(arrived, "D-048", "a raiding rat reaches the base (closest %s px)" % [rats.filter(func(r): return is_instance_valid(r)).map(func(r): return int(r.global_position.distance_to(tc.global_position)))])
 	if arrived and await wait_until(func(): return rats.any(func(r): return is_instance_valid(r) and r.visible), 20.0):
 		var rr = rats.filter(func(r): return is_instance_valid(r) and r.visible)[0]
 		camera.position = rr.global_position
 		await frames(2)
 		await snap("rat_raid")
 	await wait(10.0)
-	check(tc.health >= tc_hp, "D-047", "rats don't attack buildings (Town Center HP %.0f -> %.0f)" % [tc_hp, tc.health])
+	check(tc.health >= tc_hp, "D-048", "rats don't attack buildings (Town Center HP %.0f -> %.0f)" % [tc_hp, tc.health])
 	check(rats.all(func(r): return not is_instance_valid(r) or r.state != Enemy.State.ATTACK or (r.current_target != null and r.current_target.is_in_group("player_units"))),
-		"D-047", "attacking rats target units")
+		"D-048", "attacking rats target units")
 
 func scenario_rat_attacks_villager():
-	## D-047: a rat that comes across a villager attacks it, for about a quarter of a goblin's damage.
+	## D-048: a rat that comes across a villager attacks it, for about a quarter of a goblin's damage.
 	var v = get_tree().get_nodes_in_group("villagers")[0]
 	for u in get_tree().get_nodes_in_group("villagers"):
 		u.set_process(false)  # stand still
@@ -6774,8 +6774,8 @@ func scenario_rat_attacks_villager():
 	camera.position = v.global_position
 	var hit := await wait_until(func(): return hp_sum.call() < hp0, 15.0)
 	var tgt = r.current_target if is_instance_valid(r) else null
-	check(hit and tgt != null and tgt.is_in_group("villagers"), "D-047", "a rat attacks a villager it comes across (villagers' HP %.0f -> %.0f, rat state %s, target %s)" % [hp0, hp_sum.call(), str(r.state) if is_instance_valid(r) else "gone", str(tgt.name) if tgt else "none"])
-	check(not hit or (hp0 - hp_sum.call()) <= Enemy.RAT_DAMAGE * 2.0 + 0.5, "D-047", "a rat bite does little damage (%.1f)" % (hp0 - hp_sum.call()))
+	check(hit and tgt != null and tgt.is_in_group("villagers"), "D-048", "a rat attacks a villager it comes across (villagers' HP %.0f -> %.0f, rat state %s, target %s)" % [hp0, hp_sum.call(), str(r.state) if is_instance_valid(r) else "gone", str(tgt.name) if tgt else "none"])
+	check(not hit or (hp0 - hp_sum.call()) <= Enemy.RAT_DAMAGE * 2.0 + 0.5, "D-048", "a rat bite does little damage (%.1f)" % (hp0 - hp_sum.call()))
 	await snap("rat_bites_villager")
 	if is_instance_valid(r):
 		r.queue_free()
@@ -6793,7 +6793,7 @@ func _total_xp(c) -> float:
 	return t
 
 func scenario_rat_kill_xp():
-	## D-047: killing a rat gives the champion 15 XP and no gold; the rat plays its death animation, then fades out.
+	## D-048: killing a rat gives the champion 15 XP and no gold; the rat plays its death animation, then fades out.
 	var tc := town_center()
 	tc.set_process(false)  # no Town Center arrows: the knight must land the kill
 	var k = Champion.new()
@@ -6817,24 +6817,24 @@ func scenario_rat_kill_xp():
 	await tap_world(k.global_position)
 	await tap_world(r.global_position)
 	var dead := await wait_until(func(): return not r.is_in_group("enemy_units"), 20.0)
-	check(dead, "D-047", "a champion ordered onto a rat kills it")
+	check(dead, "D-048", "a champion ordered onto a rat kills it")
 	if not dead:
 		tc.set_process(true)
 		return
-	check(is_instance_valid(r) and r.sprite_view.animation == "death", "D-047", "the dead rat plays its death animation")
+	check(is_instance_valid(r) and r.sprite_view.animation == "death", "D-048", "the dead rat plays its death animation")
 	await snap("rat_death")
 	# Every hit also gives XP_HIT, as for goblins; the kill itself is worth 15.
 	var gained := _total_xp(k) - xp0
 	var kill_part := gained - Enemy.RAT_KILL_XP
-	check(kill_part >= -0.01 and absf(fmod(kill_part + 0.001, CombatManager.XP_HIT)) < 0.01, "D-047",
+	check(kill_part >= -0.01 and absf(fmod(kill_part + 0.001, CombatManager.XP_HIT)) < 0.01, "D-048",
 		"the champion gains 15 XP for the kill (+%.0f for its hits; %.1f in all)" % [kill_part, gained])
-	check(gm.get_resources()["gold"] == gold0, "D-047", "a rat drops no gold (%d -> %d)" % [gold0, gm.get_resources()["gold"]])
+	check(gm.get_resources()["gold"] == gold0, "D-048", "a rat drops no gold (%d -> %d)" % [gold0, gm.get_resources()["gold"]])
 	var gone := await wait_until(func(): return not is_instance_valid(r), 6.0)
-	check(gone, "D-047", "the body fades out and is removed")
+	check(gone, "D-048", "the body fades out and is removed")
 	tc.set_process(true)
 
 func scenario_rat_save_load():
-	## D-047 / REQ-FLOW-08/09: live rats (health, home or raid spot) and the pack timer survive save and load.
+	## D-048 / REQ-FLOW-08/09: live rats (health, home or raid spot) and the pack timer survive save and load.
 	var sname := "qa_save_rats"
 	SaveGame.remove(sname)
 	var rs = gm.rat_spawner
@@ -6849,7 +6849,7 @@ func scenario_rat_save_load():
 	var before: Array = []
 	for r in _rats():
 		before.append({"pos": r.global_position, "hp": r.health, "home": r.patrol_origin})
-	check(before.size() >= 4, "D-047", "%d rats alive before saving" % before.size())
+	check(before.size() >= 4, "D-048", "%d rats alive before saving" % before.size())
 	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s'" % sname)
 	var old_scene = get_tree().current_scene
 	_arm_load_freeze()
@@ -6869,6 +6869,6 @@ func scenario_rat_save_load():
 			and x["home"].distance_to(y["home"]) < 2.0), "REQ-FLOW-09",
 		"%d rats restored with position, health and home/raid spot (got %d)" % [before.size(), after.size()])
 	check(absf(t - 21.5) < 1.0, "REQ-FLOW-09", "the next pack is still due in about 21.5 s (%.1f)" % t)
-	check(_rats().all(func(r): return r.max_health == Enemy.RAT_MAX_HEALTH and r.sprite_view.unit_class == "giant_rat"), "D-047", "loaded rats are rats")
+	check(_rats().all(func(r): return r.max_health == Enemy.RAT_MAX_HEALTH and r.sprite_view.unit_class == "giant_rat"), "D-048", "loaded rats are rats")
 	SaveGame.remove(sname)
 	Engine.time_scale = speed

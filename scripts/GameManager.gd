@@ -7,7 +7,7 @@ var fog_of_war = null
 var build_manager = null
 var combat_manager = null
 var spell_manager = null  # building spells (SPEC §8, D-030)
-var rat_spawner = null    # giant forest rat packs (#227, D-047)
+var rat_spawner = null    # giant forest rat packs (#227, D-048)
 
 # Game state
 var selected_units: Array = []
