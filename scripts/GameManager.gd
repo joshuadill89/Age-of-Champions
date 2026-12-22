@@ -328,8 +328,8 @@ func _outpost_site_ok(t: Vector2i, tc_w: Vector2) -> bool:
 var _outpost_region: Dictionary = {}
 
 ## Every tile reachable on foot from `from_world` (flood fill over walkable tiles, 8 directions without cutting
-## corners, like PathfindingSystem): {Vector2i: true}. PathfindingSystem.find_path falls back to a straight line
-## when there is no path, so it can't tell whether a place is reachable.
+## corners, like PathfindingSystem): {Vector2i: true}. PathfindingSystem.find_path leads to the closest reachable point
+## when there is no route, so its result alone doesn't tell whether a place is reachable.
 func walk_region_from(from_world: Vector2) -> Dictionary:
 	var start: Vector2i = map_generator.find_nearest_walkable_tile(from_world, 6)
 	var seen := {}
