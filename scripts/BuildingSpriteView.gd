@@ -47,7 +47,8 @@ var _fire_time: float = 0.0
 var _flash_time: float = 0.0
 
 
-const HQ := {0: "castle", 1: "house"}
+const HQ := {0: "castle", 1: "house", 2: "farm", 3: "lumber_mill", 4: "granary", 5: "mine", 6: "guard_tower", 7: "barracks",
+		8: "archery_range", 9: "wizards_tower", 10: "thieves_den", 11: "grove", 12: "sanctum"}
 var _hq := ""
 
 func _attach_hq(n: String, size: float = 1.0) -> void:

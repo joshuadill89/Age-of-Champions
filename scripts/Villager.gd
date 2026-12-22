@@ -103,7 +103,7 @@ func _sync_sprite_anim():
 		match carry_type:
 			"wood":  suffix = "_wood"
 			"gold":  suffix = "_gold"
-			"stone": suffix = "_gold"   # no stone carry art; gold sack reads fine
+			"stone": suffix = "_stone"
 			"food":  suffix = "_meat"
 	match state:
 		State.MOVING, State.RETURNING, State.GARRISONING:

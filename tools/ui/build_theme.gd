@@ -2,7 +2,7 @@ extends SceneTree
 ## Builds assets/ui/theme/medieval_theme.tres, the project-wide UI theme (#186, option A3: Cinzel Bold on
 ## rolled-parchment scrolls). Run after changing the art or the numbers below:
 ##   godot --headless --script tools/ui/build_theme.gd
-## (the art itself comes from tools/ui/gen_parchment.py)
+## (the art itself comes from tools/ui/gen_panels.py)
 
 const DIR := "res://assets/ui/theme/"
 const TEXT := Color("3b2412")          # dark brown ink on parchment
@@ -40,12 +40,14 @@ func _init():
 	t.set_stylebox("panel", "SelectionBox", sel)
 
 	# Buttons: framed parchment plaques.
-	# Thin frame at the very edge (6 px), so the border never runs behind the text.
-	var bn := _box("button_normal.png", 6, 6)
-	var bp := _box("button_pressed.png", 6, 6)
-	var bd := _box("button_disabled.png", 6, 6)
+	# Smooth raised plaques (tools/ui/gen_panels.py).
+	var bn := _box("button_normal.png", 13, 13)
+	var bp := _box("button_pressed.png", 13, 13)
+	var bd := _box("button_disabled.png", 13, 13)
 	for b in [bn, bp, bd]:
-		_content(b, 8, 4, 8, 4)
+		_content(b, 8, 3, 8, 6)  # the face sits above a 4 px lip
+		b.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		b.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 	var bh: StyleBoxTexture = bn.duplicate()
 	bh.modulate_color = Color(1.08, 1.08, 1.08)
 	for st in [["normal", bn], ["hover", bh], ["pressed", bp], ["hover_pressed", bp], ["disabled", bd], ["focus", StyleBoxEmpty.new()]]:

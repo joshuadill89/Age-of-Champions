@@ -7372,7 +7372,7 @@ func _qa_ability(c: Node, id: String) -> Object:
 	return null
 
 
-func _demo_unit(script: String, prop: String, val: int, pos: Vector2) -> Node:
+func _demo_unit(script: String, prop: String, val, pos: Vector2) -> Node:
 	var u = load(script).new()
 	u.set(prop, val)
 	main.get_units_layer().add_child(u)
@@ -7465,3 +7465,49 @@ func MapGenerator_tile(w: Vector2) -> Vector2:
 
 func wait_game(s: float):
 	await get_tree().create_timer(s).timeout
+
+
+## Every building, champion, goblin and villager load side by side, and the main panels (for looking at the art).
+func scenario_gallery():
+	Engine.time_scale = 1.0
+	give_resources(5000)
+	var cam = main.get_camera()
+	var tc := town_center()
+	tc.arrow_cooldown = 1e9
+	var c: Vector2 = tc.global_position
+	gm.fog_of_war.reveal_starting_area(c, 14)
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if n.global_position.distance_to(c) < 900.0: n.queue_free()
+	var blds := []
+	for t in range(1, 13):
+		var b = gm.build_manager._create_building_instance(t)
+		main.get_buildings_layer().add_child(b)
+		b.global_position = c + Vector2(-330 + ((t - 1) % 4) * 220 , -330 + ((t - 1) / 4) * 150 + (330 if t > 8 else 0))
+		b._complete_construction()
+		blds.append(b)
+	for i in 8:
+		var k = _demo_unit("res://scripts/Champion.gd", "champion_class", i, c + Vector2(-260 + i * 74, 120))
+		k.set_process(false)
+	for i in 5:
+		var e = _demo_unit("res://scripts/Enemy.gd", "enemy_type", i, c + Vector2(-150 + i * 80, 185))
+		e.visible = true
+		e.set_process(false)
+	var loads := ["", "wood", "gold", "stone", "food"]
+	for i in 5:
+		var v = _demo_unit("res://scripts/Villager.gd", "carry_type", loads[i], c + Vector2(-300, 60 + i * 34))
+		v.carry_amount = 5 if i > 0 else 0
+	cam.position = c + Vector2(0, -190)
+	cam.zoom = Vector2(1.05, 1.05)
+	await wait_game(1.0)
+	await snap("top")
+	cam.position = c + Vector2(0, 170)
+	await wait_game(0.5)
+	await snap("bottom")
+	cam.position = c + Vector2(0, 130)
+	cam.zoom = Vector2(1.9, 1.9)
+	await wait_game(0.5)
+	await snap("units")
+	for i in [0, 6, 8, 5]:
+		await tap_world((tc if i == 0 else blds[i]).global_position)
+		await wait_game(0.4)
+		await snap("panel%d" % i)

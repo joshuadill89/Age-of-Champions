@@ -164,10 +164,11 @@ func _draw_building():
 	# Selection ring
 	selection_ring = Polygon2D.new()
 	selection_ring.name = "SelectionRing"
-	selection_ring.polygon = PackedVector2Array([
-		Vector2(0,-hh-3),Vector2(hw+3,0),Vector2(0,hh+3),Vector2(-hw-3,0)
-	])
-	selection_ring.color = Color(1,1,0,0.4)
+	# On the ground, behind the building's art and wide enough to show around it.
+	var rw: float = {BuildingType.TOWN_CENTER: 122.0, BuildingType.FARM: 66.0, BuildingType.HOUSE: 56.0}.get(building_type, 70.0)
+	selection_ring.polygon = PackedVector2Array([Vector2(0, -rw / 2.0), Vector2(rw, 0), Vector2(0, rw / 2.0), Vector2(-rw, 0)])
+	selection_ring.color = Color(1, 0.9, 0.2, 0.55)
+	selection_ring.show_behind_parent = true
 	selection_ring.visible = selected
 	add_child(selection_ring)
 
