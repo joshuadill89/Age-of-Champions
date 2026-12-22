@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -6707,6 +6707,11 @@ func scenario_champion_classes():
 		var bld = buildings[btype]
 		var cname: String = row[1]
 		var before := get_tree().get_nodes_in_group("champions").duplicate()
+		# On some maps the only free spot for a new building is where an earlier champion waits. A tap on a unit's
+		# body picks the unit, not the building (GameManager.handle_tap), so move that champion aside.
+		for n in before:
+			if is_instance_valid(n) and n.global_position.distance_to(bld.global_position) < 50.0:
+				n.global_position = _walkable_any(bld.global_position, 120, 200)
 		await tap_world(bld.global_position)
 		await frames(4)
 		if not check(gm.get_selected_units().has(bld), row[3], "tapping the %s's building selects it" % cname):
@@ -7342,6 +7347,133 @@ func scenario_outpost_save_load():
 	check(ops2[1].cleared and r1["food"] - r0["food"] == 75 and r1["wood"] - r0["wood"] == 75 and r1["gold"] - r0["gold"] == 50,
 		"D-049", "an outpost cleared after load pays its loot once (+%d food, +%d wood, +%d gold)" % [r1["food"] - r0["food"], r1["wood"] - r0["wood"], r1["gold"] - r0["gold"]])
 	SaveGame.remove(sname)
+
+## Walks between random reachable tiles on the 80x80 map (D-049). PathfindingSystem.find_path returns one straight
+## line when it gives up, so a unit then walks over water, trees and rocks.
+func scenario_long_walks():
+	var mg = gm.map_generator
+	await wait_until(func(): return gm.setup_done, 5.0)
+	var region: Dictionary = gm.walk_region_from(town_center().global_position + Vector2(0, 80))
+	var tiles := region.keys()
+	var r := RandomNumberGenerator.new()  # its own seed: the same trips every run on a given map
+	r.seed = 5
+	var trips := 0
+	var gave_up: Array = []
+	var worst: Array = []  # the given-up trip whose straight line crosses the most blocked tiles
+	var worst_blocked := 0
+	for i in 200:
+		if i % 20 == 0:
+			await frames(1)
+		var a: Vector2i = tiles[r.randi() % tiles.size()]
+		var b: Vector2i = tiles[r.randi() % tiles.size()]
+		if Vector2(a - b).length() < 5.0:
+			continue
+		trips += 1
+		var from: Vector2 = mg.tile_to_world(a)
+		var to: Vector2 = mg.tile_to_world(b)
+		if PathfindingSystem.find_path(mg, from, to).size() > 1:
+			continue
+		gave_up.append("%s->%s" % [a, b])
+		var blocked := 0
+		for k in 200:
+			if not mg.is_walkable(mg.world_to_tile(from.lerp(to, k / 200.0))):
+				blocked += 1
+		if blocked > worst_blocked:
+			worst_blocked = blocked
+			worst = [from, to]
+	check(trips > 150, "D-049", "setup: %d trips between reachable tiles" % trips)
+	check(gave_up.is_empty(), "D-049", "every trip between reachable tiles gets a path (%d of %d gave up: %s)" % [
+		gave_up.size(), trips, ", ".join(gave_up.slice(0, 5))])
+	if worst.is_empty():
+		return
+	# What the player sees: a champion ordered along such a trip.
+	var c = _qa_champion(worst[0])
+	c.set_meta("qa_overheal_ok", true)
+	c.health = 1.0e6  # setup: goblins on the way can't stop it
+	c.move_to(worst[1])
+	var crossed := {}
+	var water := 0
+	var t0: float = gm.game_time
+	while is_instance_valid(c) and c.state == Champion.State.MOVING and gm.game_time - t0 < 90.0:
+		await frames(1)
+		var t: Vector2i = mg.world_to_tile(c.global_position)
+		if not mg.is_walkable(t) and not crossed.has(t):
+			crossed[t] = true
+			if mg.map_data[t.x][t.y] == mg.TILE_WATER:
+				water += 1
+				if water == 2:
+					camera.position = c.global_position
+					settle_camera()
+					await frames(1)
+					await snap("walking_on_water")
+	check(crossed.is_empty(), "D-049", "a champion on a long walk stays on walkable ground (crossed %d blocked tiles, %d of them water)" % [crossed.size(), water])
+
+## REQ-VIL-02/03, REQ-ENEMY-01: a unit that walks plays its walking animation, not its working or idle one.
+func scenario_walk_animations():
+	give_resources(500)
+	var tc := town_center()
+	tc.arrow_cooldown = 1e9  # setup: the Town Center doesn't shoot the raider
+	var vs := get_tree().get_nodes_in_group("villagers")
+	var tree = null
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		var d: float = n.global_position.distance_to(vs[0].global_position)
+		if n.get_resource_key() == "wood" and d > 200.0 and (tree == null or d < tree.global_position.distance_to(vs[0].global_position)):
+			tree = n
+	if not check(tree != null, "REQ-VIL-02", "setup: a tree to walk to"):
+		return
+	vs[0].command_gather(tree)
+	var site = gm.build_manager._create_building_instance(1)
+	main.get_buildings_layer().add_child(site)
+	site.global_position = walkable_spot(tc.global_position, 260, 400)
+	site.start_construction()
+	vs[1].command_build(site)
+	var raider := Enemy.new()
+	raider.enemy_type = Enemy.EnemyType.GOBLIN
+	main.get_units_layer().add_child(raider)
+	raider.global_position = _walkable_any(tc.global_position, 700, 900)
+	raider.set_march_target(tc)
+	var champ = _qa_champion(walkable_spot(tc.global_position, 100, 160))
+	champ.move_to(_walkable_any(champ.global_position, 300, 400))
+	var units := {"villager going to a tree": vs[0], "villager going to a building site": vs[1],
+		"goblin raider marching": raider, "champion on a move order": champ}
+	var reqs := {"villager going to a tree": "REQ-VIL-02", "villager going to a building site": "REQ-VIL-03",
+		"goblin raider marching": "REQ-ENEMY-01", "champion on a move order": "REQ-CMB-02"}
+	var moved := {}  # name -> frames in which it moved
+	var ran := {}    # name -> of those, frames with a run animation
+	var seen := {}   # name -> another animation seen while moving
+	var last := {}
+	for n in units:
+		moved[n] = 0
+		ran[n] = 0
+		last[n] = units[n].global_position
+	Engine.time_scale = 1.0
+	var snapped := false
+	var t0: float = gm.game_time
+	while gm.game_time - t0 < 2.0:
+		await frames(1)
+		for n in units:
+			var u = units[n]
+			if not is_instance_valid(u):
+				continue
+			if u.global_position.distance_to(last[n]) > 0.05:
+				moved[n] += 1
+				if String(u.sprite_view.animation).begins_with("run"):
+					ran[n] += 1
+				else:
+					seen[n] = u.sprite_view.animation
+			last[n] = u.global_position
+		if not snapped and gm.game_time - t0 > 0.8:
+			snapped = true
+			camera.position = vs[0].global_position
+			settle_camera()
+			await snap("walking_villager")
+	Engine.time_scale = speed
+	for n in units:
+		# A frame or two at the start may still show the previous pose.
+		check(moved[n] > 3 and ran[n] >= moved[n] - 2, reqs[n], "%s plays its walking animation (%d of %d moving frames%s)" % [
+			n, ran[n], moved[n], ", else '%s'" % seen[n] if seen.has(n) else ""])
+
+# ─────────────────────────────────────────────────────────────────────────
 #  Giant forest rats (#227, D-048)
 # ─────────────────────────────────────────────────────────────────────────
 ## Rat packs spawn on their own every 30-45 s. Scenarios that don't test rats turn the spawner off so a pack
