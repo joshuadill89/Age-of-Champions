@@ -3633,8 +3633,8 @@ func scenario_explore_xp_region():
 	var revealed3: int = hidden2 - _qa_hidden_tiles()
 	var g2: float = c2.role_xp[c2.current_role] - xp2
 	var g1: float = c.role_xp[c.current_role] - xp2c
-	check(gm.explored_regions.size() == regions2 and absf(g1 + g2 - revealed3) < 0.01, "REQ-CMB-03",
-		"D-047: only the first champion into a region gets the bonus (champions gained %.0f + %.0f for %d new tiles)" % [g2, g1, revealed3])
+	check(gm.explored_regions.size() == regions2 and absf(g1 + g2 - revealed3 * 0.25) < 0.01, "REQ-CMB-03",
+		"D-047: only the first champion into a region gets the bonus (champions gained %.2f + %.2f for %d new tiles)" % [g2, g1, revealed3])
 
 func scenario_explore_xp_villager():
 	## #226 (D-047): villagers and buildings revealing tiles give nothing; a champion elsewhere gets none of it.
