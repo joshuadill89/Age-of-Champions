@@ -1316,6 +1316,22 @@ func scenario_building_tap_area():
 	await tap_world(corner)
 	check(gm.get_selected_units() == [v] and (v.state != Villager.State.IDLE), "REQ-CMB-02", "a tap beside the picture is an order, not the building (state %d)" % v.state)
 
+	# A device that can't read the art back (no image, or an empty one): the picture's whole rectangle reacts instead.
+	var sheet: Texture2D = tc.sprite_view.sprite.texture.atlas
+	var real: BitMap = HQArt.solid_mask(sheet)
+	for img in [null, Image.new(), Image.create(int(sheet.get_width()), int(sheet.get_height()), false, Image.FORMAT_RGBA8)]:
+		HQArt._solid[sheet] = HQArt.mask_from(img, sheet.get_size())
+		check(tc.sprite_view.on_picture(roof) and tc.sprite_view.on_picture(corner) and not tc.sprite_view.on_picture(corner - Vector2(400, 0)),
+			"D-053", "unreadable art: the Town Center's whole rectangle is tappable, not more")
+	gm._deselect_all()
+	await tap_world(roof)
+	check(gm.get_selected_units() == [tc], "REQ-CORE-02", "unreadable art: a tap still selects the Town Center")
+	HQArt._solid[sheet] = real
+	var packed := sheet.get_image()
+	if packed.compress(Image.COMPRESS_ETC2) == OK or packed.compress(Image.COMPRESS_S3TC) == OK:
+		var m := HQArt.mask_from(packed, sheet.get_size())
+		check(m.get_true_bit_count() < sheet.get_width() * sheet.get_height() * 0.9 and m.get_true_bit_count() > 0, "D-053", "a compressed sheet still gives a real mask")
+
 	await _check_enemy_building_taps("Green map")
 
 func scenario_building_tap_area_maps():
