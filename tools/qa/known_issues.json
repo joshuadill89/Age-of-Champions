@@ -12,6 +12,36 @@
       "req": "REQ-CMB-05",
       "msg_contains": "swings are spaced by its attack interval",
       "issue": "#212"
+    },
+    {
+      "scenario": "long_walks",
+      "req": "D-049",
+      "msg_contains": "every trip between reachable tiles gets a path",
+      "issue": "#250"
+    },
+    {
+      "scenario": "long_walks",
+      "req": "D-049",
+      "msg_contains": "a champion on a long walk stays on walkable ground",
+      "issue": "#250"
+    },
+    {
+      "scenario": "walk_animations",
+      "req": "REQ-VIL-02",
+      "msg_contains": "villager going to a tree plays its walking animation",
+      "issue": "#251"
+    },
+    {
+      "scenario": "walk_animations",
+      "req": "REQ-VIL-03",
+      "msg_contains": "villager going to a building site plays its walking animation",
+      "issue": "#251"
+    },
+    {
+      "scenario": "walk_animations",
+      "req": "REQ-ENEMY-01",
+      "msg_contains": "goblin raider marching plays its walking animation",
+      "issue": "#251"
     }
   ],
   "script_errors": []
