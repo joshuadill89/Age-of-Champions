@@ -731,7 +731,8 @@ const TAP_BODY_HEIGHT := 16.0
 
 func _tap_distance(unit: Node2D, world_pos: Vector2) -> float:
 	var p := unit.global_position
-	return Geometry2D.get_closest_point_to_segment(world_pos, p, p - Vector2(0.0, TAP_BODY_HEIGHT)).distance_to(world_pos)
+	var h := maxf(TAP_BODY_HEIGHT, unit.tap_height if "tap_height" in unit else 0.0)
+	return Geometry2D.get_closest_point_to_segment(world_pos, p, p - Vector2(0.0, h)).distance_to(world_pos)
 
 func _get_resource_at(world_pos: Vector2):
 	var closest = null

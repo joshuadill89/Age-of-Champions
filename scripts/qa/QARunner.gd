@@ -7574,6 +7574,9 @@ func scenario_gallery():
 	gm.fog_of_war.reveal_starting_area(c, 14)
 	for n in get_tree().get_nodes_in_group("resource_nodes"):
 		if n.global_position.distance_to(c) < 900.0: n.queue_free()
+	for d in main.find_children("*", "Sprite2D", true, false):  # scenery trees would cover the line-up
+		if d.global_position.distance_to(c) < 900.0 and d.global_position.y > c.y + 40.0: d.visible = false
+	for v in get_tree().get_nodes_in_group("villagers"): v.global_position = c + Vector2(-60, -60)
 	var blds := []
 	for t in range(1, 13):
 		var b = gm.build_manager._create_building_instance(t)

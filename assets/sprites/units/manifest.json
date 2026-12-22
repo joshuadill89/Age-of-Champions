@@ -30,355 +30,229 @@
  },
  "rogue": {
   "anims": {
-   "attack1": {
-    "file": "attack1.png",
-    "frames": 4,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
-   },
-   "attack2": {
-    "file": "attack2.png",
-    "frames": 4,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
-   },
-   "guard": {
-    "file": "guard.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
-   },
    "idle": {
-    "file": "idle.png",
-    "frames": 8,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "feet_y": 126,
-  "center_x": 95
+  "feet_y": 177.60000000000002,
+  "center_x": 120,
+  "rel": 0.9343434343434344,
+  "sheet": "rogue"
  },
  "paladin": {
   "anims": {
-   "down_attack": {
-    "file": "down_attack.png",
-    "frames": 3,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
-   "down_defence": {
-    "file": "down_defence.png",
-    "frames": 6,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
-   "downright_attack": {
-    "file": "downright_attack.png",
-    "frames": 3,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
-   "downright_defence": {
-    "file": "downright_defence.png",
-    "frames": 6,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
    "idle": {
-    "file": "idle.png",
     "frames": 12,
-    "frame_size": 320,
-    "fps": 8,
-    "loop": true
-   },
-   "right_attack": {
-    "file": "right_attack.png",
-    "frames": 3,
-    "frame_size": 320,
+    "frame_size": 240,
     "fps": 12,
-    "loop": false
-   },
-   "right_defence": {
-    "file": "right_defence.png",
-    "frames": 6,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
-    "frames": 6,
-    "frame_size": 320,
-    "fps": 10,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "run"
    },
-   "up_attack": {
-    "file": "up_attack.png",
-    "frames": 3,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
-   "up_defence": {
-    "file": "up_defence.png",
-    "frames": 6,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
-   "upright_attack": {
-    "file": "upright_attack.png",
-    "frames": 3,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
-   },
-   "upright_defence": {
-    "file": "upright_defence.png",
-    "frames": 6,
-    "frame_size": 320,
-    "fps": 12,
-    "loop": false
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "feet_y": 197,
-  "center_x": 149
+  "feet_y": 177.60000000000002,
+  "center_x": 120,
+  "rel": 0.9090909090909091,
+  "sheet": "paladin"
  },
  "archer": {
   "anims": {
    "idle": {
-    "file": "idle.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
-    "frames": 4,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "run"
    },
    "shoot": {
-    "file": "shoot.png",
-    "frames": 8,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 18,
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "feet_y": 135,
-  "center_x": 92
+  "feet_y": 177.60000000000002,
+  "center_x": 120,
+  "rel": 0.9343434343434344,
+  "sheet": "archer"
  },
  "mage": {
   "anims": {
-   "heal": {
-    "file": "heal.png",
-    "frames": 11,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
-   },
    "idle": {
-    "file": "idle.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
-    "frames": 4,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "run"
+   },
+   "heal": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "feet_y": 133,
-  "center_x": 95
+  "feet_y": 180.0,
+  "center_x": 120,
+  "rel": 1.121212121212121,
+  "sheet": "mage"
  },
  "priest": {
   "anims": {
-   "heal": {
-    "file": "heal.png",
-    "frames": 11,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
-   },
    "idle": {
-    "file": "idle.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
-    "frames": 4,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "run"
+   },
+   "heal": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "feet_y": 133,
-  "center_x": 96
+  "feet_y": 180.0,
+  "center_x": 120,
+  "rel": 1.121212121212121,
+  "sheet": "priest"
  },
  "warlock": {
   "anims": {
-   "heal": {
-    "file": "heal.png",
-    "frames": 11,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
-   },
    "idle": {
-    "file": "idle.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
-    "frames": 4,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "run"
+   },
+   "heal": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "feet_y": 133,
-  "center_x": 95
+  "feet_y": 180.0,
+  "center_x": 120,
+  "rel": 1.121212121212121,
+  "sheet": "warlock"
  },
  "treant": {
   "anims": {
-   "attack": {
-    "file": "attack.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
-   },
    "idle": {
-    "file": "idle.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 18,
+    "loop": false,
+    "cell": "attack"
    }
   },
-  "feet_y": 159,
-  "center_x": 96
+  "feet_y": 177.60000000000002,
+  "center_x": 120,
+  "rel": 1.0606060606060606,
+  "sheet": "treant"
  },
  "villager": {
   "anims": {
+   "idle": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
+   "run": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "run"
+   },
    "idle_axe": {
     "frames": 12,
     "frame_size": 240,
     "fps": 12,
     "loop": true,
     "cell": "idle"
-   },
-   "idle_gold": {
-    "frames": 12,
-    "frame_size": 240,
-    "fps": 12,
-    "loop": true,
-    "cell": "idle"
-   },
-   "idle_hammer": {
-    "frames": 12,
-    "frame_size": 240,
-    "fps": 12,
-    "loop": true,
-    "cell": "idle"
-   },
-   "idle_knife": {
-    "frames": 12,
-    "frame_size": 240,
-    "fps": 12,
-    "loop": true,
-    "cell": "idle"
-   },
-   "idle_meat": {
-    "frames": 12,
-    "frame_size": 240,
-    "fps": 12,
-    "loop": true,
-    "cell": "idle"
-   },
-   "idle_pickaxe": {
-    "frames": 12,
-    "frame_size": 240,
-    "fps": 12,
-    "loop": true,
-    "cell": "idle"
-   },
-   "idle_wood": {
-    "frames": 12,
-    "frame_size": 240,
-    "fps": 12,
-    "loop": true,
-    "cell": "idle"
-   },
-   "idle": {
-    "frames": 12,
-    "frame_size": 240,
-    "fps": 12,
-    "loop": true,
-    "cell": "idle"
-   },
-   "interact_axe": {
-    "frames": 14,
-    "frame_size": 240,
-    "fps": 15,
-    "loop": true,
-    "cell": "attack"
-   },
-   "interact_hammer": {
-    "frames": 14,
-    "frame_size": 240,
-    "fps": 15,
-    "loop": true,
-    "cell": "attack"
-   },
-   "interact_knife": {
-    "frames": 14,
-    "frame_size": 240,
-    "fps": 15,
-    "loop": true,
-    "cell": "attack"
-   },
-   "interact_pickaxe": {
-    "frames": 14,
-    "frame_size": 240,
-    "fps": 15,
-    "loop": true,
-    "cell": "attack"
    },
    "run_axe": {
     "frames": 12,
@@ -387,12 +261,19 @@
     "loop": true,
     "cell": "run"
    },
-   "run_gold": {
+   "interact_axe": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 15,
+    "loop": true,
+    "cell": "attack"
+   },
+   "idle_hammer": {
     "frames": 12,
     "frame_size": 240,
-    "fps": 17,
+    "fps": 12,
     "loop": true,
-    "cell": "run"
+    "cell": "idle"
    },
    "run_hammer": {
     "frames": 12,
@@ -401,6 +282,20 @@
     "loop": true,
     "cell": "run"
    },
+   "interact_hammer": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 15,
+    "loop": true,
+    "cell": "hithammer"
+   },
+   "idle_knife": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
    "run_knife": {
     "frames": 12,
     "frame_size": 240,
@@ -408,12 +303,19 @@
     "loop": true,
     "cell": "run"
    },
-   "run_meat": {
+   "interact_knife": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 15,
+    "loop": true,
+    "cell": "hitknife"
+   },
+   "idle_pickaxe": {
     "frames": 12,
     "frame_size": 240,
-    "fps": 17,
+    "fps": 12,
     "loop": true,
-    "cell": "run"
+    "cell": "idle"
    },
    "run_pickaxe": {
     "frames": 12,
@@ -422,19 +324,68 @@
     "loop": true,
     "cell": "run"
    },
+   "interact_pickaxe": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 15,
+    "loop": true,
+    "cell": "hitpick"
+   },
+   "idle_wood": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idlewood"
+   },
    "run_wood": {
     "frames": 12,
     "frame_size": 240,
     "fps": 17,
     "loop": true,
-    "cell": "run"
+    "cell": "runwood"
    },
-   "run": {
+   "idle_gold": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idlegold"
+   },
+   "run_gold": {
     "frames": 12,
     "frame_size": 240,
     "fps": 17,
     "loop": true,
-    "cell": "run"
+    "cell": "rungold"
+   },
+   "idle_stone": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idlestone"
+   },
+   "run_stone": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "runstone"
+   },
+   "idle_meat": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idlemeat"
+   },
+   "run_meat": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 17,
+    "loop": true,
+    "cell": "runmeat"
    }
   },
   "feet_y": 169.5,
@@ -570,10 +521,10 @@
     "cell": "attack"
    }
   },
-  "feet_y": 169.5,
+  "feet_y": 173.04,
   "center_x": 120,
-  "rel": 0.9774545454545455,
-  "sheet": "goblin"
+  "rel": 1.0256410256410255,
+  "sheet": "goblin_axe_warrior"
  },
  "goblin_shaman": {
   "anims": {
@@ -599,10 +550,10 @@
     "cell": "attack"
    }
   },
-  "feet_y": 169.5,
+  "feet_y": 180.0,
   "center_x": 120,
-  "rel": 0.8727272727272727,
-  "sheet": "goblin"
+  "rel": 1.2333333333333334,
+  "sheet": "goblin_shaman"
  },
  "goblin_boss": {
   "anims": {
@@ -628,43 +579,45 @@
     "cell": "attack"
    }
   },
-  "feet_y": 169.5,
+  "feet_y": 170.39999999999998,
   "center_x": 120,
-  "rel": 1.278996865203762,
-  "sheet": "goblin"
+  "rel": 1.6420361247947455,
+  "sheet": "goblin_boss"
  },
  "giant_rat": {
   "anims": {
    "idle": {
-    "file": "idle.png",
-    "frames": 8,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
    },
    "run": {
-    "file": "run.png",
-    "frames": 6,
-    "frame_size": 192,
-    "fps": 10,
-    "loop": true
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": true,
+    "cell": "run"
    },
    "attack1": {
-    "file": "attack1.png",
-    "frames": 5,
-    "frame_size": 192,
-    "fps": 12,
-    "loop": false
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
    },
    "death": {
-    "file": "death.png",
-    "frames": 5,
-    "frame_size": 192,
-    "fps": 8,
-    "loop": false
+    "frames": 10,
+    "frame_size": 240,
+    "fps": 14,
+    "loop": false,
+    "cell": "death"
    }
   },
-  "feet_y": 136,
-  "center_x": 96
+  "feet_y": 159.825,
+  "center_x": 120,
+  "rel": 0.768361581920904,
+  "sheet": "giant_rat"
  }
 }

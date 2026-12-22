@@ -1033,11 +1033,11 @@ func _spawn_grave_deferred():
 class Grave extends Node2D:
 	func _ready():
 		set_notify_local_transform(true)
-		z_index = Building.ground_depth(position.y)
+		z_index = Building.ground_depth(position.y) - 1  # just under a unit standing on it
 
 	func _notification(what):
 		if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
-			z_index = Building.ground_depth(position.y)
+			z_index = Building.ground_depth(position.y) - 1  # just under a unit standing on it
 
 ## A grave for a dead champion (also used to restore graves from a save, REQ-FLOW-09).
 ## It keeps the champion's Role, Role levels and XP for Cosmic Rebirth (D-038).
@@ -1205,13 +1205,21 @@ func _setup_visual():
 	ring.polygon = PackedVector2Array([Vector2(0,-15+ofs),Vector2(15,-1+ofs),Vector2(0,13+ofs),Vector2(-15,-1+ofs)])
 	ring.color = Color(1,1,0,0.45); selection_indicator.add_child(ring)
 	selection_indicator.visible = false; add_child(selection_indicator)
+	var bar_y: float = BAR_Y.get(champion_class, -66.0)
+	tap_height = -bar_y - 46.0
 	health_bar_bg = ColorRect.new(); health_bar_bg.color = Color(0.15,0.15,0.15)
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
-	health_bar_bg.size = Vector2(24,3); health_bar_bg.position = Vector2(-12,-62+ofs); add_child(health_bar_bg)
+	health_bar_bg.size = Vector2(24,3); health_bar_bg.position = Vector2(-12, bar_y); add_child(health_bar_bg)
 	health_bar = ColorRect.new(); health_bar.color = Color(0.2,0.8,0.2)
 	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
-	health_bar.size = Vector2(24,3); health_bar.position = Vector2(-12,-62+ofs); add_child(health_bar)
+	health_bar.size = Vector2(24,3); health_bar.position = Vector2(-12, bar_y); add_child(health_bar)
 	z_index = 55
+
+## Health bar height: just above each class's hat, helmet, horns or leaves.
+const BAR_Y := {ChampionClass.MAGE: -78.0, ChampionClass.KNIGHT: -64.0, ChampionClass.PALADIN: -68.0, ChampionClass.PRIEST: -57.0,
+		ChampionClass.WARLOCK: -68.0, ChampionClass.ARCHER: -62.0, ChampionClass.ROGUE: -56.0, ChampionClass.TREANT: -70.0}
+## How far up the body a tap still counts as a tap on this unit (GameManager._tap_distance).
+var tap_height := 16.0
 
 func _sprite_class_key() -> String:
 	match champion_class:
