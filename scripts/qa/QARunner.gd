@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -527,8 +527,50 @@ func _check_champion_drawn(c, req: String, where: String):
 		bad.append("z %d under ground tiles z %d" % [c.z_index, ground_z])
 	check(bad.is_empty(), req, "%s: %s is drawn on the map (%s)" % [where, c.name, bad])
 
+## #240: every building stands on top of the ground: its z is above every tile its base covers (tiles use z = x + y).
+func _check_buildings_drawn(where: String):
+	var bad: Array[String] = []
+	var n := 0
+	for grp in ["player_buildings", "enemy_buildings"]:
+		for b in get_tree().get_nodes_in_group(grp):
+			n += 1
+			var t: Vector2i = gm.map_generator.world_to_tile(b.global_position)
+			var z: int = gm.fog_of_war.absolute_z(b)
+			var ground_z: int = main.tile_map_layer.z_index + t.x + t.y + 2
+			if z <= ground_z:
+				bad.append("%s on tile %s z %d under ground z %d" % [b.name, t, z, ground_z])
+	check(n > 0 and bad.is_empty(), "REQ-CORE-02", "%s: %d buildings are drawn above the ground (%s)" % [where, n, bad])
+
+func scenario_building_depth():
+	## #240: buildings used a fixed depth, so on the lower part of the map they were drawn under the ground.
+	var mg = gm.map_generator
+	town_center().arrow_cooldown = 1e9
+	var spots: Array[Vector2i] = []
+	for s in [60, 75, mg.MAP_WIDTH + mg.MAP_HEIGHT - 16]:
+		var t: Vector2i = mg.find_nearest_walkable_tile(mg.tile_to_world(Vector2i(s / 2, s - s / 2)), 8)
+		if t.x >= 0:
+			spots.append(t)
+	check(spots.size() == 3, "REQ-CORE-02", "found spots on the lower part of the map (%s)" % [spots])
+	for t in spots:
+		var b = gm.build_manager._create_building_instance(6)  # Guard Tower
+		main.get_buildings_layer().add_child(b)
+		b.global_position = mg.tile_to_world(t)
+		b._complete_construction()
+		gm.fog_of_war.reveal_starting_area(b.global_position, 6)
+	await frames(3)
+	_check_buildings_drawn("lower part of the map")
+	for grp in ["gold_deposits"]:
+		var under: Array = get_tree().get_nodes_in_group(grp).filter(func(d):
+			return d.has_meta("tile_x") and d.get_children().any(func(r): return r is Sprite2D and d.z_index + r.z_index <= int(d.get_meta("tile_x")) + int(d.get_meta("tile_y"))))
+		check(under.is_empty(), "REQ-CORE-02", "no part of a gold mine is drawn under its own tile (%d)" % under.size())
+	camera.position = mg.tile_to_world(spots[-1])
+	settle_camera()
+	await frames(3)
+	await snap("building_low_on_map")
+
 func scenario_boot():
 	await frames(2)
+	_check_buildings_drawn("new game, first frames")
 	_check_villagers_drawn("new game, first frames")
 	await snap("boot")
 	check(town_center() != null and get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "exactly one Town Center at start")
@@ -4967,7 +5009,7 @@ func _gold_mine_shading_ok(dep: Node) -> Dictionary:
 	## How a gold mine should look for its own tile's fog state, and whether it does.
 	var fog = gm.fog_of_war
 	var st: int = fog.fog_state[int(dep.get_meta("tile_x"))][int(dep.get_meta("tile_y"))]
-	var abs_z: int = dep.get_parent().z_index + dep.z_index - 5  # its lowest rock sprite (offsets -5..+4)
+	var abs_z: int = dep.get_parent().z_index + dep.z_index - 1  # its lowest rock sprite (offsets -1..+1, #240)
 	var fog_z: int = fog.get_parent().z_index + fog.z_index + fog.FOG_TILE_Z
 	var ok: bool
 	if st == fog.FOG_EXPLORED:  # greyed like the terrain, and not lightened or doubled by the overlay
