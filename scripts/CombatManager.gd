@@ -69,6 +69,22 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 
 	return damage
 
+## Eclipse Flare (REQ-ABL-PRIEST-DPS-L5): takes a fixed share of the target's remaining health. It can miss like any
+## attack (REQ-CMB-07), but armor, crits and damage bonuses don't change the share, so it never kills by itself.
+func resolve_percent_attack(attacker: Node, target: Node, fraction: float) -> float:
+	if not is_instance_valid(target):
+		return 0.0
+	var target_pos: Vector2 = target.global_position
+	if randf() < BASE_MISS_CHANCE:
+		_spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
+		return 0.0
+	var damage: float = target.health * fraction
+	target.take_damage(damage, attacker)
+	_spawn_floating_text(target_pos, str(int(damage)), DAMAGE_COLOR, false)
+	if attacker != null and is_instance_valid(attacker) and attacker.has_method("grant_xp"):
+		attacker.grant_xp(XP_HIT)
+	return damage
+
 ## Building spells: Arcane Might (REQ-WIZ-02) raises the magic damage of the player's champions.
 func spell_damage_mult(attacker: Node) -> float:
 	if attacker == null or not is_instance_valid(attacker) or not attacker.is_in_group("champions") \
