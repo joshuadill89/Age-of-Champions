@@ -708,14 +708,22 @@ func _get_unit_at(world_pos: Vector2):
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		# Garrisoned villagers are hidden inside the Town Center: a tap there is on the building (#49)
 		if not is_instance_valid(unit) or not unit.visible: continue
-		var d = unit.global_position.distance_to(world_pos)
+		var d = _tap_distance(unit, world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	for unit in get_tree().get_nodes_in_group("enemy_units"):
 		# Enemies hidden by fog can't be tapped (REQ-FLOW-04)
 		if not is_instance_valid(unit) or not unit.visible: continue
-		var d = unit.global_position.distance_to(world_pos)
+		var d = _tap_distance(unit, world_pos)
 		if d < closest_dist: closest_dist = d; closest = unit
 	return closest
+
+## How far a tap is from a unit's body: a line from its position up to the chest, so a tap on the head or the health bar
+## of a tall sprite still counts as a tap on the unit.
+const TAP_BODY_HEIGHT := 16.0
+
+func _tap_distance(unit: Node2D, world_pos: Vector2) -> float:
+	var p := unit.global_position
+	return Geometry2D.get_closest_point_to_segment(world_pos, p, p - Vector2(0.0, TAP_BODY_HEIGHT)).distance_to(world_pos)
 
 func _get_resource_at(world_pos: Vector2):
 	var closest = null

@@ -555,7 +555,7 @@ func _setup_visual():
 
 	# the super-sized boss (D-025) needs its bar above the crown
 	var bar_w := 36.0 if enemy_type == EnemyType.GOBLIN_BOSS else 18.0 if is_rat() else 24.0
-	var bar_y := -74.0 if enemy_type == EnemyType.GOBLIN_BOSS else -32.0 if is_rat() else -54.0
+	var bar_y := -74.0 if enemy_type == EnemyType.GOBLIN_BOSS else -32.0 if is_rat() else -50.0
 	health_bar_bg = ColorRect.new()
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.color = Color(0.15,0.15,0.15)
