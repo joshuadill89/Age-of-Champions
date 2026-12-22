@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -5221,6 +5221,56 @@ func scenario_fog_building_names():
 	await snap("names_hall_explored")
 	var bad := _all_names_shading_bad()
 	check(bad.is_empty(), "REQ-CORE-02", "every building name is shaded by its own tile's fog (#211) (wrong: %s)" % str(bad))
+
+func scenario_fog_map_edge():
+	## #252 (D-054), REQ-FLOW-04: everything in view is at full brightness up to the last tile, on all four edges of the
+	## map. A white unit-sized probe on an outer tile, drawn at a unit's depth, must come out white on screen: nothing
+	## (fog, edge fade, the dark outside the map) may dim or cover it.
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var w: int = fog.map_width
+	var h: int = fog.map_height
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: goblins hold still so they don't kill the scout
+	var v = _qa_champion(town_center().global_position)
+	var sides := {"north-west": [Vector2i(0, h / 2), Vector2i(0, 1)], "north-east": [Vector2i(w / 2, 0), Vector2i(1, 0)],
+		"south-east": [Vector2i(w - 1, h / 2), Vector2i(0, 1)], "south-west": [Vector2i(w / 2, h - 1), Vector2i(1, 0)]}
+	for side in sides:
+		var t := Vector2i(-1, -1)
+		for d in w / 2 - 4:  # the walkable outer tile nearest the middle of the edge
+			for s in [d, -d]:
+				var q: Vector2i = sides[side][0] + sides[side][1] * s
+				if t.x < 0 and mg.is_walkable(q):
+					t = q
+		if not check(t.x >= 0, "REQ-FLOW-04", "found a walkable tile on the %s edge" % side):
+			continue
+		var at: Vector2 = mg.tile_to_world(t) + Vector2(0, 4)  # just inside the tile
+		v.global_position = at
+		if not check(await wait_until(func(): return fog.is_visible_at(at), 10.0), "REQ-FLOW-04", "a unit on the %s edge sees its own tile" % side):
+			continue
+		camera.position = at
+		camera.reset_smoothing()
+		camera.force_update_scroll()
+		await frames(3)
+		await snap("map_edge_" + side.replace("-", "_"))
+		if DisplayServer.get_name() == "headless":
+			continue
+		var probe := Polygon2D.new()
+		probe.polygon = PackedVector2Array([Vector2(-14, -56), Vector2(14, -56), Vector2(14, 2), Vector2(-14, 2)])
+		probe.position = at
+		probe.z_index = HQArt.depth(at.y) + 5  # over the unit itself and its neighbours
+		main.get_units_layer().add_child(probe)
+		await frames(2)
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		var to_px: Transform2D = get_viewport().get_screen_transform() * get_viewport().get_canvas_transform()
+		var darkest := 1.0
+		for py in [-52, -40, -28, -16, -4]:
+			for px in [-10, 0, 10]:
+				var s: Vector2 = to_px * (at + Vector2(px, py))
+				darkest = minf(darkest, img.get_pixelv(Vector2i(s)).v)
+		probe.free()
+		check(darkest > 0.97, "REQ-FLOW-04", "a unit in view on the %s edge is at full brightness (darkest part %d%%)" % [side, roundi(darkest * 100)])
 
 func scenario_fog_gold_mine():
 	## #82, REQ-FLOW-04: explored areas with no player unit in vision are grayed (terrain visible). A gold mine on
