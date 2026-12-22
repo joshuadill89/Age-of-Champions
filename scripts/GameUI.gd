@@ -986,6 +986,10 @@ const RESOURCE_MSG_SECONDS := 3.0
 
 ## Shows a toast under the resource bar. Errors (the default) are red; pass info = true for
 ## success/info messages such as "Game saved" (#181).
+## A short info message under the resource bar (e.g. goblin outpost loot, #224).
+func show_info_message(msg: String):
+	_show_resource_msg(msg, true)
+
 func _show_resource_msg(msg: String, info := false):
 	if not resource_msg_panel: return
 	resource_msg_label.text = msg

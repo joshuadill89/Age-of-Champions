@@ -1,7 +1,8 @@
 extends Node2D
 class_name GoblinHut
 
-## A goblin hut around the goblin hall (REQ-ENEMY-02, D-024). It must be destroyed to win (D-007).
+## A goblin hut around the goblin hall (REQ-ENEMY-02, D-024), which must be destroyed to win (D-007), or at a
+## goblin outpost (#224), which is optional (D-050).
 
 var health: float      = 250.0
 var max_health: float  = 250.0
@@ -17,15 +18,22 @@ var sprite_view: BuildingSpriteView = null
 
 const HUT_SCALE := 0.42  # same on-screen size as a player house
 
+## Set before the hut enters the tree: the GoblinOutpost it belongs to (#224); null = a hut of the goblin hall.
+var outpost: Node = null
+var variant: int = 0  # art variant 1-3; 0 = picked in placement order
+
+signal destroyed(hut: Node)
+
 func _ready():
 	add_to_group("enemy_buildings")
-	add_to_group("goblin_huts")
+	add_to_group("outpost_huts" if outpost != null else "goblin_huts")
 	set_notify_local_transform(true)
 	z_index = Building.ground_depth(position.y)
 	sprite_view = BuildingSpriteView.new()
 	add_child(sprite_view)
 	# original goblin hut art (tools/art/make_goblin_hall.py, D-025); 3 variants, picked in placement order
-	var variant: int = (get_tree().get_nodes_in_group("goblin_huts").size() - 1) % 3 + 1
+	if variant <= 0:
+		variant = (get_tree().get_nodes_in_group("goblin_huts").size() - 1) % 3 + 1
 	sprite_view.setup_file("res://assets/sprites/buildings/enemy/goblin_hut%d.png" % variant, HUT_SCALE)
 	health_bar_bg = ColorRect.new()
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
@@ -69,6 +77,8 @@ func _destroy():
 	health = 0
 	remove_from_group("enemy_buildings")
 	remove_from_group("goblin_huts")
+	remove_from_group("outpost_huts")
+	destroyed.emit(self)
 	var gm = get_node_or_null("/root/Main/GameManager")
 	if gm and gm.has_method("check_win_condition"):
 		gm.check_win_condition()

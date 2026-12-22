@@ -226,6 +226,17 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - **15 XP per rat** killed.
   - Look: art option **B, the mangy dark rat** (near-black matted fur, spiky back tufts, torn ear, red eyes), drawn by `tools/art/make_rats.py`, with idle, walk, bite and death animations. The death animation plays, then the body fades out.
   - Values the owner didn't give (share of packs that raid, no gold drop, rats ignoring buildings) are in `docs/NUMBERS.md` and the PR for #227.
+### D-049: 80×80 map and 3 passive goblin outposts (owner, 2026-12-21, in chat, [#224](https://github.com/joshuadill89/Age-of-Champions/issues/224))
+- **Decision:** the map grows from **50×50 to 80×80 tiles** (replaces D-041's size), and **3 goblin outposts** are added, smaller than the Goblin Hall. Owner: "Make the map even bigger and add multiple goblin outposts that are smaller than the current goblin base."
+  - **Map:** world generation, the minimap, fog of war and pathfinding use the new size. Scattered gold/stone deposits, animals and outer forests scale with the map's area (×2.56). The start is unchanged: starter forests (D-039), visible gold and stone (D-034) and the starting revealed area. The Goblin Hall keeps D-041's distance (~20 tiles, ~1,280 px, east/west diagonal). Saves from the 50×50 map can't be loaded (the load dialog says why, as with D-041).
+  - **Outposts:** each has **1–2 goblin huts** (250 HP, the existing hut art) and **3–4 guard goblins**. They're **passive**: they send no waves, and the guards fight any player unit or building that comes near (the base guards' behaviour, D-024).
+  - **Placement:** at least ~768 px from the Town Center and from each other, at least ~640 px from the hall, and always nearer the Town Center than the hall, so **the Goblin Hall stays the farthest out**. Each is reachable on foot.
+  - **Loot:** clearing an outpost (all its huts and guards dead) gives champions the XP from the kills, plus **75 food, 75 wood and 50 gold**, once, with a short message. Starting values the owner can tune (`GoblinOutpost.LOOT`).
+  - **Win condition:** outposts are optional (D-050).
+  - Saves store each outpost (hut HP, remaining guards, whether its loot was paid).
+
+### D-050: Goblin outposts are optional for winning (owner, 2026-12-22, in chat, [#224](https://github.com/joshuadill89/Age-of-Champions/issues/224))
+- **Decision:** the player wins once the goblin base (the Goblin Hall and its huts) and the boss are destroyed. Outpost huts and guards don't have to be destroyed; clearing one still pays its loot (D-049). Updates D-007 and REQ-FLOW-02. Owner: "Yes, make outposts optional".
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
