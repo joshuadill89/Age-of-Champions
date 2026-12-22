@@ -39,9 +39,9 @@ const MAP_WIDTH: int = _MapGen.MAP_WIDTH  # D-049: 80x80 (was 50x50, D-041)
 const MAP_HEIGHT: int = _MapGen.MAP_HEIGHT
 
 # #226 (D-047): champions earn XP for exploring.
-const EXPLORE_TILE_XP: float = 1.0      # per newly revealed tile, to the champion whose vision reveals it first
+const EXPLORE_TILE_XP: float = 0.25     # per newly revealed tile, to the champion whose vision reveals it first
 const EXPLORE_REGION_GRID: int = 5      # the map splits into 5x5 regions (sized from the map, 16x16 tiles at 80x80)
-const EXPLORE_REGION_XP: float = 25.0   # to the first champion to enter a region (not the starting region)
+const EXPLORE_REGION_XP: float = 10.0   # to the first champion to enter a region (not the starting region)
 const EXPLORE_REGION_MSG := "Region explored +%d XP"
 ## Regions a champion has entered (index y * EXPLORE_REGION_GRID + x -> true). The starting region is in it from
 ## the start. Saved, so a load never pays a region twice.
