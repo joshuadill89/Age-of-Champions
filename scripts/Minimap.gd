@@ -14,60 +14,88 @@ func setup(fog: Node, data: Array):
 	map_data = data
 
 ## #168: the terrain (background + fogged tiles) is a child drawn behind the markers. It is redrawn only when the
-## fog of war draws a tile differently, instead of all 1600 tiles every frame; the markers still update every frame.
+## fog of war draws a tile differently; the markers still update every frame.
+## #225: the tiles are ONE texture with a texel per tile (its terrain colour, darkened in explored fog, clear while
+## hidden), stretched onto the minimap's isometric grid with nearest filtering so each texel covers exactly the tiny
+## diamond the tile used to be drawn as. When the fog changes, only the texels of the tiles it changed are updated,
+## instead of drawing all map_width x map_height diamonds again.
 var _terrain: Node2D = null
 var _terrain_version := -1
+var _terrain_image: Image = null
+var _terrain_texture: ImageTexture = null
 
 func _ready():
 	_terrain = Node2D.new()
 	_terrain.name = "Terrain"
 	_terrain.show_behind_parent = true
+	_terrain.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_terrain.draw.connect(_draw_terrain)
 	add_child(_terrain)
+
+## #225: time spent updating the terrain, read by the QA performance benchmark and guard.
+var perf_terrain_usec := 0
+var perf_terrain_updates := 0
 
 func _draw_terrain():
 	# Black background sized to fit diamond
 	_terrain.draw_rect(Rect2(Vector2.ZERO, Vector2(MM_W, MM_H + 10)), Color(0.05, 0.05, 0.05))
 
-	if map_data.size() == 0:
+	if map_data.size() == 0 or _terrain_texture == null:
 		return
 
-	# Each tile becomes a tiny diamond in the minimap
-	# Isometric grid: tile(x,y) maps to screen:
+	# Isometric grid: tile(x,y) is a tiny diamond centred on
 	#   mm_x = center_x + (x - y) * half_tile_w
-	#   mm_y = center_y + (x + y) * half_tile_h
-	var cx = MM_W / 2.0
-	var cy = MM_H / 2.0
+	#   mm_y = center_y + (x + y) * half_tile_h - MM_H / 2
+	# Texel (u, v) maps to origin + u * (tw, th) + v * (-tw, th), so texel (x, y) covers exactly that diamond.
 	var tw = MM_W / float(MAP_WIDTH + MAP_HEIGHT)  # tile half-width in minimap
 	var th = MM_H / float(MAP_WIDTH + MAP_HEIGHT)  # tile half-height in minimap
+	_terrain.draw_set_transform_matrix(Transform2D(Vector2(tw, th), Vector2(-tw, th), Vector2(MM_W / 2.0, MM_H / 2.0 - MM_H * 0.5 - th)))
+	_terrain.draw_texture(_terrain_texture, Vector2.ZERO)
+	_terrain.draw_set_transform_matrix(Transform2D.IDENTITY)
 
-	for x in range(MAP_WIDTH):
-		for y in range(MAP_HEIGHT):
-			var fog_state = 2
-			if fog_of_war and fog_of_war.fog_state.size() > x and fog_of_war.fog_state[x].size() > y:
-				fog_state = fog_of_war.fog_state[x][y]
+## The colour of tile (x, y) on the minimap: its terrain colour, darkened in explored fog, clear while hidden.
+func _terrain_color(x: int, y: int) -> Color:
+	var fog_state = 2
+	if fog_of_war and fog_of_war.fog_state.size() > x and fog_of_war.fog_state[x].size() > y:
+		fog_state = fog_of_war.fog_state[x][y]
+	if fog_state == 0:
+		return Color(0, 0, 0, 0)  # hidden tiles aren't drawn: the background shows
+	var tile_type = 0
+	if map_data.size() > x and map_data[x].size() > y:
+		tile_type = map_data[x][y]
+	var col = _get_tile_color(tile_type)
+	if fog_state == 1:
+		col = col.darkened(0.4)
+	return col
 
-			if fog_state == 0:
-				continue  # Don't draw hidden tiles at all - saves draw calls
-
-			var tile_type = 0
-			if map_data.size() > x and map_data[x].size() > y:
-				tile_type = map_data[x][y]
-
-			var mm_x = cx + float(x - y) * tw
-			var mm_y = cy + float(x + y) * th - MM_H * 0.5
-
-			var col = _get_tile_color(tile_type)
-			if fog_state == 1:
-				col = col.darkened(0.4)
-
-			# Tiny diamond per tile
-			_terrain.draw_colored_polygon(PackedVector2Array([
-				Vector2(mm_x,      mm_y - th),
-				Vector2(mm_x + tw, mm_y),
-				Vector2(mm_x,      mm_y + th),
-				Vector2(mm_x - tw, mm_y),
-			]), col)
+## Brings the terrain texture up to date with the fog: only the tiles the fog changed in its last update when this
+## is the next version, otherwise every tile.
+func _refresh_terrain(v: int):
+	var t0 := Time.get_ticks_usec()
+	if map_data.size() > 0:
+		var full: bool = _terrain_image == null or fog_of_war == null or v != _terrain_version + 1 \
+				or fog_of_war.changed_version != v or fog_of_war.changed_all
+		if _terrain_image == null:
+			_terrain_image = Image.create(MAP_WIDTH, MAP_HEIGHT, false, Image.FORMAT_RGBA8)
+		if full:
+			for x in range(MAP_WIDTH):
+				for y in range(MAP_HEIGHT):
+					_terrain_image.set_pixel(x, y, _terrain_color(x, y))
+		else:
+			var h: int = fog_of_war.map_height
+			for idx in fog_of_war.changed_tiles:
+				var x: int = idx / h
+				var y: int = idx % h
+				if x < MAP_WIDTH and y < MAP_HEIGHT:
+					_terrain_image.set_pixel(x, y, _terrain_color(x, y))
+		if _terrain_texture == null:
+			_terrain_texture = ImageTexture.create_from_image(_terrain_image)
+		else:
+			_terrain_texture.update(_terrain_image)
+	_terrain_version = v
+	_terrain.queue_redraw()
+	perf_terrain_usec += Time.get_ticks_usec() - t0
+	perf_terrain_updates += 1
 
 func _draw():
 	# Player units
@@ -143,7 +171,6 @@ func _get_tile_color(tile_type: int) -> Color:
 
 func _process(_delta):
 	var v: int = fog_of_war.visual_version if fog_of_war else 0
-	if v != _terrain_version:
-		_terrain_version = v
-		_terrain.queue_redraw()
+	if v != _terrain_version or (_terrain_texture == null and map_data.size() > 0):
+		_refresh_terrain(v)
 	queue_redraw()  # unit and building markers move every frame
