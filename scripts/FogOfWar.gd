@@ -49,6 +49,11 @@ func initialize(width: int, height: int):
 		_shown_state[x].resize(height)
 		_shown_state[x].fill(FOG_HIDDEN)
 
+	_cover = PackedInt32Array()
+	_sources = {}
+	_loose_visible = PackedInt32Array()
+	_dirty = PackedInt32Array()
+	_all_dirty = true
 	_fog_image = Image.create(width, height, false, Image.FORMAT_RGBA8)
 	_fog_image.fill(FOG_COLOR_HIDDEN)
 	_fog_texture = ImageTexture.create_from_image(_fog_image)
@@ -77,24 +82,96 @@ func tile_fog_color(tile: Vector2i) -> Color:
 		return Color(0, 0, 0, 0)
 	return _fog_image.get_pixel(tile.x, tile.y)
 
-func update_vision(vision_sources: Array):
-	for x in range(map_width):
-		for y in range(map_height):
-			if fog_state[x][y] == FOG_VISIBLE:
-				fog_state[x][y] = FOG_EXPLORED
+## #225: a tile is in vision while at least one vision source's disk covers it. Each update compares the sources with
+## the previous update's (by tile and radius) and adds or removes only the disks of sources that appeared, moved or
+## went away, then redraws only the tiles whose state changed. The result is the same as clearing all vision and
+## revealing every source again, without touching all map_width x map_height tiles every frame.
+var _cover: PackedInt32Array = PackedInt32Array()  # tile index (x * map_height + y) -> number of disks covering it
+var _sources: Dictionary = {}  # Vector3i(tile.x, tile.y, radius) -> how many vision sources have it
+var _disks: Dictionary = {}    # radius -> PackedInt32Array of (dx, dy) pairs inside it
+var _loose_visible: PackedInt32Array = PackedInt32Array()  # tiles made visible outside update_vision (reveal_starting_area)
+var _dirty: PackedInt32Array = PackedInt32Array()  # tiles whose state may differ from what is drawn
+var _all_dirty := true  # redraw every tile on the next update (first update, or fog_state was changed from outside)
+## The tiles drawn differently by the update that set visual_version to changed_version (all of them when
+## changed_all), so the minimap updates only those.
+var changed_tiles: PackedInt32Array = PackedInt32Array()
+var changed_version := -1
+var changed_all := false
 
+func update_vision(vision_sources: Array):
+	if _cover.size() != map_width * map_height:
+		_cover.resize(map_width * map_height)
+		_cover.fill(0)
 	last_revealed.resize(vision_sources.size())
+	last_revealed.fill(0)
+	var now := {}
+	var first := {}  # key -> the first source with that disk, credited with the hidden tiles it reveals (#226)
 	for i in vision_sources.size():
 		var source = vision_sources[i]
 		var tile = _world_to_tile(source.pos)
 		var radius_tiles = int(source.radius / (TILE_WIDTH / 2.0))
-		last_revealed[i] = _reveal_area(tile, radius_tiles)
-
+		var key := Vector3i(tile.x, tile.y, radius_tiles)
+		now[key] = int(now.get(key, 0)) + 1
+		if not first.has(key):
+			first[key] = i
+	# Tiles revealed without a source (the starting area) only stay visible while a source covers them.
+	for idx in _loose_visible:
+		_dirty.append(idx)
+		if _cover[idx] == 0:
+			fog_state[idx / map_height][idx % map_height] = FOG_EXPLORED
+	_loose_visible.clear()
+	for key in _sources:
+		var gone: int = int(_sources[key]) - int(now.get(key, 0))
+		if gone > 0:
+			_cover_disk(key, -gone)
+	for key in now:
+		var added: int = int(now[key]) - int(_sources.get(key, 0))
+		if added > 0:
+			last_revealed[first[key]] = _cover_disk(key, added)
+	_sources = now
 	_update_fog_visuals()
 
-## Returns how many of the tiles it revealed were hidden before (#226: exploration XP).
-func _reveal_area(center: Vector2i, radius: int) -> int:
+## Adds `delta` coverings to every map tile in the disk `key` (tile x, tile y, radius); a tile whose count goes from
+## zero becomes visible, one whose count drops to zero becomes explored. Returns how many of the tiles were hidden
+## (never explored) before (#226: exploration XP).
+func _cover_disk(key: Vector3i, delta: int) -> int:
 	var newly := 0
+	var offs := _disk(key.z)
+	var i := 0
+	while i < offs.size():
+		var tx := key.x + offs[i]
+		var ty := key.y + offs[i + 1]
+		i += 2
+		if tx < 0 or tx >= map_width or ty < 0 or ty >= map_height:
+			continue
+		var idx := tx * map_height + ty
+		var before := _cover[idx]
+		var after := before + delta
+		_cover[idx] = after
+		if before == 0 and after > 0:
+			if fog_state[tx][ty] == FOG_HIDDEN:
+				newly += 1
+			fog_state[tx][ty] = FOG_VISIBLE
+			_dirty.append(idx)
+		elif before > 0 and after == 0:
+			fog_state[tx][ty] = FOG_EXPLORED
+			_dirty.append(idx)
+	return newly
+
+## The (dx, dy) offsets within `radius` tiles (dx^2 + dy^2 <= radius^2), as flat pairs.
+func _disk(radius: int) -> PackedInt32Array:
+	if _disks.has(radius):
+		return _disks[radius]
+	var offs := PackedInt32Array()
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			if dx * dx + dy * dy <= radius * radius:
+				offs.append(dx)
+				offs.append(dy)
+	_disks[radius] = offs
+	return offs
+
+func _reveal_area(center: Vector2i, radius: int):
 	for dx in range(-radius, radius + 1):
 		for dy in range(-radius, radius + 1):
 			var tx = center.x + dx
@@ -102,33 +179,58 @@ func _reveal_area(center: Vector2i, radius: int) -> int:
 			if tx < 0 or tx >= map_width or ty < 0 or ty >= map_height:
 				continue
 			if dx * dx + dy * dy <= radius * radius:
-				if fog_state[tx][ty] == FOG_HIDDEN:
-					newly += 1
 				fog_state[tx][ty] = FOG_VISIBLE
-	return newly
+				_loose_visible.append(tx * map_height + ty)
+				_dirty.append(tx * map_height + ty)
+
+## Redraw every tile on the next update: call after changing fog_state directly (loading a saved game).
+func mark_all_dirty():
+	_all_dirty = true
+
+func _set_fog_pixel(x: int, y: int, st: int):
+	match st:
+		FOG_HIDDEN:
+			_fog_image.set_pixel(x, y, FOG_COLOR_HIDDEN)
+		FOG_EXPLORED:
+			_fog_image.set_pixel(x, y, FOG_COLOR_EXPLORED)
+		FOG_VISIBLE:
+			_fog_image.set_pixel(x, y, Color(0, 0, 0, 0))
 
 func _update_fog_visuals():
 	var deco_layer = get_parent().get_node_or_null("DecorationLayer")
 
 	var changed := false
-	for x in range(map_width):
-		var states: Array = fog_state[x]
-		var shown: Array = _shown_state[x]
-		for y in range(map_height):
-			var st: int = states[y]
-			if shown[y] == st:
+	var all := _all_dirty
+	var changed_now := PackedInt32Array()
+	if _all_dirty:
+		_all_dirty = false
+		for x in range(map_width):
+			var states: Array = fog_state[x]
+			var shown: Array = _shown_state[x]
+			for y in range(map_height):
+				var st: int = states[y]
+				if shown[y] == st:
+					continue
+				shown[y] = st
+				changed = true
+				_set_fog_pixel(x, y, st)
+	else:
+		for idx in _dirty:
+			var x := idx / map_height
+			var y := idx % map_height
+			var st: int = fog_state[x][y]
+			if _shown_state[x][y] == st:
 				continue
-			shown[y] = st
+			_shown_state[x][y] = st
 			changed = true
-			match st:
-				FOG_HIDDEN:
-					_fog_image.set_pixel(x, y, FOG_COLOR_HIDDEN)
-				FOG_EXPLORED:
-					_fog_image.set_pixel(x, y, FOG_COLOR_EXPLORED)
-				FOG_VISIBLE:
-					_fog_image.set_pixel(x, y, Color(0, 0, 0, 0))
+			changed_now.append(idx)
+			_set_fog_pixel(x, y, st)
+	_dirty.clear()
 	if changed:
 		visual_version += 1
+		changed_version = visual_version
+		changed_all = all
+		changed_tiles = changed_now
 		_fog_texture.update(_fog_image)
 
 	_shade_building_names()

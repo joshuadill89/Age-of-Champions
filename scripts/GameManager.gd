@@ -245,12 +245,19 @@ func _setup_minimap():
 		mm_container.add_child(minimap)
 		minimap.position = Vector2(2, 2)
 
+## #225: time spent updating the fog of war, read by the QA performance benchmark and guard.
+var perf_fog_usec := 0
+var perf_fog_updates := 0
+
 func _process(delta):
 	if is_paused:
 		return
 	game_time += delta
 	_cleanup_selection()
+	var t0 := Time.get_ticks_usec()
 	_update_fog_of_war()
+	perf_fog_usec += Time.get_ticks_usec() - t0
+	perf_fog_updates += 1
 	_check_lose_condition()
 
 func _cleanup_selection():
@@ -275,13 +282,20 @@ func _cleanup_selection():
 func _update_fog_of_war():
 	if fog_of_war == null:
 		return
+	fog_of_war.update_vision(vision_sources())
+	_grant_explore_xp(_living_champions())
+	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e):
+			e.visible = fog_of_war.is_visible_at(e.global_position)
+
+## What reveals the fog of war: [{pos, radius}] for every player unit and building, and active vision spells.
+func vision_sources() -> Array:
 	var vision_sources = []
 	# #226: champions first, so a tile a champion and a villager or building reveal together goes to the champion.
-	var champs: Array = []
-	for c in get_tree().get_nodes_in_group("champions"):
-		if is_instance_valid(c) and c.get("state") != Champion.State.DEAD:
-			champs.append(c)
-			vision_sources.append({"pos": c.global_position, "radius": c.vision_radius})
+	var champs := _living_champions()
+	for c in champs:
+		vision_sources.append({"pos": c.global_position, "radius": c.vision_radius})
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		if is_instance_valid(unit) and not champs.has(unit):
 			var vr = unit.get("vision_radius") if unit.get("vision_radius") != null else 150.0
@@ -292,12 +306,12 @@ func _update_fog_of_war():
 			vision_sources.append({"pos": building.global_position, "radius": vr})
 	if spell_manager:
 		vision_sources.append_array(spell_manager.vision_sources())  # Far Sight / Farther Sight (REQ-ARCH-02/03)
-	fog_of_war.update_vision(vision_sources)
-	_grant_explore_xp(champs)
-	# REQ-FLOW-04: enemy activity is hidden outside current vision (gray explored fog, and black fog).
-	for e in get_tree().get_nodes_in_group("enemy_units"):
-		if is_instance_valid(e):
-			e.visible = fog_of_war.is_visible_at(e.global_position)
+	return vision_sources
+
+## Champions that reveal fog and earn exploration XP. vision_sources() lists them first, in this order, so
+## fog_of_war.last_revealed[i] belongs to the i-th of them.
+func _living_champions() -> Array:
+	return get_tree().get_nodes_in_group("champions").filter(func(c): return is_instance_valid(c) and c.get("state") != Champion.State.DEAD)
 
 ## #226 (D-047): 1 XP per tile a champion's vision revealed first this update, and a one-off bonus to the first
 ## champion to enter each region. Only champions are passed in: villagers and buildings earn nothing. Tiles explored
@@ -983,6 +997,7 @@ func _restore_game(d: Dictionary):
 			for y in fh:
 				if fog[x * fh + y] == "1" and fog_of_war.fog_state[x][y] == fog_of_war.FOG_HIDDEN:
 					fog_of_war.fog_state[x][y] = fog_of_war.FOG_EXPLORED
+		fog_of_war.mark_all_dirty()  # #225: the fog redraws only tiles it changed itself
 
 	var amounts: Array = d.get("resource_amounts", [])
 	for i in mini(amounts.size(), map_generator.resource_nodes.size()):

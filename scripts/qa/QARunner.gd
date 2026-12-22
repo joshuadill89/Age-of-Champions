@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -6355,10 +6355,61 @@ func scenario_spell_icons():
 	await frames(2)
 
 # ─────────────────────────────────────────────────────────────────────────
-#  Performance benchmark (#168). Not in DEFAULT_SCENARIOS: run with --qa=perf_benchmark.
+#  Performance benchmark (#168, #225). Not in DEFAULT_SCENARIOS: run with --qa=perf_benchmark.
 #  A mid-game base (20 villagers gathering, 8 champions, 10 buildings) under a 12-goblin raid, fog and
 #  minimap live, measured for a fixed real time at time_scale 1. Prints frame/process time and draw calls.
 func scenario_perf_benchmark():
+	_perf_setup()
+	var m := await _perf_measure(10.0)
+	check(m.frames > 0, "REQ-CORE-02", "performance benchmark ran (%.1f fps)" % m.fps)
+
+## #225, REQ-CORE-02: performance regression guard (in DEFAULT_SCENARIOS). The benchmark's base, measured for 5 s.
+## CI runs on a slow virtual display (a few fps, #154, #212), so the timing limits are several times what a phone or
+## desktop needs; the structural checks (ground meshes, incremental fog) are exact.
+func scenario_perf_guard():
+	_perf_setup()
+	var m := await _perf_measure(5.0)
+	var w: int = gm.MAP_WIDTH
+	var h: int = gm.MAP_HEIGHT
+	check(m.terrain_nodes > 0 and m.terrain_nodes <= 2 * (w + h), "REQ-CORE-02",
+		"the ground is a few meshes per tile row, not a node per tile (%d nodes for %dx%d tiles)" % [m.terrain_nodes, w, h])
+	check(m.nodes < 6000, "REQ-CORE-02", "node count stays low (%d nodes)" % m.nodes)
+	check(m.fog_ms < 5.0, "REQ-CORE-02", "fog of war update is cheap (%.2f ms per frame, limit 5)" % m.fog_ms)
+	check(m.minimap_terrain_ms < 4.0, "REQ-CORE-02",
+		"minimap terrain update is cheap (%.2f ms per fog change, limit 4)" % m.minimap_terrain_ms)
+	if m.draw_calls > 0:  # 0 without a display (headless)
+		check(m.draw_calls < 1200, "REQ-CORE-02", "draw calls stay low (%.0f per frame, limit 1200)" % m.draw_calls)
+	check(m.process_ms_avg < 250.0, "REQ-CORE-02", "frame processing time stays sane (%.1f ms, limit 250)" % m.process_ms_avg)
+	# The fog only updates the tiles that changed (#225): after all that movement it must still match a full
+	# recompute from the current vision sources (REQ-FLOW-03/04), on the map and in the fog texture.
+	var fog = gm.fog_of_war
+	gm._update_fog_of_war()
+	var expect := {}
+	for src in gm.vision_sources():
+		var c: Vector2i = fog._world_to_tile(src.pos)
+		var r := int(src.radius / (fog.TILE_WIDTH / 2.0))
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				if dx * dx + dy * dy <= r * r:
+					expect[Vector2i(c.x + dx, c.y + dy)] = true
+	var bad := 0; var bad_px := 0; var first := ""
+	for x in w:
+		for y in h:
+			var st: int = fog.fog_state[x][y]
+			var want_visible := expect.has(Vector2i(x, y))
+			if (st == fog.FOG_VISIBLE) != want_visible:
+				bad += 1
+				if first == "":
+					first = "(%d,%d) state %d" % [x, y, st]
+			var a: float = fog.tile_fog_color(Vector2i(x, y)).a
+			var want_a: float = 1.0 if st == fog.FOG_HIDDEN else (0.5 if st == fog.FOG_EXPLORED else 0.0)
+			if absf(a - want_a) > 0.02:
+				bad_px += 1
+	check(bad == 0, "REQ-FLOW-03", "incremental fog matches a full recompute (%d tiles differ %s)" % [bad, first])
+	check(bad_px == 0, "REQ-FLOW-04", "the fog texture matches the fog state (%d tiles differ)" % bad_px)
+
+## The benchmark's mid-game base: 20 villagers gathering, 8 champions, 10 buildings, a 12-goblin raid on its way.
+func _perf_setup():
 	give_resources(2000)
 	gm.update_population_cap(60)
 	var tc := town_center()
@@ -6389,26 +6440,50 @@ func scenario_perf_benchmark():
 		main.get_units_layer().add_child(g)
 		g.global_position = walkable_spot(tc.global_position, 700, 900)
 		g.set_march_target(tc)
+
+## Runs the game at time_scale 1 for `secs` real seconds (after 2 s to settle) and returns (and prints) frame rate,
+## process time, renderer CPU time, draw calls, node count, and the time spent on the fog of war and minimap terrain.
+func _perf_measure(secs: float) -> Dictionary:
 	Engine.time_scale = 1.0
+	var vp_rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
 	await wait(2.0)  # let things settle
-	var secs := 10.0
+	var mm = get_tree().root.find_child("Minimap", true, false)
+	gm.perf_fog_usec = 0; gm.perf_fog_updates = 0
+	if mm:
+		mm.perf_terrain_usec = 0; mm.perf_terrain_updates = 0
 	var f0 := Engine.get_process_frames()
 	var t0 := Time.get_ticks_usec()
-	var proc_sum := 0.0; var proc_max := 0.0; var draws_sum := 0.0; var n := 0
+	var proc_sum := 0.0; var proc_max := 0.0; var draws_sum := 0.0; var rcpu_sum := 0.0; var n := 0
 	while Time.get_ticks_usec() - t0 < int(secs * 1e6):
 		await get_tree().process_frame
 		var p := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 		proc_sum += p; proc_max = maxf(proc_max, p)
 		draws_sum += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		rcpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)
 		n += 1
 	var el := (Time.get_ticks_usec() - t0) / 1e6
+	RenderingServer.viewport_set_measure_render_time(vp_rid, false)
 	var fps := (Engine.get_process_frames() - f0) / el
-	print("[QA] PERF fps=%.1f frame_ms=%.2f process_ms_avg=%.2f process_ms_max=%.2f draw_calls=%.0f objects=%d nodes=%d units=%d enemies=%d" % [
-		fps, 1000.0 / maxf(fps, 0.001), proc_sum / maxi(n, 1), proc_max, draws_sum / maxi(n, 1),
-		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+	var terrain = main.get_node_or_null("MapRoot/TerrainSprites")
+	var m := {
+		"frames": n, "fps": fps, "frame_ms": 1000.0 / maxf(fps, 0.001),
+		"process_ms_avg": proc_sum / maxi(n, 1), "process_ms_max": proc_max,
+		"render_cpu_ms": rcpu_sum / maxi(n, 1), "draw_calls": draws_sum / maxi(n, 1),
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"terrain_nodes": terrain.get_child_count() if terrain else -1,
+		"fog_ms": gm.perf_fog_usec / 1000.0 / maxi(gm.perf_fog_updates, 1),
+		"minimap_terrain_ms": (mm.perf_terrain_usec / 1000.0 / maxi(mm.perf_terrain_updates, 1)) if mm else 0.0,
+		"minimap_terrain_updates": mm.perf_terrain_updates if mm else 0,
+		"map": "%dx%d" % [gm.MAP_WIDTH, gm.MAP_HEIGHT],
+	}
+	print("[QA] PERF map=%s fps=%.1f frame_ms=%.2f process_ms_avg=%.2f process_ms_max=%.2f render_cpu_ms=%.2f draw_calls=%.0f objects=%d nodes=%d terrain_nodes=%d fog_ms=%.3f minimap_terrain_ms=%.3f (x%d) units=%d enemies=%d" % [
+		m.map, fps, m.frame_ms, m.process_ms_avg, proc_max, m.render_cpu_ms, m.draw_calls, m.objects, m.nodes,
+		m.terrain_nodes, m.fog_ms, m.minimap_terrain_ms, m.minimap_terrain_updates,
 		get_tree().get_nodes_in_group("player_units").size(), get_tree().get_nodes_in_group("enemy_units").size()])
 	Engine.time_scale = speed
-	check(n > 0, "REQ-CORE-02", "performance benchmark ran (%.1f fps)" % fps)
+	return m
 
 ## Runs `n` attacks of `dmg` from `attacker` on a dummy and counts misses and crits (REQ-CMB-06/07).
 func _roll_attacks(attacker: Node, dummy: Node, dmg: float, n: int, crit_bonus := 0.0, miss_reduction := 0.0) -> Dictionary:
