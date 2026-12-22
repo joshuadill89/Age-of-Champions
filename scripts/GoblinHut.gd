@@ -20,13 +20,13 @@ const HUT_SCALE := 0.42  # same on-screen size as a player house
 func _ready():
 	add_to_group("enemy_buildings")
 	add_to_group("goblin_huts")
-	z_index = 65
+	set_notify_local_transform(true)
+	z_index = Building.ground_depth(position.y)
 	sprite_view = BuildingSpriteView.new()
 	add_child(sprite_view)
 	# original goblin hut art (tools/art/make_goblin_hall.py, D-025); 3 variants, picked in placement order
 	var variant: int = (get_tree().get_nodes_in_group("goblin_huts").size() - 1) % 3 + 1
 	sprite_view.setup_file("res://assets/sprites/buildings/enemy/goblin_hut%d.png" % variant, HUT_SCALE)
-	_sort_against_hall.call_deferred()
 	health_bar_bg = ColorRect.new()
 	health_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	health_bar_bg.color = Color(0.15, 0.15, 0.15)
@@ -40,11 +40,11 @@ func _ready():
 	health_bar.position = Vector2(-18, -80)
 	add_child(health_bar)
 
-# The buildings layer is not y-sorted: a hut behind the tall hall must draw under it, one in front over it.
-func _sort_against_hall():
-	for hall in get_tree().get_nodes_in_group("enemy_base"):
-		z_index = HQArt.depth(global_position.y)
-		return
+# The buildings layer is not y-sorted: the depth from the position also draws a hut behind the tall hall under it, and
+# one in front over it.
+func _notification(what):
+	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+		z_index = Building.ground_depth(position.y)  # over the ground, sorted with the other buildings (#240)
 
 func take_damage(amount: float, _attacker):
 	if is_destroyed:

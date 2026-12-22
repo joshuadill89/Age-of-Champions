@@ -160,8 +160,13 @@ func get_footprint_size() -> Vector2:
 # ─────────────────────────────────────────────────────────────────────────
 #  Visuals
 # ─────────────────────────────────────────────────────────────────────────
+func _notification(what):
+	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+		z_index = Building.ground_depth(position.y)  # over the ground, sorted with the other buildings (#240)
+
 func _setup_visual():
-	(func(): z_index = HQArt.depth(global_position.y)).call_deferred()
+	set_notify_local_transform(true)
+	z_index = Building.ground_depth(position.y)
 
 	# Original goblin hall art: hide roof, log palisade, skulls, banners, green flags
 	# (tools/art/make_goblin_hall.py, D-025). Spans about the 3x3 tiles the hall blocks.

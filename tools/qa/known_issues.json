@@ -12,6 +12,60 @@
       "req": "REQ-CMB-05",
       "msg_contains": "swings are spaced by its attack interval",
       "issue": "#212"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-CMB-03",
+      "msg_contains": "(phase_strike) pays the kill XP",
+      "issue": "#235"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-CMB-03",
+      "msg_contains": "(pummel) pays the kill XP",
+      "issue": "#235"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-CMB-03",
+      "msg_contains": "(hammer_of_dawn) pays the kill XP",
+      "issue": "#235"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-CMB-03",
+      "msg_contains": "(searing_chains) pays the kill XP",
+      "issue": "#235"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-CMB-03",
+      "msg_contains": "(volley_thorns) pays the kill XP",
+      "issue": "#235"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-CMB-03",
+      "msg_contains": "(essence_leech) pays the kill XP",
+      "issue": "#235"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-CMB-03",
+      "msg_contains": "(grasping_vines) pays the kill XP",
+      "issue": "#235"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-ABL-PRIEST-DPS-L5",
+      "msg_contains": "Eclipse Flare takes about 50%",
+      "issue": "#236"
+    },
+    {
+      "scenario": "ability_rules",
+      "req": "REQ-ABL-PALADIN-HEALER-L10",
+      "msg_contains": "Nova of Life heals a nearby champion",
+      "issue": "#236"
     }
   ],
   "script_errors": []

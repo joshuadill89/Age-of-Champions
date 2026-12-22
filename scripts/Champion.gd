@@ -218,6 +218,7 @@ func _should_search() -> bool:
 	return false
 
 func _ai_tank():
+	_drop_dead_target()
 	if _should_search():
 		if not _target_valid_enemy():
 			if stance == "Aggressive":
@@ -241,6 +242,7 @@ func _ai_tank():
 func _ai_dps():
 	if _step_back_from_goblin():
 		return
+	_drop_dead_target()
 	if _should_search():
 		if not _target_valid_enemy():
 			# Defensive never starts a fight: it only fights back against whoever
@@ -769,6 +771,8 @@ func take_damage(amount: float, attacker):
 		_hit_alert = HEALER_HIT_ALERT
 	# Auto retaliate
 	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
+		if current_role != "Healer":  # a Healer's target is the ally it heals
+			_drop_dead_target()
 		if stance == "Aggressive" or (stance == "Defensive" and (current_target == null or not is_instance_valid(current_target))):
 			current_target = attacker
 		if current_target == attacker:
@@ -818,6 +822,11 @@ func _target_valid_enemy() -> bool:
 	if current_target == null or not is_instance_valid(current_target):
 		return false
 	return current_target.is_in_group("enemy_units") or current_target.is_in_group("enemy_buildings")
+
+## A dead rat's body stays on the ground for a while (D-048) but has left the enemy groups: stop fighting it (#234).
+func _drop_dead_target():
+	if not _target_valid_enemy():
+		current_target = null
 
 func _find_nearest_enemy(max_dist: float) -> Node:
 	var closest: Node = null

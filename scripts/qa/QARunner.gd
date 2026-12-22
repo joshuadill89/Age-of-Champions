@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -527,8 +527,50 @@ func _check_champion_drawn(c, req: String, where: String):
 		bad.append("z %d under ground tiles z %d" % [c.z_index, ground_z])
 	check(bad.is_empty(), req, "%s: %s is drawn on the map (%s)" % [where, c.name, bad])
 
+## #240: every building stands on top of the ground: its z is above every tile its base covers (tiles use z = x + y).
+func _check_buildings_drawn(where: String):
+	var bad: Array[String] = []
+	var n := 0
+	for grp in ["player_buildings", "enemy_buildings"]:
+		for b in get_tree().get_nodes_in_group(grp):
+			n += 1
+			var t: Vector2i = gm.map_generator.world_to_tile(b.global_position)
+			var z: int = gm.fog_of_war.absolute_z(b)
+			var ground_z: int = main.tile_map_layer.z_index + t.x + t.y + 2
+			if z <= ground_z:
+				bad.append("%s on tile %s z %d under ground z %d" % [b.name, t, z, ground_z])
+	check(n > 0 and bad.is_empty(), "REQ-CORE-02", "%s: %d buildings are drawn above the ground (%s)" % [where, n, bad])
+
+func scenario_building_depth():
+	## #240: buildings used a fixed depth, so on the lower part of the map they were drawn under the ground.
+	var mg = gm.map_generator
+	town_center().arrow_cooldown = 1e9
+	var spots: Array[Vector2i] = []
+	for s in [60, 75, mg.MAP_WIDTH + mg.MAP_HEIGHT - 16]:
+		var t: Vector2i = mg.find_nearest_walkable_tile(mg.tile_to_world(Vector2i(s / 2, s - s / 2)), 8)
+		if t.x >= 0:
+			spots.append(t)
+	check(spots.size() == 3, "REQ-CORE-02", "found spots on the lower part of the map (%s)" % [spots])
+	for t in spots:
+		var b = gm.build_manager._create_building_instance(6)  # Guard Tower
+		main.get_buildings_layer().add_child(b)
+		b.global_position = mg.tile_to_world(t)
+		b._complete_construction()
+		gm.fog_of_war.reveal_starting_area(b.global_position, 6)
+	await frames(3)
+	_check_buildings_drawn("lower part of the map")
+	for grp in ["gold_deposits"]:
+		var under: Array = get_tree().get_nodes_in_group(grp).filter(func(d):
+			return d.has_meta("tile_x") and d.get_children().any(func(r): return r is Sprite2D and d.z_index + r.z_index <= int(d.get_meta("tile_x")) + int(d.get_meta("tile_y"))))
+		check(under.is_empty(), "REQ-CORE-02", "no part of a gold mine is drawn under its own tile (%d)" % under.size())
+	camera.position = mg.tile_to_world(spots[-1])
+	settle_camera()
+	await frames(3)
+	await snap("building_low_on_map")
+
 func scenario_boot():
 	await frames(2)
+	_check_buildings_drawn("new game, first frames")
 	_check_villagers_drawn("new game, first frames")
 	await snap("boot")
 	check(town_center() != null and get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "exactly one Town Center at start")
@@ -4967,7 +5009,7 @@ func _gold_mine_shading_ok(dep: Node) -> Dictionary:
 	## How a gold mine should look for its own tile's fog state, and whether it does.
 	var fog = gm.fog_of_war
 	var st: int = fog.fog_state[int(dep.get_meta("tile_x"))][int(dep.get_meta("tile_y"))]
-	var abs_z: int = dep.get_parent().z_index + dep.z_index - 5  # its lowest rock sprite (offsets -5..+4)
+	var abs_z: int = dep.get_parent().z_index + dep.z_index - 1  # its lowest rock sprite (offsets -1..+1, #240)
 	var fog_z: int = fog.get_parent().z_index + fog.z_index + fog.FOG_TILE_Z
 	var ok: bool
 	if st == fog.FOG_EXPLORED:  # greyed like the terrain, and not lightened or doubled by the overlay
@@ -7201,6 +7243,129 @@ func scenario_rat_save_load():
 	check(_rats().all(func(r): return r.max_health == Enemy.RAT_MAX_HEALTH and r.sprite_view.unit_class == "giant_rat"), "D-048", "loaded rats are rats")
 	SaveGame.remove(sname)
 	Engine.time_scale = speed
+
+func scenario_rat_corpse_ignored():
+	## D-048, REQ-CMB-03: a dead rat's body lies on the ground for about 2.5 s. It is no longer an enemy, so a champion
+	## that just killed it must stop hitting it: no swings, no damage numbers and no XP from the body, in any stance.
+	_set_rats(false)  # only the rats placed here: a wandering pack would pay XP too
+	var tc := town_center()
+	tc.set_process(false)  # no Town Center arrows: the champion must land the kill
+	for cfg in [[Champion.ChampionClass.ROGUE, "DPS"], [Champion.ChampionClass.KNIGHT, "DPS"],
+			[Champion.ChampionClass.KNIGHT, "Tank"], [Champion.ChampionClass.ARCHER, "DPS"]]:
+		for stance in ["Defensive", "Aggressive"]:
+			var c = _qa_champion(walkable_spot(tc.global_position, 140, 300), cfg[0])
+			await frames(2)
+			c.set_role(cfg[1])
+			c.set_stance(stance)
+			c.role_levels[c.current_role] = 10  # every XP point stays in role_xp
+			c.max_health = 100000.0; c.health = 100000.0
+			var who := "%s %s" % [stance, "%s (%s)" % [c.unit_name, cfg[1]]]
+			var r := _qa_rat(c.global_position + Vector2(50, 10))
+			r.current_target = c
+			r.state = Enemy.State.CHASE
+			var dead := await wait_until(func(): return not is_instance_valid(r) or r.state == Enemy.State.DEAD, 20.0)
+			if check(dead and is_instance_valid(r), "REQ-STANCE-DEF" if stance == "Defensive" else "REQ-STANCE-AGG", "%s kills a rat that attacks it" % who):
+				await frames(2)  # the hit that killed it is counted, and the AI has had a frame to drop it
+				var xp0: float = c.role_xp[c.current_role]
+				await wait_until(func(): return not is_instance_valid(r), 6.0)
+				var gained: float = c.role_xp[c.current_role] - xp0
+				check(gained == 0.0, "REQ-CMB-03", "%s leaves the dead rat's body alone (+%.0f XP from hitting it)" % [who, gained])
+			c.queue_free()
+			gm.update_population(-1)
+			await frames(3)
+	# REQ-STANCE-DEF, D-020: with a body still on the ground, it fights back against the next rat that bites it.
+	for cls in [Champion.ChampionClass.ROGUE, Champion.ChampionClass.KNIGHT]:
+		var c = _qa_champion(walkable_spot(tc.global_position, 140, 300), cls)
+		await frames(2)
+		c.set_role("DPS")
+		c.set_stance("Defensive")
+		c.max_health = 100000.0; c.health = 100000.0
+		var first := _qa_rat(c.global_position + Vector2(50, 10))
+		first.current_target = c
+		first.state = Enemy.State.CHASE
+		await wait_until(func(): return not is_instance_valid(first) or first.state == Enemy.State.DEAD, 20.0)
+		var second := _qa_rat(c.global_position + Vector2(-40, 10))
+		second.current_target = c
+		second.state = Enemy.State.CHASE
+		await wait_until(func(): return not is_instance_valid(first) or not is_instance_valid(second) or second.state == Enemy.State.DEAD, 6.0)
+		check(is_instance_valid(first) and is_instance_valid(second) and second.state == Enemy.State.DEAD, "REQ-STANCE-DEF",
+			"Defensive %s (DPS) kills the next rat that bites it while the first rat's body is still there" % c.unit_name)
+		c.queue_free()
+		for r in [first, second]:
+			if is_instance_valid(r):
+				r.queue_free()
+		gm.update_population(-1)
+		await frames(3)
+	tc.set_process(true)
+
+func scenario_ability_rules():
+	## REQ-CMB-03, D-048: a killing blow pays the kill XP whichever ability lands it (a hit is worth XP_HIT, a rat's
+	## kill 15 more). Only abilities whose own hit kills are tested, not damage over time.
+	## REQ-ABL-PRIEST-DPS-L5 / REQ-ABL-PALADIN-HEALER-L10: abilities given as a percentage of health use the percentage.
+	var tc := town_center()
+	tc.set_process(false)
+	var spot := walkable_spot(tc.global_position, 140, 300)
+	for cfg in [[Champion.ChampionClass.MAGE, "DPS", "fireblast"], [Champion.ChampionClass.ROGUE, "DPS", "phase_strike"],
+			[Champion.ChampionClass.KNIGHT, "Tank", "pummel"], [Champion.ChampionClass.PALADIN, "Tank", "hammer_of_dawn"],
+			[Champion.ChampionClass.PALADIN, "DPS", "searing_chains"], [Champion.ChampionClass.ARCHER, "DPS", "volley_thorns"],
+			[Champion.ChampionClass.WARLOCK, "DPS", "essence_leech"], [Champion.ChampionClass.TREANT, "DPS", "grasping_vines"]]:
+		var c = await _qa_ability_champion(spot, cfg[0], cfg[1])
+		var r := _qa_rat(spot + Vector2(50, 10))
+		r.set_process(false)  # a target dummy
+		await frames(2)
+		var ab = _qa_ability(c, cfg[2])
+		var xp0: float = c.role_xp[c.current_role]
+		for i in 20:  # an attack can miss (REQ-CMB-07)
+			if r.state == Enemy.State.DEAD:
+				break
+			c._use_ability(ab, r)
+		var gained: float = c.role_xp[c.current_role] - xp0
+		check(r.state == Enemy.State.DEAD and absf(fmod(gained, CombatManager.XP_HIT) - fmod(Enemy.RAT_KILL_XP, CombatManager.XP_HIT)) < 0.01,
+			"REQ-CMB-03", "a rat killed by %s's %s (%s) pays the kill XP (+%.0f in all)" % [c.unit_name, ab.display_name, cfg[2], gained])
+		c.queue_free()
+		r.queue_free()
+		gm.update_population(-1)
+		await frames(3)
+
+	# Eclipse Flare: "Depletes 50% of an enemy's remaining health"
+	var priest = await _qa_ability_champion(spot, Champion.ChampionClass.PRIEST, "DPS")
+	var g = _qa_dummy_goblin(spot + Vector2(50, 10))
+	g.max_health = 1000.0; g.health = 1000.0
+	await frames(2)
+	for i in 20:
+		if g.health < 1000.0:
+			break
+		priest._use_ability(_qa_ability(priest, "eclipse_flare"), g)
+	check(g.health <= 550.0, "REQ-ABL-PRIEST-DPS-L5", "Eclipse Flare takes about 50%% of the target's remaining health (1000 -> %.0f)" % g.health)
+	g.queue_free()
+	priest.queue_free()
+	gm.update_population(-1)
+	await frames(3)
+
+	# Nova of Life: "40% Instant Heal of all nearby Champions"
+	var paladin = await _qa_ability_champion(spot, Champion.ChampionClass.PALADIN, "Healer")
+	paladin.max_health = 1000.0; paladin.health = 100.0
+	paladin._use_ability(_qa_ability(paladin, "nova_of_life"), paladin)
+	check(paladin.health >= 450.0, "REQ-ABL-PALADIN-HEALER-L10", "Nova of Life heals a nearby champion by about 40%% of its max health (100 -> %.0f of 1000)" % paladin.health)
+	paladin.queue_free()
+	gm.update_population(-1)
+	tc.set_process(true)
+
+## A level-10 champion that doesn't act on its own: the scenario casts its abilities with _use_ability().
+func _qa_ability_champion(pos: Vector2, cls: int, role: String) -> Node:
+	var c = _qa_champion(pos, cls)
+	await frames(2)
+	c.set_role(role)
+	c.role_levels[role] = 10
+	c._refresh_abilities()
+	c.set_process(false)
+	return c
+
+func _qa_ability(c: Node, id: String) -> Object:
+	for ab in c.abilities:
+		if ab.id == id:
+			return ab
+	return null
 
 
 func _demo_unit(script: String, prop: String, val: int, pos: Vector2) -> Node:

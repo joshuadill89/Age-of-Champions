@@ -666,5 +666,39 @@
   },
   "feet_y": 136,
   "center_x": 96
+ },
+ "giant_rat": {
+  "anims": {
+   "idle": {
+    "file": "idle.png",
+    "frames": 8,
+    "frame_size": 192,
+    "fps": 8,
+    "loop": true
+   },
+   "run": {
+    "file": "run.png",
+    "frames": 6,
+    "frame_size": 192,
+    "fps": 10,
+    "loop": true
+   },
+   "attack1": {
+    "file": "attack1.png",
+    "frames": 5,
+    "frame_size": 192,
+    "fps": 12,
+    "loop": false
+   },
+   "death": {
+    "file": "death.png",
+    "frames": 5,
+    "frame_size": 192,
+    "fps": 8,
+    "loop": false
+   }
+  },
+  "feet_y": 136,
+  "center_x": 96
  }
 }
