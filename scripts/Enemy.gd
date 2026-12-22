@@ -247,7 +247,7 @@ func _patrol_tick(delta: float):
 	elif waypoints.is_empty() and not is_rooted:
 		_move_to_pos(patrol_target)
 		# Paths end on the goal tile's centre; a guard stops on its exact spot so it stays within its radius (D-024).
-		if is_guard and not waypoints.is_empty():
+		if is_guard and not waypoints.is_empty() and PathfindingScript.path_reaches(_map_gen, waypoints, patrol_target):
 			waypoints[waypoints.size() - 1] = patrol_target
 
 func _chase_tick():
@@ -355,6 +355,8 @@ func _pick_patrol_target():
 func loiter_path_ok(path: Array, goal: Vector2) -> bool:
 	if goal.distance_to(patrol_origin) > patrol_radius:
 		return false
+	if not PathfindingScript.path_reaches(_map_gen, path, goal):
+		return false  # the goal can't be reached on foot (#250)
 	for i in path.size() - 1:
 		if path[i].distance_to(patrol_origin) > patrol_radius:
 			return false

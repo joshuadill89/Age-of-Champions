@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -2951,6 +2951,7 @@ func scenario_repair():
 			last[0] = target.health
 	get_tree().process_frame.connect(watch)
 	gm._deselect_all()
+	await wait_until(func(): return v2.waypoints.is_empty(), 20.0)  # at a low frame rate it walks out from under the tap
 	await tap_world(v2.global_position)
 	var sel: Array = gm.get_selected_units().filter(func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
 	if not check(sel.size() == 1, "REQ-CORE-02", "tapping a villager selects it"):
@@ -5225,6 +5226,56 @@ func scenario_fog_building_names():
 	var bad := _all_names_shading_bad()
 	check(bad.is_empty(), "REQ-CORE-02", "every building name is shaded by its own tile's fog (#211) (wrong: %s)" % str(bad))
 
+func scenario_fog_map_edge():
+	## #252 (D-054), REQ-FLOW-04: everything in view is at full brightness up to the last tile, on all four edges of the
+	## map. A white unit-sized probe on an outer tile, drawn at a unit's depth, must come out white on screen: nothing
+	## (fog, edge fade, the dark outside the map) may dim or cover it.
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var w: int = fog.map_width
+	var h: int = fog.map_height
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: goblins hold still so they don't kill the scout
+	var v = _qa_champion(town_center().global_position)
+	var sides := {"north-west": [Vector2i(0, h / 2), Vector2i(0, 1)], "north-east": [Vector2i(w / 2, 0), Vector2i(1, 0)],
+		"south-east": [Vector2i(w - 1, h / 2), Vector2i(0, 1)], "south-west": [Vector2i(w / 2, h - 1), Vector2i(1, 0)]}
+	for side in sides:
+		var t := Vector2i(-1, -1)
+		for d in w / 2 - 4:  # the walkable outer tile nearest the middle of the edge
+			for s in [d, -d]:
+				var q: Vector2i = sides[side][0] + sides[side][1] * s
+				if t.x < 0 and mg.is_walkable(q):
+					t = q
+		if not check(t.x >= 0, "REQ-FLOW-04", "found a walkable tile on the %s edge" % side):
+			continue
+		var at: Vector2 = mg.tile_to_world(t) + Vector2(0, 4)  # just inside the tile
+		v.global_position = at
+		if not check(await wait_until(func(): return fog.is_visible_at(at), 10.0), "REQ-FLOW-04", "a unit on the %s edge sees its own tile" % side):
+			continue
+		camera.position = at
+		camera.reset_smoothing()
+		camera.force_update_scroll()
+		await frames(3)
+		await snap("map_edge_" + side.replace("-", "_"))
+		if DisplayServer.get_name() == "headless":
+			continue
+		var probe := Polygon2D.new()
+		probe.polygon = PackedVector2Array([Vector2(-14, -56), Vector2(14, -56), Vector2(14, 2), Vector2(-14, 2)])
+		probe.position = at
+		probe.z_index = HQArt.depth(at.y) + 5  # over the unit itself and its neighbours
+		main.get_units_layer().add_child(probe)
+		await frames(2)
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		var to_px: Transform2D = get_viewport().get_screen_transform() * get_viewport().get_canvas_transform()
+		var darkest := 1.0
+		for py in [-52, -40, -28, -16, -4]:
+			for px in [-10, 0, 10]:
+				var s: Vector2 = to_px * (at + Vector2(px, py))
+				darkest = minf(darkest, img.get_pixelv(Vector2i(s)).v)
+		probe.free()
+		check(darkest > 0.97, "REQ-FLOW-04", "a unit in view on the %s edge is at full brightness (darkest part %d%%)" % [side, roundi(darkest * 100)])
+
 func scenario_fog_gold_mine():
 	## #82, REQ-FLOW-04: explored areas with no player unit in vision are grayed (terrain visible). A gold mine on
 	## such a tile is drawn greyed like the terrain around it; in vision it looks as before; unexplored it stays hidden.
@@ -7351,8 +7402,9 @@ func scenario_outpost_save_load():
 		"D-049", "an outpost cleared after load pays its loot once (+%d food, +%d wood, +%d gold)" % [r1["food"] - r0["food"], r1["wood"] - r0["wood"], r1["gold"] - r0["gold"]])
 	SaveGame.remove(sname)
 
-## Walks between random reachable tiles on the 80x80 map (D-049). PathfindingSystem.find_path returns one straight
-## line when it gives up, so a unit then walks over water, trees and rocks.
+## Walks between random reachable tiles on the 80x80 map (D-049). Every route must stay on walkable ground up
+## to its goal (#250: a search that gave up became a straight line over water, trees and rocks), and searching must be
+## quick enough for a phone.
 func scenario_long_walks():
 	var mg = gm.map_generator
 	await wait_until(func(): return gm.setup_done, 5.0)
@@ -7364,6 +7416,8 @@ func scenario_long_walks():
 	var gave_up: Array = []
 	var worst: Array = []  # the given-up trip whose straight line crosses the most blocked tiles
 	var worst_blocked := 0
+	var longest: Array = []  # the start and route of the longest trip
+	var slowest := 0.0       # ms
 	for i in 200:
 		if i % 20 == 0:
 			await frames(1)
@@ -7374,7 +7428,16 @@ func scenario_long_walks():
 		trips += 1
 		var from: Vector2 = mg.tile_to_world(a)
 		var to: Vector2 = mg.tile_to_world(b)
-		if PathfindingSystem.find_path(mg, from, to).size() > 1:
+		var took := INF  # best of 3, so other work on the machine doesn't count
+		var path: Array = []
+		for k in 3:
+			var us := Time.get_ticks_usec()
+			path = PathfindingSystem.find_path(mg, from, to)
+			took = minf(took, (Time.get_ticks_usec() - us) / 1000.0)
+		slowest = maxf(slowest, took)
+		if not path.is_empty() and path.back() == to and _route_blocked_tiles(from, path) == 0:
+			if path.size() > longest.size():
+				longest = [from] + path
 			continue
 		gave_up.append("%s->%s" % [a, b])
 		var blocked := 0
@@ -7387,8 +7450,10 @@ func scenario_long_walks():
 	check(trips > 150, "D-049", "setup: %d trips between reachable tiles" % trips)
 	check(gave_up.is_empty(), "D-049", "every trip between reachable tiles gets a path (%d of %d gave up: %s)" % [
 		gave_up.size(), trips, ", ".join(gave_up.slice(0, 5))])
+	check(slowest < 10.0, "D-049", "the slowest route search takes %.2f ms (limit 10 ms)" % slowest)
+	_check_unreachable_goal(region)
 	if worst.is_empty():
-		return
+		worst = [longest[0], longest.back()]
 	# What the player sees: a champion ordered along such a trip.
 	var c = _qa_champion(worst[0])
 	c.set_meta("qa_overheal_ok", true)
@@ -7397,9 +7462,11 @@ func scenario_long_walks():
 	var crossed := {}
 	var water := 0
 	var t0: float = gm.game_time
-	while is_instance_valid(c) and c.state == Champion.State.MOVING and gm.game_time - t0 < 90.0:
+	while is_instance_valid(c) and c.state == Champion.State.MOVING and gm.game_time - t0 < 120.0:
 		await frames(1)
-		var t: Vector2i = mg.world_to_tile(c.global_position)
+		if not c._ordered_move:
+			break  # arrived: from here on it may chase goblins nearby
+		var t: Vector2i = PathfindingSystem.drawn_tile(mg, c.global_position)
 		if not mg.is_walkable(t) and not crossed.has(t):
 			crossed[t] = true
 			if mg.map_data[t.x][t.y] == mg.TILE_WATER:
@@ -7410,6 +7477,50 @@ func scenario_long_walks():
 					await frames(1)
 					await snap("walking_on_water")
 	check(crossed.is_empty(), "D-049", "a champion on a long walk stays on walkable ground (crossed %d blocked tiles, %d of them water)" % [crossed.size(), water])
+	check(is_instance_valid(c) and c.global_position.distance_to(worst[1]) < 40.0, "REQ-CMB-02",
+		"the champion arrives (%d px from the goal)" % (int(c.global_position.distance_to(worst[1])) if is_instance_valid(c) else -1))
+
+## Blocked tiles (as drawn) that a walk from `from` along `path` crosses.
+func _route_blocked_tiles(from: Vector2, path: Array) -> int:
+	var mg = gm.map_generator
+	var crossed := {}
+	var a := from
+	for b in path:
+		for k in 9:
+			var t: Vector2i = PathfindingSystem.drawn_tile(mg, a.lerp(b, k / 8.0))
+			if not mg.is_walkable(t):
+				crossed[t] = true
+		a = b
+	return crossed.size()
+
+## #250: with no route to the goal, a unit goes to the closest point it can reach and doesn't cross the water.
+func _check_unreachable_goal(region: Dictionary):
+	var mg = gm.map_generator
+	var island := Vector2i(-1, -1)
+	for x in range(2, 78):
+		for y in range(2, 78):
+			var all_water := true
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					all_water = all_water and mg.map_data[x + dx][y + dy] == mg.TILE_WATER
+			if all_water and island.x < 0:
+				island = Vector2i(x, y)
+	if not check(island.x >= 0, "D-049", "setup: a lake with room for an island"):
+		return
+	mg.walkable[island.x][island.y] = true  # setup: one dry tile in a lake
+	var goal: Vector2 = mg.tile_to_world(island)
+	var from: Vector2 = town_center().global_position + Vector2(0, 80)
+	var path: Array = PathfindingSystem.find_path(mg, from, goal)
+	var closest := INF
+	for t in region:
+		closest = minf(closest, goal.distance_to(mg.tile_to_world(t)))
+	check(not path.is_empty() and _route_blocked_tiles(from, path) == 0 and path.back().distance_to(goal) <= closest + 0.5, "D-049",
+		"no route: the walk ends at the closest reachable point (%d px from the goal, closest possible %d px)" % [
+			int(path.back().distance_to(goal)) if not path.is_empty() else -1, int(closest)])
+	var again: Array = PathfindingSystem.find_path(mg, path.back(), goal)
+	check(_route_blocked_tiles(path.back(), again) == 0 and again.back().distance_to(path.back()) < 1.0, "D-049",
+		"no route: a unit at that point stays there instead of crossing the water")
+	mg.walkable[island.x][island.y] = false
 
 ## REQ-VIL-02/03, REQ-ENEMY-01 (#251): a unit that walks plays its walking animation, not its working or idle one. The
 ## work animation starts on arrival, and every enemy type marches in its walking pose.
@@ -7700,6 +7811,7 @@ func scenario_rat_kill_xp():
 	camera.position = k.global_position
 	await frames(3)
 	var xp0 := _total_xp(k)
+	var hidden0 := _qa_hidden_tiles()
 	var gold0: int = gm.get_resources()["gold"]
 	await tap_world(k.global_position)
 	await tap_world(r.global_position)
@@ -7711,7 +7823,8 @@ func scenario_rat_kill_xp():
 	check(is_instance_valid(r) and r.sprite_view.animation == "death", "D-048", "the dead rat plays its death animation")
 	await snap("rat_death")
 	# Every hit also gives XP_HIT, as for goblins; the kill itself is worth 15.
-	var gained := _total_xp(k) - xp0
+	# Tiles it revealed on the way there paid exploration XP (D-047), which isn't part of the kill.
+	var gained: float = _total_xp(k) - xp0 - (hidden0 - _qa_hidden_tiles()) * gm.EXPLORE_TILE_XP
 	var kill_part := gained - Enemy.RAT_KILL_XP
 	check(kill_part >= -0.01 and absf(fmod(kill_part + 0.001, CombatManager.XP_HIT)) < 0.01, "D-048",
 		"the champion gains 15 XP for the kill (+%.0f for its hits; %.1f in all)" % [kill_part, gained])
