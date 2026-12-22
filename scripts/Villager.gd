@@ -156,7 +156,7 @@ func _update_movement(delta):
 		_last_move_dir = step
 	# Never step past the waypoint: at low FPS one step can exceed the arrive radius (#36)
 	var new_pos = global_position + step * min(move_speed * delta, dist)
-	# Stay on the map. The bounds follow the map size (D-047): a fixed clamp for the old map stopped villagers
+	# Stay on the map. The bounds follow the map size (D-049): a fixed clamp for the old map stopped villagers
 	# around the 80x80 map's Town Center.
 	new_pos.x = clamp(new_pos.x, -MAP_HALF_W, MAP_HALF_W)
 	new_pos.y = clamp(new_pos.y, -MAP_TILE_H, MAP_BOTTOM_Y)

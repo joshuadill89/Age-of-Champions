@@ -1,7 +1,7 @@
 extends Node
 class_name GoblinOutpost
 
-## A passive goblin outpost (#224, D-047): smaller than the Goblin Hall, with 1-2 goblin huts and 3-4 guard
+## A passive goblin outpost (#224, D-049): smaller than the Goblin Hall, with 1-2 goblin huts and 3-4 guard
 ## goblins (the existing hut and goblin art). It sends no waves; its guards fight any player unit or building that
 ## comes near (the base guards' behaviour, D-024). Clearing it (every hut and guard dead) pays LOOT once.
 ## GameManager places the outposts (_spawn_goblin_outposts) and saves/restores them.

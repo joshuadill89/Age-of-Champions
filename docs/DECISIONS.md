@@ -213,7 +213,20 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - It shows whenever units or a building are selected, in the parchment button style, at least 48 px (D-015), and never covers another panel button: beside the top-right corner of the info panel (one unit or building), or above the right end of the bottom group bar (several units).
   - A tap on empty ground with units selected **stays a move order**.
 
-### D-047: 80×80 map and 3 passive goblin outposts (owner, 2026-12-21, in chat, [#224](https://github.com/joshuadill89/Age-of-Champions/issues/224))
+### D-047: Champions earn XP for exploring (owner, 2026-12-21, in chat, [#226](https://github.com/joshuadill89/Age-of-Champions/issues/226))
+- **Decision:** a faster XP source than the goblin waves (REQ-CMB-03, REQ-FLOW-03). Owner: "Champions should also get experience for exploring unexplored parts of the map."
+  - **1 XP per newly revealed tile**, to the champion whose vision reveals it first. Tiles explored at game start give nothing, and villagers and buildings revealing tiles give nothing (a tile a champion and a villager reveal at the same moment goes to the champion).
+  - The map splits into a **5×5 grid of regions**, sized from the map (16×16 tiles on an 80×80 map). The first champion to enter a region gets a **25 XP** bonus and the info message "Region explored +25 XP". The starting region doesn't count.
+  - XP goes through the normal path (Role XP, levelling). Explored tiles and entered regions are saved, so nothing is paid twice after a load.
+
+### D-048: Giant forest rats (owner, 2026-12-22, in chat, [#227](https://github.com/joshuadill89/Age-of-Champions/issues/227))
+- **Decision:** small roaming enemies besides the goblins. Owner: "there should be smaller enemies like large forest rats that appear sporadically throughout the map and also come into the player's base."
+  - A **pack of 2–3 giant forest rats** appears in or near a forest **outside the player's vision every 30–45 s**. Live rats are capped (**12**).
+  - Rats are weak, **about ¼ of a goblin's strength** (health and damage). They roam, **sometimes raid the player's base**, and attack villagers they come across.
+  - **15 XP per rat** killed.
+  - Look: art option **B, the mangy dark rat** (near-black matted fur, spiky back tufts, torn ear, red eyes), drawn by `tools/art/make_rats.py`, with idle, walk, bite and death animations. The death animation plays, then the body fades out.
+  - Values the owner didn't give (share of packs that raid, no gold drop, rats ignoring buildings) are in `docs/NUMBERS.md` and the PR for #227.
+### D-049: 80×80 map and 3 passive goblin outposts (owner, 2026-12-21, in chat, [#224](https://github.com/joshuadill89/Age-of-Champions/issues/224))
 - **Decision:** the map grows from **50×50 to 80×80 tiles** (replaces D-041's size), and **3 goblin outposts** are added, smaller than the Goblin Hall. Owner: "Make the map even bigger and add multiple goblin outposts that are smaller than the current goblin base."
   - **Map:** world generation, the minimap, fog of war and pathfinding use the new size. Scattered gold/stone deposits, animals and outer forests scale with the map's area (×2.56). The start is unchanged: starter forests (D-039), visible gold and stone (D-034) and the starting revealed area. The Goblin Hall keeps D-041's distance (~20 tiles, ~1,280 px, east/west diagonal). Saves from the 50×50 map can't be loaded (the load dialog says why, as with D-041).
   - **Outposts:** each has **1–2 goblin huts** (250 HP, the existing hut art) and **3–4 guard goblins**. They're **passive**: they send no waves, and the guards fight any player unit or building that comes near (the base guards' behaviour, D-024).

@@ -1,6 +1,6 @@
 extends Node
 
-## D-047 (#224): 80x80 tiles (was 50x50, D-041). Pathfinding, Minimap, FogOfWar, GameManager and saves read these.
+## D-049 (#224): 80x80 tiles (was 50x50, D-041). Pathfinding, Minimap, FogOfWar, GameManager and saves read these.
 const MAP_WIDTH: int  = 80
 const MAP_HEIGHT: int = 80
 ## How much bigger the map is than the 50x50 map the resource counts were tuned on (D-041): side and area.
@@ -429,7 +429,7 @@ func _place_starter_forests():
 			rest = directions
 
 	# Also scatter a few more trees in a wider ring (15-18 tiles), and on the 80x80 map a second ring further out
-	# (D-047) so the outer map has forests too.
+	# (D-049) so the outer map has forests too.
 	for ring in OUTER_FOREST_RINGS:
 		var n: int = ring[1]
 		for i in range(n):
@@ -508,7 +508,7 @@ func _place_deposits():
 			_place_resource_deposit(spot.x, spot.y, dep[0])
 
 	# Scatter more deposits across the map
-	# 8 on the 50x50 map, scaled with the map's area (D-047): 20 on 80x80.
+	# 8 on the 50x50 map, scaled with the map's area (D-049): 20 on 80x80.
 	var base_types = ["gold","stone","stone","gold","stone","gold","stone","stone"]
 	var types = []
 	for i in roundi(base_types.size() * AREA_SCALE):
@@ -528,7 +528,7 @@ func _place_deposits():
 
 # ── Animals (REQ-RES-03, D-019) ──────────────────────────────────────────
 # About 12 single animals + 3 herds of 3-5 on the 50x50 map, one herd near the starting base; scaled with the
-# map's area on the 80x80 map (D-047): 31 singles, 8 herds. A separate RNG keeps the rest of the map identical
+# map's area on the 80x80 map (D-049): 31 singles, 8 herds. A separate RNG keeps the rest of the map identical
 # for a given seed.
 const ANIMAL_SINGLES: int = 31  # 12 x AREA_SCALE (2.56)
 const ANIMAL_HERDS: int = 8     # 3 x AREA_SCALE

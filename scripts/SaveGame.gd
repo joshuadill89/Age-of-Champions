@@ -75,7 +75,7 @@ static func list() -> Array:
 	out.sort_custom(func(a, b): return a["name"].naturalnocasecmp_to(b["name"]) < 0)
 	return out
 
-## Why `save_name` can't be loaded, or "" when it can. D-041/D-047: the map grew from 40x40 to 50x50, then to
+## Why `save_name` can't be loaded, or "" when it can. D-041/D-049: the map grew from 40x40 to 50x50, then to
 ## 80x80 tiles, so a save made on an older map would put everything in the wrong place.
 static func load_problem(save_name: String) -> String:
 	var d := read(save_name)
