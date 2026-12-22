@@ -2951,6 +2951,7 @@ func scenario_repair():
 			last[0] = target.health
 	get_tree().process_frame.connect(watch)
 	gm._deselect_all()
+	await wait_until(func(): return v2.waypoints.is_empty(), 20.0)  # at a low frame rate it walks out from under the tap
 	await tap_world(v2.global_position)
 	var sel: Array = gm.get_selected_units().filter(func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
 	if not check(sel.size() == 1, "REQ-CORE-02", "tapping a villager selects it"):
@@ -7706,6 +7707,7 @@ func scenario_rat_kill_xp():
 	camera.position = k.global_position
 	await frames(3)
 	var xp0 := _total_xp(k)
+	var hidden0 := _qa_hidden_tiles()
 	var gold0: int = gm.get_resources()["gold"]
 	await tap_world(k.global_position)
 	await tap_world(r.global_position)
@@ -7717,7 +7719,8 @@ func scenario_rat_kill_xp():
 	check(is_instance_valid(r) and r.sprite_view.animation == "death", "D-048", "the dead rat plays its death animation")
 	await snap("rat_death")
 	# Every hit also gives XP_HIT, as for goblins; the kill itself is worth 15.
-	var gained := _total_xp(k) - xp0
+	# Tiles it revealed on the way there paid exploration XP (D-047), which isn't part of the kill.
+	var gained: float = _total_xp(k) - xp0 - (hidden0 - _qa_hidden_tiles()) * gm.EXPLORE_TILE_XP
 	var kill_part := gained - Enemy.RAT_KILL_XP
 	check(kill_part >= -0.01 and absf(fmod(kill_part + 0.001, CombatManager.XP_HIT)) < 0.01, "D-048",
 		"the champion gains 15 XP for the kill (+%.0f for its hits; %.1f in all)" % [kill_part, gained])

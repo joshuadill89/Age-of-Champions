@@ -24,7 +24,7 @@ static func distance_to_node(from_world: Vector2, target: Node) -> float:
 	var edge := Geometry2D.get_closest_point_to_segment(local, Vector2(half.x, 0), Vector2(0, half.y))
 	return local.distance_to(edge)
 
-# The grid and what is derived from it, kept until the map changes (#250). A 80x80 search takes well under a millisecond
+# The grid and what is derived from it, kept until the map changes (#250). An 80x80 search takes well under a millisecond
 # in AStarGrid2D, so a long walk no longer needs an iteration limit.
 static var _grid: AStarGrid2D
 static var _region := PackedInt32Array()  # per tile (x * MAP_HEIGHT + y): number of its connected area, 0 = blocked
@@ -148,7 +148,7 @@ static func _nearest_tile_in(map_gen: Node, world: Vector2, tile: Vector2i, regi
 					best = t
 	return best
 
-# Shortest distance on screen that one more ring of 64x32 tiles adds (the height of half a tile's diamond).
+# Shortest distance on screen that one more ring of 64x34 tiles adds (30, rounded down).
 const RING_MIN_DIST := 28.0
 
 ## The tile whose drawn diamond contains `world`. Tiles are drawn centred on tile_to_world(), while world_to_tile() rounds
