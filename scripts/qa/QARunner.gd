@@ -7247,6 +7247,7 @@ func scenario_rat_save_load():
 func scenario_rat_corpse_ignored():
 	## D-048, REQ-CMB-03: a dead rat's body lies on the ground for about 2.5 s. It is no longer an enemy, so a champion
 	## that just killed it must stop hitting it: no swings, no damage numbers and no XP from the body, in any stance.
+	_set_rats(false)  # only the rats placed here: a wandering pack would pay XP too
 	var tc := town_center()
 	tc.set_process(false)  # no Town Center arrows: the champion must land the kill
 	for cfg in [[Champion.ChampionClass.ROGUE, "DPS"], [Champion.ChampionClass.KNIGHT, "DPS"],
@@ -7272,6 +7273,29 @@ func scenario_rat_corpse_ignored():
 			c.queue_free()
 			gm.update_population(-1)
 			await frames(3)
+	# REQ-STANCE-DEF, D-020: with a body still on the ground, it fights back against the next rat that bites it.
+	for cls in [Champion.ChampionClass.ROGUE, Champion.ChampionClass.KNIGHT]:
+		var c = _qa_champion(walkable_spot(tc.global_position, 140, 300), cls)
+		await frames(2)
+		c.set_role("DPS")
+		c.set_stance("Defensive")
+		c.max_health = 100000.0; c.health = 100000.0
+		var first := _qa_rat(c.global_position + Vector2(50, 10))
+		first.current_target = c
+		first.state = Enemy.State.CHASE
+		await wait_until(func(): return not is_instance_valid(first) or first.state == Enemy.State.DEAD, 20.0)
+		var second := _qa_rat(c.global_position + Vector2(-40, 10))
+		second.current_target = c
+		second.state = Enemy.State.CHASE
+		await wait_until(func(): return not is_instance_valid(first) or not is_instance_valid(second) or second.state == Enemy.State.DEAD, 6.0)
+		check(is_instance_valid(first) and is_instance_valid(second) and second.state == Enemy.State.DEAD, "REQ-STANCE-DEF",
+			"Defensive %s (DPS) kills the next rat that bites it while the first rat's body is still there" % c.unit_name)
+		c.queue_free()
+		for r in [first, second]:
+			if is_instance_valid(r):
+				r.queue_free()
+		gm.update_population(-1)
+		await frames(3)
 	tc.set_process(true)
 
 func scenario_ability_rules():

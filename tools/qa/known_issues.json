@@ -14,18 +14,6 @@
       "issue": "#212"
     },
     {
-      "scenario": "rat_corpse_ignored",
-      "req": "REQ-CMB-03",
-      "msg_contains": "Defensive Rogue (DPS) leaves the dead rat's body alone",
-      "issue": "#234"
-    },
-    {
-      "scenario": "rat_corpse_ignored",
-      "req": "REQ-CMB-03",
-      "msg_contains": "Defensive Knight (DPS) leaves the dead rat's body alone",
-      "issue": "#234"
-    },
-    {
       "scenario": "ability_rules",
       "req": "REQ-CMB-03",
       "msg_contains": "(phase_strike) pays the kill XP",
