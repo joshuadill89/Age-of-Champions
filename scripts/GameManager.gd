@@ -35,7 +35,7 @@ const FIRST_WAVE_DELAY: float = 180.0  # 3 min before goblin base sends first wa
 const GOBLIN_BASE_TILES: int = 20  # hall offset from the start along the east/west diagonal (D-032, D-041)
 const GOBLIN_BASE_DISTANCE: float = GOBLIN_BASE_TILES * 64.0  # = on-screen distance (1,280 px); 64 = MapGenerator.TILE_WIDTH
 const _MapGen = preload("res://scripts/MapGenerator.gd")
-const MAP_WIDTH: int = _MapGen.MAP_WIDTH  # D-041: 50x50
+const MAP_WIDTH: int = _MapGen.MAP_WIDTH  # D-049: 80x80 (was 50x50, D-041)
 const MAP_HEIGHT: int = _MapGen.MAP_HEIGHT
 
 # #226 (D-047): champions earn XP for exploring.
@@ -165,13 +165,14 @@ func _spawn_goblin_base(_start_pos: Vector2):
 	var sc = map_generator.start_cell
 	var dx = GOBLIN_BASE_TILES if randi() % 2 == 0 else -GOBLIN_BASE_TILES
 	var target_tile = Vector2i(
-		clampi(sc.x + dx, 4, MAP_WIDTH - 5),  # D-041: 20 tiles from the centre of a 50x50 map = tile 5 / 45
+		clampi(sc.x + dx, 4, MAP_WIDTH - 5),  # D-041: 20 tiles from the centre of the 80x80 map = tile 20 / 60
 		clampi(sc.y - dx, 4, MAP_HEIGHT - 5)
 	)
 	target_tile = _walkable_base_tile(target_tile)
 	var base = _place_goblin_base(target_tile)
 	_place_goblin_huts(target_tile)
 	base.spawn_garrison()
+	_spawn_goblin_outposts(base.global_position)
 
 ## The walkable tile within 3 tiles of `target` closest to it on screen, not pulled nearer to the start
 ## than one tile short of GOBLIN_BASE_DISTANCE (#101: the old search took the first walkable tile from
@@ -230,14 +231,129 @@ func _place_goblin_huts(base_tile: Vector2i):
 		_place_goblin_hut(map_generator.tile_to_world(t))
 		placed += 1
 
-func _place_goblin_hut(pos: Vector2) -> Node:
+func _place_goblin_hut(pos: Vector2, outpost: Node = null) -> Node:
 	var hut = load("res://scripts/GoblinHut.gd").new()
+	if outpost != null:
+		hut.outpost = outpost
+		hut.variant = (outpost.index + outpost.huts.size()) % 3 + 1
+		outpost.add_hut(hut)
 	main_scene.get_buildings_layer().add_child(hut)
 	hut.global_position = pos
 	var t: Vector2i = map_generator.world_to_tile(pos)
 	if t.x >= 0 and t.x < MAP_WIDTH and t.y >= 0 and t.y < MAP_HEIGHT:
 		map_generator.walkable[t.x][t.y] = false
 	return hut
+
+# ── Goblin outposts (#224, D-049) ─────────────────────────────────────────
+## Places GoblinOutpost.COUNT passive outposts: each well away from the Town Center, from the others and from the
+## hall, and at least a tile nearer the Town Center than the hall (the hall stays the farthest out). Each centre
+## needs room for its huts and a walkable path from the Town Center. If a map has no room, the distances shrink a
+## little after every 400 tries, so a game always gets its outposts.
+func _spawn_goblin_outposts(hall_pos: Vector2):
+	var tc_w: Vector2 = map_generator.tile_to_world(map_generator.start_cell)
+	var max_d: float = tc_w.distance_to(hall_pos) - GoblinOutpost.HALL_MARGIN
+	var centers: Array = []
+	var relax := 1.0
+	for attempt in 2000:
+		if centers.size() >= GoblinOutpost.COUNT:
+			break
+		if attempt > 0 and attempt % 400 == 0:
+			relax *= 0.85
+		var t := Vector2i(randi_range(4, MAP_WIDTH - 5), randi_range(4, MAP_HEIGHT - 5))
+		var w: Vector2 = map_generator.tile_to_world(t)
+		var dtc := w.distance_to(tc_w)
+		if dtc < GoblinOutpost.MIN_TC_DISTANCE * relax or dtc > max_d:
+			continue
+		if w.distance_to(hall_pos) < GoblinOutpost.MIN_HALL_DISTANCE * relax:
+			continue
+		if centers.any(func(c): return w.distance_to(c) < GoblinOutpost.MIN_SPACING * relax):
+			continue
+		if not _outpost_site_ok(t, tc_w):
+			continue
+		centers.append(w)
+	for i in centers.size():
+		var op := _create_outpost(i, centers[i])
+		var t: Vector2i = map_generator.world_to_tile(centers[i])
+		var n_huts := randi_range(GoblinOutpost.HUTS_MIN, GoblinOutpost.HUTS_MAX)
+		for off in GoblinOutpost.HUT_OFFSETS:
+			if op.huts.size() >= n_huts:
+				break
+			if map_generator.is_walkable(t + off):
+				_place_goblin_hut(map_generator.tile_to_world(t + off), op)
+		var n_guards := randi_range(GoblinOutpost.GUARDS_MIN, GoblinOutpost.GUARDS_MAX)
+		for g in n_guards:
+			var angle := (float(g) / float(n_guards)) * TAU + 0.5
+			var post := GoblinOutpost.walkable_near(map_generator,
+				centers[i] + Vector2(cos(angle), sin(angle) * 0.5) * GoblinOutpost.GUARD_RING)
+			_spawn_outpost_guard(op, post)
+
+## Centre tile walkable, room for the most huts around it, and reachable on foot from the Town Center.
+func _outpost_site_ok(t: Vector2i, tc_w: Vector2) -> bool:
+	if not map_generator.is_walkable(t):
+		return false
+	var room := 0
+	for off in GoblinOutpost.HUT_OFFSETS:
+		if map_generator.is_walkable(t + off):
+			room += 1
+	if room < GoblinOutpost.HUTS_MAX + 1:
+		return false
+	if _outpost_region.is_empty():
+		_outpost_region = walk_region_from(tc_w + Vector2(0, 80))
+	return _outpost_region.has(t)
+
+var _outpost_region: Dictionary = {}
+
+## Every tile reachable on foot from `from_world` (flood fill over walkable tiles, 8 directions without cutting
+## corners, like PathfindingSystem): {Vector2i: true}. PathfindingSystem.find_path falls back to a straight line
+## when there is no path, so it can't tell whether a place is reachable.
+func walk_region_from(from_world: Vector2) -> Dictionary:
+	var start: Vector2i = map_generator.find_nearest_walkable_tile(from_world, 6)
+	var seen := {}
+	if start.x < 0:
+		return seen
+	seen[start] = true
+	var queue: Array[Vector2i] = [start]
+	var i := 0
+	while i < queue.size():
+		var t: Vector2i = queue[i]
+		i += 1
+		for n in PathfindingSystem._get_neighbors(t, map_generator):
+			if not seen.has(n):
+				seen[n] = true
+				queue.append(n)
+	return seen
+
+func _create_outpost(i: int, center: Vector2) -> Node:
+	var op := GoblinOutpost.new()
+	op.name = "GoblinOutpost%d" % (i + 1)
+	op.index = i
+	op.center = center
+	add_child(op)
+	op.outpost_cleared.connect(_on_outpost_cleared)
+	return op
+
+func _spawn_outpost_guard(op: Node, post: Vector2) -> Node:
+	var e = Enemy.new()
+	e.enemy_type = Enemy.EnemyType.GOBLIN
+	main_scene.get_units_layer().add_child(e)
+	e.global_position = post
+	e.make_guard(post)
+	op.add_guard(e)
+	return e
+
+## Every hut and guard of `op` is dead: pay its loot once (#224) and say so.
+func _on_outpost_cleared(_op: Node):
+	for k in GoblinOutpost.LOOT:
+		add_resource(k, GoblinOutpost.LOOT[k], true)
+	var ui = main_scene.get_game_ui() if main_scene else null
+	if ui and ui.has_method("show_info_message"):
+		ui.show_info_message(GoblinOutpost.loot_text())
+
+func _outpost_of(n: Node) -> Node:
+	for op in get_tree().get_nodes_in_group("goblin_outposts"):
+		if op.has_member(n):
+			return op
+	return null
 
 func _setup_minimap():
 	var MinimapScript = load("res://scripts/Minimap.gd")
@@ -370,10 +486,11 @@ func _check_lose_condition():
 func check_win_condition():
 	if game_won or game_lost:
 		return
-	# REQ-FLOW-02 (D-007): win once all enemy buildings and bosses are destroyed;
-	# leftover regular goblins don't matter.
-	if get_tree().get_nodes_in_group("enemy_buildings").size() > 0:
-		return
+	# REQ-FLOW-02 (D-007): win once the goblin base's buildings and the boss are destroyed; leftover regular
+	# goblins and the goblin outposts (D-050) don't matter.
+	for b in get_tree().get_nodes_in_group("enemy_buildings"):
+		if not b.is_in_group("outpost_huts"):
+			return
 	for e in get_tree().get_nodes_in_group("enemy_units"):
 		if e.get("enemy_type") == Enemy.EnemyType.GOBLIN_BOSS:
 			return
@@ -963,7 +1080,9 @@ func build_save_data() -> Dictionary:
 	for en in get_tree().get_nodes_in_group("enemy_units"):
 		if not _alive(en) or en.state == Enemy.State.DEAD:
 			continue
+		var op = _outpost_of(en)
 		enemies.append({"type": int(en.enemy_type), "pos": _v2(en.global_position), "health": en.health,
+			"outpost": op.index if op != null else -1,  # an outpost's guard (#224)
 			"patrol_origin": _v2(en.patrol_origin), "march": _alive(en.march_target), "guard": en.is_guard,  # raiders mid-fight keep raiding
 			"attack_timer": en.attack_timer})  # attack cooldown, so a load doesn't grant a free hit (#84)
 	d["enemies"] = enemies
@@ -978,6 +1097,10 @@ func build_save_data() -> Dictionary:
 		if _alive(hut) and not hut.is_destroyed:
 			huts.append({"pos": _v2(hut.global_position), "health": hut.health})
 	d["goblin_huts"] = huts
+	var outposts: Array = []
+	for op in get_tree().get_nodes_in_group("goblin_outposts"):
+		outposts.append(op.save_data())  # huts, and whether its loot was paid (#224)
+	d["outposts"] = outposts
 	if rat_spawner:
 		d["rat_spawner"] = {"timer": rat_spawner.timer}  # the rats themselves are in "enemies"
 	return d
@@ -1092,6 +1215,16 @@ func _restore_game(d: Dictionary):
 					has_boss = true
 			base.spawn_garrison(not has_boss)
 
+	var outposts := {}  # index -> GoblinOutpost (#224)
+	for o in d.get("outposts", []):
+		var op := _create_outpost(int(o.get("index", outposts.size())), _to_v2(o["pos"]))
+		op.cleared = bool(o.get("cleared", false))
+		for h in o.get("huts", []):
+			var hut = _place_goblin_hut(_to_v2(h["pos"]), op)
+			hut.health = float(h.get("health", hut.max_health))
+			hut._update_bar()
+		outposts[op.index] = op
+
 	var VillagerScript = load("res://scripts/Villager.gd")
 	for e in d.get("villagers", []):
 		var v = VillagerScript.new()
@@ -1174,6 +1307,8 @@ func _restore_game(d: Dictionary):
 		en.attack_timer = float(e.get("attack_timer", 0.0))
 		if e.get("guard", false):
 			en.make_guard(en.patrol_origin)
+			if outposts.has(int(e.get("outpost", -1))):
+				outposts[int(e["outpost"])].add_guard(en)
 		elif e.get("march", false) and not tcs.is_empty():
 			en.set_march_target(tcs[0])
 

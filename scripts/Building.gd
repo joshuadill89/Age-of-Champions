@@ -34,10 +34,10 @@ var trained_count: int = 0  # For military buildings - champions trained so far
 # REQ-BLD-04/05/06 (D-017): timed upgrades, no villagers needed.
 const MAX_LEVEL := 3
 const MapGeneratorScript = preload("res://scripts/MapGenerator.gd")
-## Name labels draw this far above their building, so units (z up to ~y/10 + 50, about 220 on a 50x50 map)
+## Name labels draw this far above their building, so units (z up to ~y/10 + 50, about 320 on the 80x80 map, D-049)
 ## never cover them (#195). FogOfWar._shade_building_names then raises each name above the fog and shades it by its
 ## building's own tile: readable in vision, greyed while only explored, hidden while unexplored (#211, D-044).
-const WORLD_LABEL_Z := 300
+const WORLD_LABEL_Z := 400
 var upgrade_time_total: float = 0.0  # > 0 while an upgrade runs
 var upgrade_time_left: float = 0.0
 

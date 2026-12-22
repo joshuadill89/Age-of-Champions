@@ -1,8 +1,12 @@
 extends Node
 
-## D-041: 50x50 tiles (was 40x40). Pathfinding, Minimap, GameManager and saves read these.
-const MAP_WIDTH: int  = 50
-const MAP_HEIGHT: int = 50
+## D-049 (#224): 80x80 tiles (was 50x50, D-041). Pathfinding, Minimap, FogOfWar, GameManager and saves read these.
+const MAP_WIDTH: int  = 80
+const MAP_HEIGHT: int = 80
+## How much bigger the map is than the 50x50 map the resource counts were tuned on (D-041): side and area.
+## Scattered resources (deposits, animals, outer forests) scale with the area so the map is as rich as before.
+const MAP_SCALE: float = MAP_WIDTH / 50.0
+const AREA_SCALE: float = MAP_SCALE * MAP_SCALE
 
 const TILE_WIDTH: float  = 64.0
 const TILE_HEIGHT: float = 34.0
@@ -398,6 +402,9 @@ func _ensure_starting_area():
 const STARTER_FOREST_MIN_R: float = 5.5
 const STARTER_FOREST_SECOND_MAX_R: float = 12.0
 
+## [radius in tiles, clusters, angle offset] of the outer forest rings around the start.
+const OUTER_FOREST_RINGS := [[16.0, 8, 0.0], [28.0, 12, 0.26]]
+
 func _place_starter_forests():
 	# Per design doc: "at least 2 forests close to the starting base" (D-039).
 	var directions = [
@@ -421,12 +428,15 @@ func _place_starter_forests():
 		if rest.is_empty():
 			rest = directions
 
-	# Also scatter a few more trees in a wider ring (15-18 tiles)
-	for i in range(8):
-		var angle = (float(i) / 8.0) * TAU
-		var tx = start_cell.x + int(cos(angle) * 16.0)
-		var ty = start_cell.y + int(sin(angle) * 16.0)
-		_spawn_forest_cluster(Vector2i(tx, ty), 3)
+	# Also scatter a few more trees in a wider ring (15-18 tiles), and on the 80x80 map a second ring further out
+	# (D-049) so the outer map has forests too.
+	for ring in OUTER_FOREST_RINGS:
+		var n: int = ring[1]
+		for i in range(n):
+			var angle = (float(i) / float(n)) * TAU + ring[2]
+			var tx = start_cell.x + int(cos(angle) * ring[0])
+			var ty = start_cell.y + int(sin(angle) * ring[0])
+			_spawn_forest_cluster(Vector2i(tx, ty), 3)
 
 ## The cluster center `dist` tiles out along one of `dirs` whose 7x7 window has the most free grass tiles between
 ## `min_r` and `max_r` tiles from the start (ties keep the earlier direction).
@@ -498,10 +508,14 @@ func _place_deposits():
 			_place_resource_deposit(spot.x, spot.y, dep[0])
 
 	# Scatter more deposits across the map
-	var types = ["gold","stone","stone","gold","stone","gold","stone","stone"]
+	# 8 on the 50x50 map, scaled with the map's area (D-049): 20 on 80x80.
+	var base_types = ["gold","stone","stone","gold","stone","gold","stone","stone"]
+	var types = []
+	for i in roundi(base_types.size() * AREA_SCALE):
+		types.append(base_types[i % base_types.size()])
 	var deposited = 0
 	var attempts = 0
-	while deposited < types.size() and attempts < 500:
+	while deposited < types.size() and attempts < 500 * AREA_SCALE:
 		attempts += 1
 		var rx = randi_range(4, MAP_WIDTH-5)
 		var ry = randi_range(4, MAP_HEIGHT-5)
@@ -513,10 +527,11 @@ func _place_deposits():
 		deposited += 1
 
 # ── Animals (REQ-RES-03, D-019) ──────────────────────────────────────────
-# About 12 single animals + 3 herds of 3-5, one herd near the starting base. A separate RNG keeps the
-# rest of the map identical for a given seed.
-const ANIMAL_SINGLES: int = 12
-const ANIMAL_HERDS: int = 3
+# About 12 single animals + 3 herds of 3-5 on the 50x50 map, one herd near the starting base; scaled with the
+# map's area on the 80x80 map (D-049): 31 singles, 8 herds. A separate RNG keeps the rest of the map identical
+# for a given seed.
+const ANIMAL_SINGLES: int = 31  # 12 x AREA_SCALE (2.56)
+const ANIMAL_HERDS: int = 8     # 3 x AREA_SCALE
 var _animal_rng := RandomNumberGenerator.new()
 var _animal_tiles: Array = []
 
@@ -534,12 +549,12 @@ func _place_animals():
 	var attempts := 0
 	while animal_herds.size() < ANIMAL_HERDS and attempts < 200:
 		attempts += 1
-		var herd := _try_place_herd(Vector2.RIGHT.rotated(_animal_rng.randf() * TAU), 14.0, 19.0)
+		var herd := _try_place_herd(Vector2.RIGHT.rotated(_animal_rng.randf() * TAU), 14.0, 19.0 * MAP_SCALE)
 		if not herd.is_empty():
 			animal_herds.append(herd)
 	var singles := 0
 	attempts = 0
-	while singles < ANIMAL_SINGLES and attempts < 600:
+	while singles < ANIMAL_SINGLES and attempts < 600 * AREA_SCALE:
 		attempts += 1
 		var t := Vector2i(_animal_rng.randi_range(2, MAP_WIDTH - 3), _animal_rng.randi_range(2, MAP_HEIGHT - 3))
 		if Vector2(t - start_cell).length() < 10.0 or not _animal_tile_ok(t, 3.0):

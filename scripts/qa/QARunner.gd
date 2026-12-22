@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -490,7 +490,7 @@ func wait_until(cond: Callable, timeout_s: float) -> bool:
 #  Scenarios
 # ─────────────────────────────────────────────────────────────────────────
 ## #166: villagers are drawn: node and sprite visible, not garrisoned, on the revealed map, and their z above every
-## ground tile around them (tiles use z = x + y, so on the 50x50 map the start tiles reach z ~51).
+## ground tile around them (tiles use z = x + y, so on the 80x80 map the start tiles reach z ~81).
 func _check_villagers_drawn(where: String):
 	var bad: Array[String] = []
 	var vs := get_tree().get_nodes_in_group("villagers")
@@ -2598,9 +2598,11 @@ func scenario_game_over_freeze():
 	Engine.time_scale = speed
 
 func scenario_win_condition():
-	## REQ-FLOW-02 (D-007): victory once all enemy buildings and bosses are destroyed, even with
-	## regular goblins left alive. Regression for #18.
-	var bases := get_tree().get_nodes_in_group("enemy_buildings")
+	## REQ-FLOW-02 (D-007): victory once the goblin base's buildings and the boss are destroyed, even with
+	## regular goblins left alive. Regression for #18. Goblin outposts are optional (D-050): theirs still stand.
+	var outpost_huts := get_tree().get_nodes_in_group("outpost_huts")
+	check(outpost_huts.size() >= 3, "REQ-FLOW-02", "outpost huts exist at start")
+	var bases := get_tree().get_nodes_in_group("enemy_buildings").filter(func(b): return not b in outpost_huts)
 	if not check(bases.size() >= 1, "REQ-FLOW-02", "an enemy building exists at start"):
 		return
 	var EScript = load("res://scripts/Enemy.gd")
@@ -2616,13 +2618,14 @@ func scenario_win_condition():
 	for b in bases:
 		b.take_damage(1.0e9, null)
 	await wait(0.5)
-	check(get_tree().get_nodes_in_group("enemy_buildings").is_empty(), "REQ-FLOW-02", "enemy buildings destroyed")
+	check(bases.all(func(b): return not is_instance_valid(b) or b.is_destroyed), "REQ-FLOW-02", "the goblin base's buildings are destroyed")
+	check(outpost_huts.all(func(h): return is_instance_valid(h) and not h.is_destroyed), "REQ-FLOW-02", "every outpost hut still stands (D-050)")
 	check(not gm.game_won, "REQ-FLOW-02", "no victory while a boss is alive")
 	bosses[0].die()
 	await wait(0.5)
 	await snap("win_condition_end")
 	check(is_instance_valid(g) and g.is_in_group("enemy_units"), "REQ-FLOW-02", "a regular goblin is still alive")
-	check(gm.game_won, "REQ-FLOW-02", "victory once enemy buildings and bosses are destroyed")
+	check(gm.game_won, "REQ-FLOW-02", "victory once the goblin base and boss are destroyed, with the outposts still standing (D-050)")
 	check(ui.game_over_screen.visible, "REQ-FLOW-02", "victory screen is shown")
 
 func _place_building(btype: int, near: Vector2, min_d := 220.0, max_d := 520.0) -> Node:
@@ -3326,10 +3329,11 @@ func _check_fresh_game(where: String):
 	check(get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "%s: exactly one Town Center" % where)
 	check(r["food"] == 20 and r["wood"] == 20 and r["gold"] == 20 and r["stone"] == 20, "REQ-START-03", "%s: 20 of each resource (got %s)" % [where, r])
 	check(_count_in(main, "villagers") == 2 and get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "%s: 2 villagers, no leftover units" % where)
-	# The only goblins are the new game's base garrison: 8 guards + the boss (D-024).
+	# The only goblins are the new game's base garrison: 8 guards + the boss (D-024), and the outposts' guards (#224).
 	var en := get_tree().get_nodes_in_group("enemy_units")
-	check(en.size() == 9 and _count_in(main, "enemy_units") == 9 and en.all(func(e): return e.is_guard), "REQ-FLOW-10",
-		"%s: no leftover goblins, only the base garrison (%d enemies)" % [where, en.size()])
+	var want := 9 + _outpost_guard_count()
+	check(en.size() == want and _count_in(main, "enemy_units") == want and en.all(func(e): return e.is_guard), "REQ-FLOW-10",
+		"%s: no leftover goblins, only the base and outpost garrisons (%d enemies, expected %d)" % [where, en.size(), want])
 	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-10", "%s: game not paused" % where)
 	check(not gm.game_lost and not gm.game_won and not ui.pause_menu.visible, "REQ-FLOW-10", "%s: no game-over or pause menu showing" % where)
 
@@ -3657,7 +3661,7 @@ func scenario_explore_xp_villager():
 		b._complete_construction()
 	await frames(5)
 	check(_qa_hidden_tiles() < hidden0, "REQ-FLOW-03", "the villager revealed tiles (%d)" % (hidden0 - _qa_hidden_tiles()))
-	check(c.role_xp == xp0 and c.role_levels == lv0, "REQ-CMB-03", "D-047: no champion gets XP for tiles a villager or building reveals (%s -> %s)" % [xp0, c.role_xp])
+	check(c.role_xp == xp0 and c.role_levels == lv0, "REQ-CMB-03", "D-049: no champion gets XP for tiles a villager or building reveals (%s -> %s)" % [xp0, c.role_xp])
 	check(gm.explored_regions.keys() == regions0, "REQ-CMB-03", "D-047: a villager entering a region doesn't use up its bonus (%s)" % [gm.explored_regions.keys()])
 	await snap("explore_xp_villager")
 
@@ -3733,8 +3737,12 @@ func scenario_hunting():
 		for a in h:
 			near_base = minf(near_base, a.global_position.distance_to(tc.global_position))
 	var singles := animals.size() - in_herds
-	check(singles >= 10 and singles <= 14, "REQ-RES-03", "about 12 single animals (got %d)" % singles)
-	check(herds.size() == 3 and herd_sizes.all(func(n): return n >= 3 and n <= 5), "REQ-RES-03", "3 herds of 3-5 animals (got %s)" % [herd_sizes])
+	# D-019's 12 singles and 3 herds were set on the 50x50 map; the 80x80 map scales them with its area (D-049).
+	var mgs = gm.map_generator
+	check(singles >= mgs.ANIMAL_SINGLES - 4 and singles <= mgs.ANIMAL_SINGLES and mgs.ANIMAL_SINGLES == 31, "REQ-RES-03",
+		"about 12 single animals per 50x50 of map, 31 on 80x80 (got %d)" % singles)
+	check(herds.size() == mgs.ANIMAL_HERDS and mgs.ANIMAL_HERDS == 8 and herd_sizes.all(func(n): return n >= 3 and n <= 5), "REQ-RES-03",
+		"3 herds of 3-5 animals per 50x50 of map, 8 on 80x80 (got %s)" % [herd_sizes])
 	check(near_base < 900.0, "REQ-RES-03", "one herd near the starting base (%.0f px from the Town Center)" % near_base)
 	check(animals.all(func(a): return a.max_amount == 30 and a.current_amount == 30), "REQ-RES-02", "each animal yields 30 food (D-019)")
 	check(animals.all(func(a): return a.max_health == 25.0 and a.is_alive_animal()), "REQ-RES-02", "each animal starts alive with 25 HP (D-022)")
@@ -4264,7 +4272,7 @@ func _clear_tap_point(unit: Node2D, offsets: Array) -> Vector2:
 	return best_p
 
 func scenario_goblin_base_distance():
-	## REQ-ENEMY-02, D-032 (#101), D-041 (#157): on every 50x50 map the goblin hall spawns on the east or west
+	## REQ-ENEMY-02, D-032 (#101), D-041 (#157), D-049 (#224): on every 80x80 map the goblin hall spawns on the east or west
 	## diagonal, about 1,280 px (20 tiles) from the Town Center, so the hall, huts, guards and boss start outside the
 	## Town Center's arrow range (REQ-TC-05, D-023). Checked on several map seeds, incl. seed 1 where the
 	## hall used to spawn 340 px away.
@@ -4281,8 +4289,8 @@ func scenario_goblin_base_distance():
 		if not check(tc != null and halls.size() == 1, "REQ-ENEMY-02", "seed %d: Town Center and one goblin hall" % map_seed):
 			continue
 		var off: Vector2 = halls[0].global_position - tc.global_position
-		check(gm.MAP_WIDTH == 50 and gm.MAP_HEIGHT == 50 and gm.fog_of_war.map_width == 50 and gm.fog_of_war.map_height == 50
-			and PathfindingSystem.MAP_WIDTH == 50, "D-041", "seed %d: map, fog and pathfinding grid are 50x50 tiles" % map_seed)
+		check(gm.MAP_WIDTH == 80 and gm.MAP_HEIGHT == 80 and gm.fog_of_war.map_width == 80 and gm.fog_of_war.map_height == 80
+			and PathfindingSystem.MAP_WIDTH == 80, "D-049", "seed %d: map, fog and pathfinding grid are 80x80 tiles" % map_seed)
 		check(off.length() >= 1180.0 and off.length() <= 1400.0 and absf(off.y) < absf(off.x) * 0.5, "D-041",
 			"seed %d: goblin hall east/west of the Town Center, about 1,280 px away (offset %s, %d px)" % [map_seed, off, int(off.length())])
 		var ht: Vector2i = gm.map_generator.world_to_tile(halls[0].global_position)
@@ -4298,8 +4306,10 @@ func scenario_goblin_base_distance():
 			"seed %d: hall, huts, guards and boss start outside the TC's %d px arrow range (nearest %d px)" % [map_seed, int(arrow_range), int(nearest)])
 	seed(rng.seed)
 
+## The goblin hall's guards (outpost guards, #224, are not counted).
 func _guards() -> Array:
-	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.is_guard and e.enemy_type != 3)
+	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return is_instance_valid(e) and e.is_guard and e.enemy_type != 3 \
+		and gm._outpost_of(e) == null)
 
 func scenario_goblin_base():
 	## REQ-ENEMY-02 (D-024): the goblin base is a hall (600 HP) + 3 huts (250 HP), ~8 guards, and the boss
@@ -4315,7 +4325,9 @@ func scenario_goblin_base():
 	check(huts.size() == 3, "REQ-ENEMY-02", "3 goblin huts around the hall (got %d)" % huts.size())
 	check(huts.all(func(h): return h.max_health == 250.0 and h.health == 250.0 and h.global_position.distance_to(hp) < 300.0),
 		"REQ-ENEMY-02", "each hut has 250 HP and stands near the hall")
-	check(get_tree().get_nodes_in_group("enemy_buildings").size() == 4, "REQ-FLOW-02", "hall + huts are the enemy buildings")
+	var outpost_huts := get_tree().get_nodes_in_group("outpost_huts")
+	check(get_tree().get_nodes_in_group("enemy_buildings").size() == 4 + outpost_huts.size(), "REQ-FLOW-02",
+		"hall + huts (+ %d outpost huts, #224) are the enemy buildings" % outpost_huts.size())
 	var guards := _guards()
 	var near := guards.filter(func(g): return g.global_position.distance_to(hp) < 300.0).size()
 	check(guards.size() >= 7 and guards.size() <= 9 and near == guards.size(), "REQ-ENEMY-02", "%d guards, %d within 300 px of the hall" % [guards.size(), near])
@@ -4408,7 +4420,7 @@ func scenario_goblin_base():
 	check(k.current_target == hut, "REQ-CMB-02", "tapping a hut makes it the champion's attack target")
 	k.queue_free()
 	await frames(2)
-	# Win condition (D-007): boss, then huts, then the hall; leftover guards don't matter.
+	# Win condition (D-007, D-050): boss, then huts, then the hall; leftover guards don't matter.
 	boss.die()
 	await wait(0.5)
 	check(not gm.game_won, "REQ-FLOW-02", "no victory with the boss dead but buildings standing")
@@ -4419,6 +4431,9 @@ func scenario_goblin_base():
 	check(not gm.game_won, "REQ-FLOW-02", "no victory while a hut stands")
 	huts[2].take_damage(1.0e9, null)
 	await wait(0.5)
+	# Goblin outposts are optional (D-050): their huts still stand at the victory.
+	check(outpost_huts.all(func(h): return is_instance_valid(h) and not h.is_destroyed), "REQ-FLOW-02",
+		"every outpost hut still stands (%d)" % outpost_huts.size())
 	check(_guards().size() > 0, "REQ-FLOW-02", "regular goblins are still alive")
 	check(gm.game_won, "REQ-FLOW-02", "victory once the hall, every hut and the boss are destroyed")
 
@@ -6103,7 +6118,9 @@ func _dropoff_spot(res_pos: Vector2, min_d: float, max_d: float, taken: Array = 
 
 ## The nearest gatherable `key` resource 230..700 px from the Town Center, explored and clear of enemies, that has
 ## room for a drop-off building on its far side. Returns [resource, spot] or [].
-func _dropoff_resource(key: String) -> Array:
+## `with_mill`: also room for the wood test's Mine and Lumber Mill beside the first spot, as dropoff_buildings places
+## them (on the 80x80 map an outpost guard or a rat pack can block the later spots of the nearest tree).
+func _dropoff_resource(key: String, with_mill := false) -> Array:
 	var tc_pos: Vector2 = town_center().global_position
 	var cands: Array = []
 	for n in get_tree().get_nodes_in_group("resource_nodes"):
@@ -6117,8 +6134,13 @@ func _dropoff_resource(key: String) -> Array:
 	cands.sort_custom(func(a, b): return a.global_position.distance_to(tc_pos) < b.global_position.distance_to(tc_pos))
 	for n in cands:
 		var spot := _dropoff_spot(n.global_position, 110.0, 220.0)
-		if spot != Vector2.INF:
-			return [n, spot]
+		if spot == Vector2.INF:
+			continue
+		if with_mill:
+			var mine_spot := _dropoff_spot(n.global_position, 110.0, 220.0, [spot])
+			if _dropoff_spot(n.global_position, 110.0, 220.0, [spot, mine_spot]) == Vector2.INF:
+				continue
+		return [n, spot]
 	return []
 
 ## Orders villager `v` (by touch) to gather from `tap_pos` and follows its first trip. Returns
@@ -6221,7 +6243,7 @@ func scenario_dropoff_buildings():
 	var BT = Building.BuildingType
 
 	# Wood: a Granary and a Mine right next to the tree don't take wood; it goes to the Town Center (no Lumber Mill yet).
-	var pick := _dropoff_resource("wood")
+	var pick := _dropoff_resource("wood", true)
 	if not check(pick.size() == 2, "REQ-RES-04", "a tree 230-700 px from the Town Center with room for a drop-off"):
 		return
 	var tree: Node = pick[0]
@@ -7073,6 +7095,249 @@ func scenario_game_over_ends_build_placement():
 	check(find_button("New Game") != null, "REQ-CORE-02", "Defeat screen still offers New Game")
 
 # ─────────────────────────────────────────────────────────────────────────
+#  Bigger map and goblin outposts (#224, D-049)
+# ─────────────────────────────────────────────────────────────────────────
+func _outposts() -> Array:
+	var ops := get_tree().get_nodes_in_group("goblin_outposts").filter(func(o): return is_instance_valid(o) and main.is_ancestor_of(o))
+	ops.sort_custom(func(a, b): return a.index < b.index)
+	return ops
+
+func _outpost_guard_count() -> int:
+	var n := 0
+	for op in _outposts():
+		n += op.alive_guards().size()
+	return n
+
+func scenario_map_80x80():
+	## D-049 (#224): the map is 80x80 tiles; fog, pathfinding and the minimap use the same size, and the scattered
+	## resources scale with the map's area (D-041's 50x50 counts x2.56). The start (D-034, D-039) is unchanged.
+	var mg = gm.map_generator
+	check(gm.MAP_WIDTH == 80 and gm.MAP_HEIGHT == 80 and mg.map_data.size() == 80 and mg.map_data[0].size() == 80, "D-049",
+		"map is 80x80 tiles (%dx%d)" % [mg.map_data.size(), mg.map_data[0].size()])
+	check(gm.fog_of_war.map_width == 80 and gm.fog_of_war.map_height == 80 and PathfindingSystem.MAP_WIDTH == 80
+		and PathfindingSystem.MAP_HEIGHT == 80, "D-049", "fog of war and pathfinding grids are 80x80")
+	var mm = _minimap()
+	check(mm != null and mm.MAP_WIDTH == 80 and mm.MAP_HEIGHT == 80, "REQ-FLOW-05", "minimap covers the 80x80 map")
+	check(mg.start_cell == Vector2i(40, 40), "D-049", "the Town Center starts in the middle of the map (tile %s)" % mg.start_cell)
+	var deposits := 0
+	var far_trees := 0
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if not is_instance_valid(n) or not n.has_method("get_resource_key"):
+			continue
+		var key: String = n.get_resource_key()
+		if key == "gold" or key == "stone":
+			deposits += 1
+		elif key == "wood" and Vector2(mg.world_to_tile(n.global_position) - mg.start_cell).length() > 24.0:
+			far_trees += 1
+	check(deposits >= 18, "REQ-RES-05", "gold and stone deposits scale with the map (%d, was ~12 on 50x50)" % deposits)
+	check(get_tree().get_nodes_in_group("animals").size() >= 40, "REQ-RES-03",
+		"animals scale with the map (%d)" % get_tree().get_nodes_in_group("animals").size())
+	check(far_trees >= 20, "REQ-RES-04", "the outer map has forests too (%d trees over 24 tiles out)" % far_trees)
+	# Far corners are reachable on foot from the Town Center (pathfinding covers the whole grid).
+	var tc := town_center()
+	var region: Dictionary = gm.walk_region_from(tc.global_position + Vector2(0, 80))
+	var far_ok := 0
+	for t in region:
+		if Vector2(t - mg.start_cell).length() > 30.0:
+			far_ok += 1
+	check(region.size() > 2500 and far_ok > 100, "D-049",
+		"most of the map is reachable on foot from the Town Center (%d tiles, %d over 30 tiles out)" % [region.size(), far_ok])
+	camera.position = mg.tile_to_world(Vector2i(40, 40))
+	camera.zoom = Vector2(0.5, 0.5)
+	await frames(3)
+	await snap("map_80x80")
+	camera.zoom = Vector2(1, 1)
+
+func scenario_outposts_placement():
+	## #224 (D-049): 3 passive goblin outposts, each 1-2 goblin huts (250 HP) and 3-4 guard goblins, well away from
+	## the Town Center (>= 768 px), from each other (>= 768 px) and from the hall (>= 640 px); the hall stays the
+	## farthest out. Checked on several map seeds.
+	for map_seed in [rng.seed, 1, 7, 42]:
+		seed(map_seed)
+		var old_scene = get_tree().current_scene
+		get_tree().change_scene_to_file(GAME_SCENE)
+		if not check(await _await_game(old_scene), "REQ-ENEMY-02", "seed %d: game starts" % map_seed):
+			return
+		await wait_until(func(): return gm.setup_done, 5.0)
+		await frames(2)
+		var tc := town_center()
+		var halls := get_tree().get_nodes_in_group("enemy_base")
+		var ops := _outposts()
+		if not check(tc != null and halls.size() == 1 and ops.size() == 3, "D-049",
+				"seed %d: Town Center, one hall and 3 outposts (got %d)" % [map_seed, ops.size()]):
+			continue
+		var tcp: Vector2 = tc.global_position
+		var hall_d: float = halls[0].global_position.distance_to(tcp)
+		var bad: Array[String] = []
+		for op in ops:
+			var c: Vector2 = op.center
+			var d := c.distance_to(tcp)
+			if d < 768.0 or d >= hall_d:
+				bad.append("outpost %d %d px from the TC (hall %d px)" % [op.index, int(d), int(hall_d)])
+			if c.distance_to(halls[0].global_position) < 640.0:
+				bad.append("outpost %d %d px from the hall" % [op.index, int(c.distance_to(halls[0].global_position))])
+			for other in ops:
+				if other != op and c.distance_to(other.center) < 768.0:
+					bad.append("outposts %d/%d %d px apart" % [op.index, other.index, int(c.distance_to(other.center))])
+			var huts: Array = op.alive_huts()
+			var guards: Array = op.alive_guards()
+			if huts.size() < 1 or huts.size() > 2 or guards.size() < 3 or guards.size() > 4:
+				bad.append("outpost %d has %d huts, %d guards" % [op.index, huts.size(), guards.size()])
+			for h in huts:
+				if h.max_health != 250.0 or not h.is_in_group("enemy_buildings") or h.global_position.distance_to(c) > 200.0:
+					bad.append("outpost %d hut wrong (%d HP, %d px)" % [op.index, int(h.max_health), int(h.global_position.distance_to(c))])
+			for g in guards:
+				if not g.is_guard or g.march_target != null or g.global_position.distance_to(c) > 160.0:
+					bad.append("outpost %d guard not posted (%d px)" % [op.index, int(g.global_position.distance_to(c))])
+			if op.cleared:
+				bad.append("outpost %d starts cleared" % op.index)
+			if not gm.walk_region_from(tcp + Vector2(0, 80)).has(gm.map_generator.world_to_tile(c)):
+				bad.append("outpost %d unreachable" % op.index)
+		check(bad.is_empty(), "D-049", "seed %d: outposts placed well apart, the hall farthest out (%s)" % [map_seed, ", ".join(bad)])
+		check(get_tree().get_nodes_in_group("goblin_huts").size() == 3, "REQ-ENEMY-02", "seed %d: the hall still has its 3 huts" % map_seed)
+		if map_seed == rng.seed:
+			camera.position = ops[0].center
+			await frames(3)
+			await snap("outpost")
+	seed(rng.seed)
+
+func scenario_outpost_guards_defend():
+	## #224: outposts are passive (no waves, guards stay home) and their guards fight any player unit that comes near.
+	var ops := _outposts()
+	if not check(ops.size() == 3, "D-049", "3 outposts"):
+		return
+	# Passive: 60 s of game time, nobody leaves an outpost.
+	var t0: float = gm.game_time
+	var max_d := 0.0
+	Engine.time_scale = 20.0
+	while gm.game_time - t0 < 60.0:
+		await get_tree().process_frame
+		for op in ops:
+			for g in op.alive_guards():
+				max_d = maxf(max_d, g.global_position.distance_to(op.center))
+	Engine.time_scale = speed
+	var marching := 0
+	for op in ops:
+		marching += op.alive_guards().filter(func(g): return g.march_target != null).size()
+	check(max_d < Enemy.LEASH_RADIUS and marching == 0, "D-049", "outpost guards stay home and send no raids (max %d px from the centre)" % int(max_d))
+	# A champion walks up to outpost 0; a villager to outpost 1. Both get attacked.
+	var k = _qa_champion(_walkable_any(ops[0].center, 100, 150))
+	k.unit_name = "QA Knight"
+	var vs := get_tree().get_nodes_in_group("villagers")
+	var v = vs[0]
+	v.global_position = _walkable_any(ops[1].center, 100, 150)
+	v.move_to(v.global_position)
+	var hp0: float = k.health
+	var vhp0: float = v.health
+	var hit_k := func(): return ops[0].alive_guards().any(func(g): return g.current_target == k) or k.health < hp0
+	var hit_v := func(): return ops[1].alive_guards().any(func(g): return g.current_target == v) or not is_instance_valid(v) or v.health < vhp0
+	check(await wait_until(hit_k, 8.0), "D-049", "outpost guards attack a champion that comes near (HP %d -> %d)" % [hp0, k.health])
+	camera.position = ops[0].center
+	await frames(3)
+	await snap("outpost_guards_defend")
+	check(await wait_until(hit_v, 8.0), "D-049", "outpost guards attack a villager that comes near")
+
+func scenario_outpost_loot():
+	## #224: clearing an outpost (all huts and guards dead) pays 75 food, 75 wood and 50 gold once, with a message.
+	## Outposts don't end the game: the hall and boss still stand.
+	var ops := _outposts()
+	if not check(ops.size() == 3, "D-049", "3 outposts"):
+		return
+	var op = ops[0]
+	for g in op.alive_guards():
+		g.die()  # each goblin drops its own gold (Enemy._drop_loot); measured before the last hut falls
+	await frames(2)
+	check(not op.cleared, "D-049", "an outpost with a hut standing is not cleared")
+	var huts: Array = op.alive_huts()
+	for i in huts.size() - 1:
+		huts[i].take_damage(1.0e9, null)
+	await frames(2)
+	check(not op.cleared, "D-049", "not cleared while its last hut stands")
+	var r0: Dictionary = gm.get_resources().duplicate()
+	huts[huts.size() - 1].take_damage(1.0e9, null)
+	await frames(2)
+	var r1: Dictionary = gm.get_resources().duplicate()
+	var got := {"food": r1["food"] - r0["food"], "wood": r1["wood"] - r0["wood"], "gold": r1["gold"] - r0["gold"], "stone": r1["stone"] - r0["stone"]}
+	check(op.cleared and got == {"food": 75, "wood": 75, "gold": 50, "stone": 0}, "D-049",
+		"clearing an outpost pays 75 food, 75 wood, 50 gold (got %s)" % [got])
+	check(ui.resource_msg_panel.visible and "outpost" in ui.resource_msg_label.text, "D-049",
+		"a message says the outpost was cleared ('%s')" % ui.resource_msg_label.text)
+	await snap("outpost_loot")
+	# Once only.
+	op._on_member_gone(null)
+	await wait(0.5)
+	check(gm.get_resources() == r1, "D-049", "the loot is paid only once")
+	check(not gm.game_won, "REQ-FLOW-02", "clearing an outpost doesn't win the game")
+	# A second outpost pays its own loot.
+	var op2 = ops[1]
+	for g in op2.alive_guards():
+		g.die()
+	await frames(2)
+	var r2: Dictionary = gm.get_resources().duplicate()
+	for h in op2.alive_huts():
+		h.take_damage(1.0e9, null)
+	await frames(2)
+	check(op2.cleared and gm.get_resources()["food"] - r2["food"] == 75, "D-049", "each outpost pays its own loot")
+
+func scenario_outpost_save_load():
+	## #224, REQ-FLOW-08/09: outposts survive save/load: hut HP, remaining guards and whether the loot was paid.
+	var sname := "qa_save_outposts"
+	SaveGame.remove(sname)
+	var ops := _outposts()
+	if not check(ops.size() == 3, "D-049", "3 outposts"):
+		return
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)  # setup: hold still so positions match after load
+	# Outpost 0: a damaged hut. Outpost 1: one guard down. Outpost 2: cleared (loot paid).
+	var hut0 = ops[0].alive_huts()[0]
+	hut0.take_damage(150.0, null)
+	ops[1].alive_guards()[0].die()
+	for g in ops[2].alive_guards():
+		g.die()
+	for h in ops[2].alive_huts():
+		h.take_damage(1.0e9, null)
+	await frames(3)
+	var before := []
+	for op in ops:
+		before.append({"center": op.center, "huts": op.alive_huts().size(), "guards": op.alive_guards().size(), "cleared": op.cleared})
+	var hut0_pos: Vector2 = hut0.global_position
+	check(before[2]["cleared"], "D-049", "setup: outpost 3 cleared")
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s'" % sname)
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
+		return
+	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "loaded '%s'" % sname):
+		return
+	await frames(3)
+	var ops2 := _outposts()
+	if not check(ops2.size() == 3, "REQ-FLOW-09", "3 outposts after load (got %d)" % ops2.size()):
+		return
+	var after := []
+	for op in ops2:
+		after.append({"center": op.center, "huts": op.alive_huts().size(), "guards": op.alive_guards().size(), "cleared": op.cleared})
+	check(str(after) == str(before), "REQ-FLOW-09", "outposts after load match the save (%s vs %s)" % [after, before])
+	var h2 = null
+	for h in ops2[0].alive_huts():
+		if h.global_position.distance_to(hut0_pos) < 1.0:
+			h2 = h
+	check(h2 != null and absf(h2.health - 100.0) < 0.5 and h2.is_in_group("enemy_buildings") and h2.is_in_group("outpost_huts"),
+		"REQ-FLOW-09", "a damaged outpost hut keeps its HP after load (%s)" % [h2.health if h2 else null])
+	check(get_tree().get_nodes_in_group("goblin_huts").size() == 3, "REQ-FLOW-09", "the hall's 3 huts are still the hall's after load")
+	check(ops2.all(func(o): return o.alive_guards().all(func(g): return g.is_guard and g.march_target == null)), "REQ-FLOW-09",
+		"outpost guards are still guards after load")
+	# The cleared outpost never pays again; outpost 1 pays once when cleared after the load.
+	ops2[2]._on_member_gone(null)
+	for g in ops2[1].alive_guards():
+		g.die()
+	await frames(2)
+	var r0: Dictionary = gm.get_resources().duplicate()
+	for h in ops2[1].alive_huts():
+		h.take_damage(1.0e9, null)
+	await frames(2)
+	var r1: Dictionary = gm.get_resources()
+	check(ops2[1].cleared and r1["food"] - r0["food"] == 75 and r1["wood"] - r0["wood"] == 75 and r1["gold"] - r0["gold"] == 50,
+		"D-049", "an outpost cleared after load pays its loot once (+%d food, +%d wood, +%d gold)" % [r1["food"] - r0["food"], r1["wood"] - r0["wood"], r1["gold"] - r0["gold"]])
+	SaveGame.remove(sname)
 #  Giant forest rats (#227, D-048)
 # ─────────────────────────────────────────────────────────────────────────
 ## Rat packs spawn on their own every 30-45 s. Scenarios that don't test rats turn the spawner off so a pack
