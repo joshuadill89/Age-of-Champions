@@ -1029,13 +1029,22 @@ func _spawn_grave_deferred():
 	get_parent().add_child(grave)
 	grave.global_position = death_pos
 
+## A grave's depth follows its position, so it is drawn over the ground everywhere on the map, like buildings (#240, #242).
+class Grave extends Node2D:
+	func _ready():
+		set_notify_local_transform(true)
+		z_index = Building.ground_depth(position.y)
+
+	func _notification(what):
+		if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+			z_index = Building.ground_depth(position.y)
+
 ## A grave for a dead champion (also used to restore graves from a save, REQ-FLOW-09).
 ## It keeps the champion's Role, Role levels and XP for Cosmic Rebirth (D-038).
 static func make_grave(class_enum: int, saved_name: String, role: String = "",
 		levels: Dictionary = {}, xp: Dictionary = {}) -> Node2D:
-	var grave = Node2D.new()
+	var grave = Grave.new()
 	grave.name = "Grave_%s" % saved_name
-	grave.z_index = 30
 	grave.add_to_group("graves")
 	grave.set_meta("champ_class_enum", class_enum)
 	grave.set_meta("saved_name", saved_name)
