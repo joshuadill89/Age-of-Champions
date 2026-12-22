@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
@@ -1913,6 +1913,7 @@ func scenario_cosmic_rebirth():
 	var far := walkable_spot(spot, 180, 260)
 	var knight = _qa_champion(far, Champion.ChampionClass.KNIGHT)
 	knight.unit_name = "QA Fallen"
+	await frames(3)  # D-047 (#226): let it collect its exploration XP for the tiles around it before setting XP below
 	# D-038: it has levelled both Roles and fights as DPS when it dies.
 	knight.role_levels["Tank"] = 3
 	knight.role_levels["DPS"] = 5
@@ -3367,6 +3368,257 @@ func scenario_fog_of_war():
 	if is_instance_valid(g):
 		g.queue_free()
 
+# ─────────────────────────────────────────────────────────────────────────
+#  #226 (D-047): champions earn XP for exploring
+# ─────────────────────────────────────────────────────────────────────────
+func _qa_hidden_tiles() -> int:
+	var fog = gm.fog_of_war
+	var n := 0
+	for x in fog.map_width:
+		for y in fog.map_height:
+			if fog.fog_state[x][y] == fog.FOG_HIDDEN:
+				n += 1
+	return n
+
+## A level-10 champion beside the Town Center, so every XP point it earns stays in role_xp and can be counted exactly.
+func _qa_explorer(tc: Node) -> Node:
+	var c = _qa_champion(walkable_spot(tc.global_position, 70, 160))
+	c.role_levels[c.current_role] = 10
+	c.role_xp[c.current_role] = 0.0
+	return c
+
+## A walkable, still-hidden spot in a region other than `avoid`, a few tiles inside it, nearest the Town Center.
+func _qa_spot_in_new_region(tc: Node, avoid: Array) -> Vector2:
+	var fog = gm.fog_of_war
+	var mg = gm.map_generator
+	var best := Vector2.INF
+	var bd := INF
+	var rw: int = fog.map_width / gm.EXPLORE_REGION_GRID
+	var rh: int = fog.map_height / gm.EXPLORE_REGION_GRID
+	for x in range(1, fog.map_width - 1):
+		for y in range(1, fog.map_height - 1):
+			if x % rw < 3 or x % rw > rw - 4 or y % rh < 3 or y % rh > rh - 4:
+				continue
+			var t := Vector2i(x, y)
+			var p: Vector2 = mg.tile_to_world(t)
+			if avoid.has(gm.region_at(p)) or not mg.is_walkable(t) or fog.fog_state[x][y] != fog.FOG_HIDDEN:
+				continue
+			var d: float = p.distance_to(tc.global_position)
+			if d < bd and gm._get_resource_at(p) == null:  # a tap there must be a move order, not a gather order
+				bd = d
+				best = p
+	return best
+
+## Taps the champion, then taps `dest`, and waits until it gets there.
+func _qa_walk(c: Node, dest: Vector2, timeout := 90.0) -> bool:
+	if not gm.get_selected_units().has(c):
+		await tap_world(c.global_position)
+	await tap_world(dest)
+	return await wait_until(func(): return is_instance_valid(c) and c.global_position.distance_to(dest) < 40.0, timeout)
+
+func scenario_explore_xp_tiles():
+	## #226 (D-047), REQ-CMB-03 / REQ-FLOW-03: a champion earns 1 XP per tile its vision reveals first.
+	var tc = town_center()
+	var c = _qa_explorer(tc)
+	await frames(5)
+	var xp0: float = c.role_xp[c.current_role]
+	check(xp0 == 0.0, "REQ-CMB-03", "a champion standing in the starting area earns nothing (XP %.0f)" % xp0)
+	var hidden0 := _qa_hidden_tiles()
+	var regions0: int = gm.explored_regions.size()
+	var dest := Vector2.INF
+	var fog = gm.fog_of_war
+	for ring in range(380, 700, 30):
+		for a in range(0, 360, 15):
+			var q: Vector2 = tc.global_position + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if gm.map_generator.is_walkable(fog._world_to_tile(q)) and not fog.is_explored_at(q) and gm.region_at(q) == gm.region_at(tc.global_position):
+				dest = q
+				break
+		if dest != Vector2.INF:
+			break
+	if dest == Vector2.INF:
+		dest = _qa_spot_in_new_region(tc, [])
+	if not check(dest != Vector2.INF, "REQ-FLOW-03", "found a hidden spot to explore"):
+		return
+	var ok := await _qa_walk(c, dest)
+	check(ok, "REQ-CMB-03", "the champion walks into the fog (%d px from the spot)" % int(c.global_position.distance_to(dest)))
+	await frames(3)
+	var revealed: int = hidden0 - _qa_hidden_tiles()
+	var bonus: float = (gm.explored_regions.size() - regions0) * gm.EXPLORE_REGION_XP
+	var gained: float = c.role_xp[c.current_role] - xp0
+	check(revealed > 0, "REQ-FLOW-03", "walking into the fog reveals tiles (%d)" % revealed)
+	check(absf(gained - (revealed * gm.EXPLORE_TILE_XP + bonus)) < 0.01, "REQ-CMB-03",
+		"D-047: 1 XP per newly revealed tile (gained %.0f, %d tiles + %.0f region bonus)" % [gained, revealed, bonus])
+	# Grants go through grant_xp, so they level a champion up like any other XP.
+	var c2 = _qa_champion(c.global_position + Vector2(20, 0))
+	c2.role_xp[c2.current_role] = CombatManager.xp_needed_for_level(1) - 0.5
+	var lv0: int = c2.role_levels.get(c2.current_role, 1)
+	var dest2 := _qa_spot_in_new_region(tc, [])
+	if check(dest2 != Vector2.INF, "REQ-FLOW-03", "another hidden spot to explore"):
+		gm._deselect_all()
+		await frames(2)
+		await _qa_walk(c2, dest2, 60.0)
+		check(c2.role_levels.get(c2.current_role, 1) > lv0, "REQ-CMB-03", "exploration XP levels a champion up (level %d -> %d)" % [lv0, c2.role_levels.get(c2.current_role, 1)])
+	await snap("explore_xp_tiles")
+
+func scenario_explore_xp_region():
+	## #226 (D-047), REQ-CMB-03: the first champion into a region gets +25 XP once, with an info message.
+	var tc = town_center()
+	var start_r: int = gm.region_at(tc.global_position)
+	check(gm.explored_regions.has(start_r) and gm.explored_regions.size() == 1, "REQ-CMB-03",
+		"only the starting region counts as entered at the start (%s)" % [gm.explored_regions.keys()])
+	var c = _qa_explorer(tc)
+	await frames(5)
+	check(c.role_xp[c.current_role] == 0.0, "REQ-CMB-03", "no bonus for the starting region")
+	var dest := _qa_spot_in_new_region(tc, [start_r])
+	if not check(dest != Vector2.INF, "REQ-FLOW-03", "found a walkable spot in another region"):
+		return
+	var target_r: int = gm.region_at(dest)
+	var xp0: float = c.role_xp[c.current_role]
+	var hidden0 := _qa_hidden_tiles()
+	var regions0: int = gm.explored_regions.size()
+	var seen := [false]
+	var watch := func():
+		if ui.resource_msg_panel.visible and ui.resource_msg_label.text == "Region explored +25 XP":
+			seen[0] = true
+	get_tree().process_frame.connect(watch)
+	var ok := await _qa_walk(c, dest)
+	get_tree().process_frame.disconnect(watch)
+	check(ok, "REQ-CMB-03", "the champion walks into region %d" % target_r)
+	check(gm.explored_regions.has(target_r), "REQ-CMB-03", "D-047: region %d is marked explored" % target_r)
+	check(seen[0], "REQ-CMB-03", "D-047: the message 'Region explored +25 XP' shows")
+	check(ui.resource_msg_label.get_theme_color("font_color") == ui.MSG_INFO_TEXT, "REQ-CORE-02", "the message is in the info style, not the error style")
+	await snap("explore_xp_region")
+	var new_regions: int = gm.explored_regions.size() - regions0
+	var revealed: int = hidden0 - _qa_hidden_tiles()
+	var gained: float = c.role_xp[c.current_role] - xp0
+	check(new_regions >= 1 and absf(gained - (revealed + 25.0 * new_regions)) < 0.01, "REQ-CMB-03",
+		"D-047: +25 XP per region entered on top of tile XP (gained %.0f, %d tiles, %d regions)" % [gained, revealed, new_regions])
+	# Back home and in again: tiles are explored and the region is paid, so nothing more.
+	var home := walkable_spot(tc.global_position, 70, 160)
+	await _qa_walk(c, home)
+	var xp1: float = c.role_xp[c.current_role]
+	var hidden1 := _qa_hidden_tiles()
+	var regions1: int = gm.explored_regions.size()
+	await _qa_walk(c, dest)
+	var gained2: float = c.role_xp[c.current_role] - xp1
+	var revealed2: int = hidden1 - _qa_hidden_tiles()
+	check(gm.explored_regions.size() == regions1 and absf(gained2 - revealed2) < 0.01, "REQ-CMB-03",
+		"D-047: entering a region again pays no second bonus (gained %.0f for %d new tiles)" % [gained2, revealed2])
+	# A second champion entering the same region gets no bonus either.
+	var c2 = _qa_champion(walkable_spot(tc.global_position, 200, 300))
+	c2.role_levels[c2.current_role] = 10
+	c2.role_xp[c2.current_role] = 0.0
+	await frames(3)
+	gm._deselect_all()
+	await frames(2)
+	var xp2: float = c2.role_xp[c2.current_role]
+	var xp2c: float = c.role_xp[c.current_role]  # the first champion may shift a little and reveal a few tiles
+	var hidden2 := _qa_hidden_tiles()
+	var regions2: int = gm.explored_regions.size()
+	# A spot in the same region clear of the first champion (a tap on it would select it instead).
+	var dest2 := dest
+	for ring in range(70, 200, 20):
+		for a in range(0, 360, 20):
+			var q: Vector2 = dest + Vector2(ring, 0).rotated(deg_to_rad(a))
+			if dest2 == dest and gm.region_at(q) == target_r and gm.map_generator.is_walkable(gm.fog_of_war._world_to_tile(q)):
+				dest2 = q
+	check(await _qa_walk(c2, dest2), "REQ-CMB-03", "a second champion walks into region %d" % target_r)
+	var revealed3: int = hidden2 - _qa_hidden_tiles()
+	var g2: float = c2.role_xp[c2.current_role] - xp2
+	var g1: float = c.role_xp[c.current_role] - xp2c
+	check(gm.explored_regions.size() == regions2 and absf(g1 + g2 - revealed3) < 0.01, "REQ-CMB-03",
+		"D-047: only the first champion into a region gets the bonus (champions gained %.0f + %.0f for %d new tiles)" % [g2, g1, revealed3])
+
+func scenario_explore_xp_villager():
+	## #226 (D-047): villagers and buildings revealing tiles give nothing; a champion elsewhere gets none of it.
+	var tc = town_center()
+	var c = _qa_champion(walkable_spot(tc.global_position, 70, 160))
+	await frames(5)
+	var xp0: Dictionary = c.role_xp.duplicate()
+	var lv0: Dictionary = c.role_levels.duplicate()
+	var dest := _qa_spot_in_new_region(tc, [gm.region_at(tc.global_position)])
+	if not check(dest != Vector2.INF, "REQ-FLOW-03", "found a walkable spot in another region"):
+		return
+	var v = null
+	for u in get_tree().get_nodes_in_group("villagers"):
+		if is_instance_valid(u):
+			v = u
+			break
+	if not check(v != null, "REQ-FLOW-03", "a villager to explore with"):
+		return
+	var hidden0 := _qa_hidden_tiles()
+	var regions0: Array = gm.explored_regions.keys()
+	await tap_world(v.global_position)
+	await tap_world(dest)
+	var ok := await wait_until(func(): return v.global_position.distance_to(dest) < 40.0, 90.0)
+	check(ok, "REQ-FLOW-03", "the villager walks into another region")
+	# A building in the fog reveals tiles too.
+	var b = _place_building(1, dest, 60, 200)
+	if b:
+		b._complete_construction()
+	await frames(5)
+	check(_qa_hidden_tiles() < hidden0, "REQ-FLOW-03", "the villager revealed tiles (%d)" % (hidden0 - _qa_hidden_tiles()))
+	check(c.role_xp == xp0 and c.role_levels == lv0, "REQ-CMB-03", "D-047: no champion gets XP for tiles a villager or building reveals (%s -> %s)" % [xp0, c.role_xp])
+	check(gm.explored_regions.keys() == regions0, "REQ-CMB-03", "D-047: a villager entering a region doesn't use up its bonus (%s)" % [gm.explored_regions.keys()])
+	await snap("explore_xp_villager")
+
+func scenario_explore_xp_save_load():
+	## #226 (D-047), REQ-FLOW-08/09: explored tiles and paid regions survive save/load, so nothing pays twice.
+	var tc = town_center()
+	var c = _qa_explorer(tc)
+	await frames(5)
+	var start_r: int = gm.region_at(tc.global_position)
+	var dest := _qa_spot_in_new_region(tc, [start_r])
+	if not check(dest != Vector2.INF, "REQ-FLOW-03", "found a walkable spot in another region"):
+		return
+	var target_r: int = gm.region_at(dest)
+	if not check(await _qa_walk(c, dest), "REQ-CMB-03", "the champion walks into region %d" % target_r):
+		return
+	check(gm.explored_regions.has(target_r), "REQ-CMB-03", "the region is paid before the save")
+	var home := walkable_spot(tc.global_position, 70, 160)
+	await _qa_walk(c, home)
+	await frames(3)
+	var regions_before: Array = gm.explored_regions.keys()
+	regions_before.sort()
+	var xp_before: float = c.role_xp[c.current_role]
+	var cname: String = c.unit_name
+	var sname := "qa_explore_xp"
+	SaveGame.remove(sname)
+	Engine.time_scale = 1.0
+	var data: Dictionary = gm.build_save_data()
+	check(data.has("explored_regions"), "REQ-FLOW-08", "the save holds the explored regions")
+	var err := SaveGame.write(sname, data)
+	if not check(err == "", "REQ-FLOW-08", "saved (%s)" % err):
+		return
+	var old_scene = get_tree().current_scene
+	SaveGame.load_game(get_tree(), sname)
+	if not check(await _await_loaded(old_scene), "REQ-FLOW-09", "the save loads"):
+		SaveGame.remove(sname)
+		return
+	SaveGame.remove(sname)
+	Engine.time_scale = speed
+	await frames(10)
+	tc = town_center()
+	var c2 = null
+	for ch in get_tree().get_nodes_in_group("champions"):
+		if is_instance_valid(ch) and ch.unit_name == cname:
+			c2 = ch
+	if not check(c2 != null, "REQ-FLOW-09", "the champion is back after the load"):
+		return
+	var regions_after: Array = gm.explored_regions.keys()
+	regions_after.sort()
+	check(regions_after == regions_before, "REQ-FLOW-09", "D-047: explored regions survive the load (%s -> %s)" % [regions_before, regions_after])
+	check(absf(c2.role_xp[c2.current_role] - xp_before) < 0.01, "REQ-FLOW-09", "no XP for tiles already explored before the save (%.0f -> %.0f)" % [xp_before, c2.role_xp[c2.current_role]])
+	var xp1: float = c2.role_xp[c2.current_role]
+	var hidden1 := _qa_hidden_tiles()
+	await _qa_walk(c2, dest)
+	await frames(3)
+	var revealed: int = hidden1 - _qa_hidden_tiles()
+	var gained: float = c2.role_xp[c2.current_role] - xp1
+	check(absf(gained - revealed) < 0.01 and gm.explored_regions.size() == regions_after.size(), "REQ-CMB-03",
+		"D-047: after a load, going back into the region pays no second bonus (gained %.0f for %d new tiles)" % [gained, revealed])
+	await snap("explore_xp_save_load")
+
 ## #77 (REQ-RES-02/03, D-019, D-022): animals on the map; a tapped animal is hunted, then its carcass gathered.
 func scenario_hunting():
 	var tc := town_center()
@@ -4180,6 +4432,8 @@ func scenario_role_levels():
 	p.set_role("Tank")
 	p.global_position = walkable_spot(tc.global_position, 220, 450)
 	await frames(5)
+	for r in p.role_xp:
+		p.role_xp[r] = 0.0  # D-047 (#226): drop the XP for the tiles it revealed on arrival; this test counts XP exactly
 	var roles: Array = p.available_roles
 	if not check(roles.size() >= 2, "REQ-CMB-01", "the Paladin has several Roles (%s)" % [roles]):
 		p.queue_free()
@@ -6102,10 +6356,61 @@ func scenario_spell_icons():
 	await frames(2)
 
 # ─────────────────────────────────────────────────────────────────────────
-#  Performance benchmark (#168). Not in DEFAULT_SCENARIOS: run with --qa=perf_benchmark.
+#  Performance benchmark (#168, #225). Not in DEFAULT_SCENARIOS: run with --qa=perf_benchmark.
 #  A mid-game base (20 villagers gathering, 8 champions, 10 buildings) under a 12-goblin raid, fog and
 #  minimap live, measured for a fixed real time at time_scale 1. Prints frame/process time and draw calls.
 func scenario_perf_benchmark():
+	_perf_setup()
+	var m := await _perf_measure(10.0)
+	check(m.frames > 0, "REQ-CORE-02", "performance benchmark ran (%.1f fps)" % m.fps)
+
+## #225, REQ-CORE-02: performance regression guard (in DEFAULT_SCENARIOS). The benchmark's base, measured for 5 s.
+## CI runs on a slow virtual display (a few fps, #154, #212), so the timing limits are several times what a phone or
+## desktop needs; the structural checks (ground meshes, incremental fog) are exact.
+func scenario_perf_guard():
+	_perf_setup()
+	var m := await _perf_measure(5.0)
+	var w: int = gm.MAP_WIDTH
+	var h: int = gm.MAP_HEIGHT
+	check(m.terrain_nodes > 0 and m.terrain_nodes <= 2 * (w + h), "REQ-CORE-02",
+		"the ground is a few meshes per tile row, not a node per tile (%d nodes for %dx%d tiles)" % [m.terrain_nodes, w, h])
+	check(m.nodes < 6000, "REQ-CORE-02", "node count stays low (%d nodes)" % m.nodes)
+	check(m.fog_ms < 5.0, "REQ-CORE-02", "fog of war update is cheap (%.2f ms per frame, limit 5)" % m.fog_ms)
+	check(m.minimap_terrain_ms < 4.0, "REQ-CORE-02",
+		"minimap terrain update is cheap (%.2f ms per fog change, limit 4)" % m.minimap_terrain_ms)
+	if m.draw_calls > 0:  # 0 without a display (headless)
+		check(m.draw_calls < 1200, "REQ-CORE-02", "draw calls stay low (%.0f per frame, limit 1200)" % m.draw_calls)
+	check(m.process_ms_avg < 250.0, "REQ-CORE-02", "frame processing time stays sane (%.1f ms, limit 250)" % m.process_ms_avg)
+	# The fog only updates the tiles that changed (#225): after all that movement it must still match a full
+	# recompute from the current vision sources (REQ-FLOW-03/04), on the map and in the fog texture.
+	var fog = gm.fog_of_war
+	gm._update_fog_of_war()
+	var expect := {}
+	for src in gm.vision_sources():
+		var c: Vector2i = fog._world_to_tile(src.pos)
+		var r := int(src.radius / (fog.TILE_WIDTH / 2.0))
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				if dx * dx + dy * dy <= r * r:
+					expect[Vector2i(c.x + dx, c.y + dy)] = true
+	var bad := 0; var bad_px := 0; var first := ""
+	for x in w:
+		for y in h:
+			var st: int = fog.fog_state[x][y]
+			var want_visible := expect.has(Vector2i(x, y))
+			if (st == fog.FOG_VISIBLE) != want_visible:
+				bad += 1
+				if first == "":
+					first = "(%d,%d) state %d" % [x, y, st]
+			var a: float = fog.tile_fog_color(Vector2i(x, y)).a
+			var want_a: float = 1.0 if st == fog.FOG_HIDDEN else (0.5 if st == fog.FOG_EXPLORED else 0.0)
+			if absf(a - want_a) > 0.02:
+				bad_px += 1
+	check(bad == 0, "REQ-FLOW-03", "incremental fog matches a full recompute (%d tiles differ %s)" % [bad, first])
+	check(bad_px == 0, "REQ-FLOW-04", "the fog texture matches the fog state (%d tiles differ)" % bad_px)
+
+## The benchmark's mid-game base: 20 villagers gathering, 8 champions, 10 buildings, a 12-goblin raid on its way.
+func _perf_setup():
 	give_resources(2000)
 	gm.update_population_cap(60)
 	var tc := town_center()
@@ -6136,26 +6441,50 @@ func scenario_perf_benchmark():
 		main.get_units_layer().add_child(g)
 		g.global_position = walkable_spot(tc.global_position, 700, 900)
 		g.set_march_target(tc)
+
+## Runs the game at time_scale 1 for `secs` real seconds (after 2 s to settle) and returns (and prints) frame rate,
+## process time, renderer CPU time, draw calls, node count, and the time spent on the fog of war and minimap terrain.
+func _perf_measure(secs: float) -> Dictionary:
 	Engine.time_scale = 1.0
+	var vp_rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
 	await wait(2.0)  # let things settle
-	var secs := 10.0
+	var mm = get_tree().root.find_child("Minimap", true, false)
+	gm.perf_fog_usec = 0; gm.perf_fog_updates = 0
+	if mm:
+		mm.perf_terrain_usec = 0; mm.perf_terrain_updates = 0
 	var f0 := Engine.get_process_frames()
 	var t0 := Time.get_ticks_usec()
-	var proc_sum := 0.0; var proc_max := 0.0; var draws_sum := 0.0; var n := 0
+	var proc_sum := 0.0; var proc_max := 0.0; var draws_sum := 0.0; var rcpu_sum := 0.0; var n := 0
 	while Time.get_ticks_usec() - t0 < int(secs * 1e6):
 		await get_tree().process_frame
 		var p := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 		proc_sum += p; proc_max = maxf(proc_max, p)
 		draws_sum += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		rcpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)
 		n += 1
 	var el := (Time.get_ticks_usec() - t0) / 1e6
+	RenderingServer.viewport_set_measure_render_time(vp_rid, false)
 	var fps := (Engine.get_process_frames() - f0) / el
-	print("[QA] PERF fps=%.1f frame_ms=%.2f process_ms_avg=%.2f process_ms_max=%.2f draw_calls=%.0f objects=%d nodes=%d units=%d enemies=%d" % [
-		fps, 1000.0 / maxf(fps, 0.001), proc_sum / maxi(n, 1), proc_max, draws_sum / maxi(n, 1),
-		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+	var terrain = main.get_node_or_null("MapRoot/TerrainSprites")
+	var m := {
+		"frames": n, "fps": fps, "frame_ms": 1000.0 / maxf(fps, 0.001),
+		"process_ms_avg": proc_sum / maxi(n, 1), "process_ms_max": proc_max,
+		"render_cpu_ms": rcpu_sum / maxi(n, 1), "draw_calls": draws_sum / maxi(n, 1),
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"terrain_nodes": terrain.get_child_count() if terrain else -1,
+		"fog_ms": gm.perf_fog_usec / 1000.0 / maxi(gm.perf_fog_updates, 1),
+		"minimap_terrain_ms": (mm.perf_terrain_usec / 1000.0 / maxi(mm.perf_terrain_updates, 1)) if mm else 0.0,
+		"minimap_terrain_updates": mm.perf_terrain_updates if mm else 0,
+		"map": "%dx%d" % [gm.MAP_WIDTH, gm.MAP_HEIGHT],
+	}
+	print("[QA] PERF map=%s fps=%.1f frame_ms=%.2f process_ms_avg=%.2f process_ms_max=%.2f render_cpu_ms=%.2f draw_calls=%.0f objects=%d nodes=%d terrain_nodes=%d fog_ms=%.3f minimap_terrain_ms=%.3f (x%d) units=%d enemies=%d" % [
+		m.map, fps, m.frame_ms, m.process_ms_avg, proc_max, m.render_cpu_ms, m.draw_calls, m.objects, m.nodes,
+		m.terrain_nodes, m.fog_ms, m.minimap_terrain_ms, m.minimap_terrain_updates,
 		get_tree().get_nodes_in_group("player_units").size(), get_tree().get_nodes_in_group("enemy_units").size()])
 	Engine.time_scale = speed
-	check(n > 0, "REQ-CORE-02", "performance benchmark ran (%.1f fps)" % fps)
+	return m
 
 ## Runs `n` attacks of `dmg` from `attacker` on a dummy and counts misses and crits (REQ-CMB-06/07).
 func _roll_attacks(attacker: Node, dummy: Node, dmg: float, n: int, crit_bonus := 0.0, miss_reduction := 0.0) -> Dictionary:

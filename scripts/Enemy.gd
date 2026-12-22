@@ -452,8 +452,11 @@ func _find_nearest_player(max_dist: float, prefer_tank: bool = true) -> Node:
 	var tank: Node = null
 	var tank_dist = max_dist
 	for unit in get_tree().get_nodes_in_group("player_units"):
-		if not is_instance_valid(unit) or unit.get("is_untargetable") == true: continue
+		if not is_instance_valid(unit): continue
 		var d = global_position.distance_to(unit.global_position)
+		# #225: most units are out of range: skip them before the slower property lookup (same result).
+		if d >= closest_dist and d >= tank_dist: continue
+		if unit.get("is_untargetable") == true: continue
 		if d < closest_dist: closest_dist = d; closest = unit
 		if d < tank_dist and prefer_tank and _is_tank(unit):
 			tank_dist = d; tank = unit

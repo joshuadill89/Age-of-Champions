@@ -135,6 +135,8 @@ func generate(tm: TileMapLayer, deco: Node2D):
 	_init_noise()
 	_fill_vertices = {}
 	_fill_colors = {}
+	_tile_vertices = {}
+	_tile_uvs = {}
 	_generate_terrain()
 	_add_fill_meshes()
 	_place_decorations()
@@ -198,24 +200,47 @@ func _place_tile_sprite(x: int, y: int, tile_type: int):
 	if region == Rect2():
 		return
 
-	var sprite = Sprite2D.new()
-	sprite.texture = base_texture
-	sprite.region_enabled = true
-	sprite.region_rect = region
-	sprite.position = world_pos
-	sprite.centered = true
-	# Atlas diamonds are already 64x34 = exact iso grid spacing.
-	sprite.scale = Vector2(1.0, 1.0)
-	sprite.z_index = z
-	# No alpha shader needed: the Tiny Swords atlas has real transparency.
-	terrain_layer.add_child(sprite)
+	# #225: the tile sprites of each z level are one textured mesh (_add_fill_meshes) instead of a Sprite2D per tile
+	# (6400 nodes on an 80x80 map). Each quad is exactly what a centred Sprite2D with this region drew at world_pos,
+	# in the same order. Atlas diamonds are already 64x34 = exact iso grid spacing.
+	if not _tile_vertices.has(z):
+		_tile_vertices[z] = PackedVector2Array()
+		_tile_uvs[z] = PackedVector2Array()
+	var tex_size: Vector2 = base_texture.get_size()
+	var top_left: Vector2 = world_pos - region.size / 2.0
+	var uv0: Vector2 = region.position / tex_size
+	var uv1: Vector2 = region.end / tex_size
+	var corners := [top_left, top_left + Vector2(region.size.x, 0.0), top_left + region.size, top_left + Vector2(0.0, region.size.y)]
+	var uvs := [uv0, Vector2(uv1.x, uv0.y), uv1, Vector2(uv0.x, uv1.y)]
+	for i in [0, 1, 2, 0, 2, 3]:
+		_tile_vertices[z].append(corners[i])
+		_tile_uvs[z].append(uvs[i])
+
+var _tile_vertices := {}  # z level -> PackedVector2Array (two triangles per tile sprite)
+var _tile_uvs := {}       # z level -> PackedVector2Array
 
 var _fill_vertices := {}  # z level -> PackedVector2Array (two triangles per tile)
 var _fill_colors := {}    # z level -> PackedColorArray
 
 ## One mesh per z level holding that level's fill diamonds. Each is moved in front of the sprites in the tree, so at
 ## equal z_index it draws before them: the same order as the per-tile fill polygons it replaces.
+## #225: then one textured mesh per z level holding that level's tile sprites, after the fills.
 func _add_fill_meshes():
+	for z in _tile_vertices:
+		var tarrays := []
+		tarrays.resize(Mesh.ARRAY_MAX)
+		tarrays[Mesh.ARRAY_VERTEX] = _tile_vertices[z]
+		tarrays[Mesh.ARRAY_TEX_UV] = _tile_uvs[z]
+		var tmesh := ArrayMesh.new()
+		tmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tarrays)
+		var tmi := MeshInstance2D.new()
+		tmi.name = "Tiles%d" % z
+		tmi.mesh = tmesh
+		tmi.texture = base_texture
+		tmi.z_index = z
+		terrain_layer.add_child(tmi)
+	_tile_vertices = {}
+	_tile_uvs = {}
 	for z in _fill_vertices:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
