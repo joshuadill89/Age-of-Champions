@@ -14,18 +14,6 @@
       "issue": "#212"
     },
     {
-      "scenario": "long_walks",
-      "req": "D-049",
-      "msg_contains": "every trip between reachable tiles gets a path",
-      "issue": "#250"
-    },
-    {
-      "scenario": "long_walks",
-      "req": "D-049",
-      "msg_contains": "a champion on a long walk stays on walkable ground",
-      "issue": "#250"
-    },
-    {
       "scenario": "walk_animations",
       "req": "REQ-VIL-02",
       "msg_contains": "villager going to a tree plays its walking animation",

@@ -1,8 +1,7 @@
 extends Node
 class_name PathfindingSystem
 
-# A* pathfinding on the isometric tile grid
-# Uses the MapGenerator's walkable array directly
+# A* pathfinding on the isometric tile grid (AStarGrid2D, filled from the MapGenerator's walkable array)
 
 const _MapGen = preload("res://scripts/MapGenerator.gd")
 const MAP_WIDTH: int = _MapGen.MAP_WIDTH  # D-041
@@ -25,93 +24,146 @@ static func distance_to_node(from_world: Vector2, target: Node) -> float:
 	var edge := Geometry2D.get_closest_point_to_segment(local, Vector2(half.x, 0), Vector2(0, half.y))
 	return local.distance_to(edge)
 
+# The grid and what is derived from it, kept until the map changes (#250). An 80x80 search takes well under a millisecond
+# in AStarGrid2D, so a long walk no longer needs an iteration limit.
+static var _grid: AStarGrid2D
+static var _region := PackedInt32Array()  # per tile (x * MAP_HEIGHT + y): number of its connected area, 0 = blocked
+static var _grid_hash := 0
+
+## A path on walkable ground from `from_world` to `to_world`: tile positions, without the start tile. When the goal is
+## blocked or can't be reached on foot, the path leads to the closest point that can (#250).
 static func find_path(map_gen: Node, from_world: Vector2, to_world: Vector2) -> Array:
 	if map_gen == null:
 		return [to_world]
+	_sync_grid(map_gen)
 
-	var start_tile = map_gen.world_to_tile(from_world)
-	var goal_tile = map_gen.world_to_tile(to_world)
+	var limit := Vector2i(MAP_WIDTH - 1, MAP_HEIGHT - 1)
+	var start_tile: Vector2i = map_gen.world_to_tile(from_world).clamp(Vector2i.ZERO, limit)
+	var wanted_tile: Vector2i = map_gen.world_to_tile(to_world).clamp(Vector2i.ZERO, limit)
 
-	# Clamp to map bounds
-	start_tile.x = clampi(start_tile.x, 0, MAP_WIDTH - 1)
-	start_tile.y = clampi(start_tile.y, 0, MAP_HEIGHT - 1)
-	goal_tile.x = clampi(goal_tile.x, 0, MAP_WIDTH - 1)
-	goal_tile.y = clampi(goal_tile.y, 0, MAP_HEIGHT - 1)
+	# A unit can stand on a blocked tile (next to a tree it cuts): it may leave into any area beside it.
+	var path := []
+	var regions := _regions_at(start_tile)
+	if regions.is_empty():
+		# Deep in blocked ground: step out to the closest walkable tile first.
+		start_tile = _nearest_tile_in(map_gen, from_world, start_tile, [])
+		if start_tile.x < 0:
+			return [from_world]  # no walkable tile on the map
+		regions = _regions_at(start_tile)
+		path.append(map_gen.tile_to_world(start_tile))
 
-	# If goal is not walkable, find nearest walkable tile
-	if not map_gen.is_walkable(goal_tile):
-		goal_tile = _find_nearest_walkable(map_gen, goal_tile)
-		if goal_tile.x < 0:
-			return [to_world]  # No walkable tile found
+	var goal_tile := wanted_tile
+	if not _region[_index(wanted_tile)] in regions:
+		goal_tile = _nearest_tile_in(map_gen, to_world, wanted_tile, regions)
 
-	# Already at destination
 	if start_tile == goal_tile:
-		return [to_world]
+		# Already on the closest tile. Walk up to the goal itself when it is on this tile, or when it is something on
+		# blocked ground such as a tree, but never into water or towards ground that can't be reached.
+		if goal_tile == wanted_tile or (_region[_index(wanted_tile)] == 0 and _dry_line(map_gen, from_world, to_world)):
+			path.append(to_world)
+		else:
+			path.append(map_gen.tile_to_world(goal_tile))
+		return path
 
-	# A* search
-	var open_set: Array = []
-	var came_from: Dictionary = {}
-	var g_score: Dictionary = {}
-	var f_score: Dictionary = {}
-
-	var start_key = _key(start_tile)
-	g_score[start_key] = 0.0
-	f_score[start_key] = _heuristic(start_tile, goal_tile)
-	open_set.append(start_tile)
-
-	var iterations = 0
-	var max_iterations = 800
-
-	while open_set.size() > 0 and iterations < max_iterations:
-		iterations += 1
-
-		# Find lowest f_score in open set
-		var current = open_set[0]
-		var best_f = f_score.get(_key(current), INF)
-		for tile in open_set:
-			var tf = f_score.get(_key(tile), INF)
-			if tf < best_f:
-				best_f = tf
-				current = tile
-
-		if current == goal_tile:
-			return _reconstruct_path(came_from, current, map_gen)
-
-		open_set.erase(current)
-		var cur_key = _key(current)
-
-		# Check 8 neighbors (4 cardinal + 4 diagonal)
-		for neighbor in _get_neighbors(current, map_gen):
-			var n_key = _key(neighbor)
-			var is_diagonal = abs(neighbor.x - current.x) + abs(neighbor.y - current.y) == 2
-			var move_cost = 1.414 if is_diagonal else 1.0
-			var tentative_g = g_score.get(cur_key, INF) + move_cost
-
-			if tentative_g < g_score.get(n_key, INF):
-				came_from[n_key] = current
-				g_score[n_key] = tentative_g
-				f_score[n_key] = tentative_g + _heuristic(neighbor, goal_tile)
-				if not open_set.has(neighbor):
-					open_set.append(neighbor)
-
-	# No path found - return direct line as fallback
-	return [map_gen.tile_to_world(goal_tile)]
-
-static func _reconstruct_path(came_from: Dictionary, current: Vector2i, map_gen: Node) -> Array:
-	var path = []
-	var tile = current
-	while came_from.has(_key(tile)):
+	for tile in _grid.get_id_path(start_tile, goal_tile).slice(1):
+		# Every tile position is kept as a waypoint: a smoothed line would clip the corners of blocked tiles.
 		path.append(map_gen.tile_to_world(tile))
-		tile = came_from[_key(tile)]
-	path.reverse()
-	# Smooth path by removing redundant waypoints
-	return _smooth_path(path)
-
-static func _smooth_path(path: Array) -> Array:
-	# Do NOT smooth - keep every tile-center waypoint to prevent
-	# diagonal line segments from clipping water tile corners.
-	# The extra waypoints cost nothing but prevent water crossing.
 	return path
+
+## True when `path` (from find_path) ends on the tile of `goal`, so walking on to `goal` itself stays on that tile.
+static func path_reaches(map_gen: Node, path: Array, goal: Vector2) -> bool:
+	return map_gen == null or (not path.is_empty() and map_gen.world_to_tile(path.back()) == map_gen.world_to_tile(goal))
+
+static func _index(tile: Vector2i) -> int:
+	return tile.x * MAP_HEIGHT + tile.y
+
+## Rebuilds the grid when the map changed (new game, load, or a base built during setup). Comparing the hash each time
+## means code that writes `walkable` doesn't have to report it.
+static func _sync_grid(map_gen: Node):
+	var h: int = map_gen.walkable.hash()
+	if _grid != null and h == _grid_hash:
+		return
+	_grid_hash = h
+	_grid = AStarGrid2D.new()
+	_grid.region = Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT)
+	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES  # no corner cutting
+	_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_grid.update()
+	_region.resize(MAP_WIDTH * MAP_HEIGHT)
+	_region.fill(0)
+	for x in MAP_WIDTH:
+		for y in MAP_HEIGHT:
+			if not map_gen.walkable[x][y]:
+				_grid.set_point_solid(Vector2i(x, y))
+	# Number the connected areas. Four directions are enough: a diagonal step needs both tiles beside it.
+	var count := 0
+	for x in MAP_WIDTH:
+		for y in MAP_HEIGHT:
+			if _region[x * MAP_HEIGHT + y] != 0 or not map_gen.walkable[x][y]:
+				continue
+			count += 1
+			_region[x * MAP_HEIGHT + y] = count
+			var stack: Array[Vector2i] = [Vector2i(x, y)]
+			while not stack.is_empty():
+				var t: Vector2i = stack.pop_back()
+				for d in CARDINALS:
+					var n: Vector2i = t + d
+					if map_gen.is_walkable(n) and _region[_index(n)] == 0:
+						_region[_index(n)] = count
+						stack.append(n)
+
+const CARDINALS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+## The connected areas a unit on `tile` can walk in: its own, or the ones beside it when the tile is blocked.
+static func _regions_at(tile: Vector2i) -> Array:
+	if _region[_index(tile)] != 0:
+		return [_region[_index(tile)]]
+	var out := []
+	for d in CARDINALS:
+		var n := tile + d
+		if n.x >= 0 and n.x < MAP_WIDTH and n.y >= 0 and n.y < MAP_HEIGHT and _region[_index(n)] != 0:
+			out.append(_region[_index(n)])
+	return out
+
+## The tile closest to `world` (on screen) that lies in one of `regions` (any walkable tile when empty), searched in
+## growing rings around `tile`. (-1, -1) if there is none.
+static func _nearest_tile_in(map_gen: Node, world: Vector2, tile: Vector2i, regions: Array) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for r in maxi(MAP_WIDTH, MAP_HEIGHT):
+		if best_d <= (r - 1) * RING_MIN_DIST:
+			break  # every further ring is farther away
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1, 1 if absi(dx) == r else maxi(1, 2 * r)):
+				var t := tile + Vector2i(dx, dy)
+				if t.x < 0 or t.x >= MAP_WIDTH or t.y < 0 or t.y >= MAP_HEIGHT:
+					continue
+				var reg := _region[_index(t)]
+				if reg == 0 or not (regions.is_empty() or reg in regions):
+					continue
+				var d: float = world.distance_to(map_gen.tile_to_world(t))
+				if d < best_d:
+					best_d = d
+					best = t
+	return best
+
+# Shortest distance on screen that one more ring of 64x34 tiles adds (30, rounded down).
+const RING_MIN_DIST := 28.0
+
+## The tile whose drawn diamond contains `world`. Tiles are drawn centred on tile_to_world(), while world_to_tile() rounds
+## down, so for a unit walking between tile centres it can name the tile next to the one the unit is seen on.
+static func drawn_tile(map_gen: Node, world: Vector2) -> Vector2i:
+	return map_gen.world_to_tile(world + Vector2(0, _MapGen.TILE_HEIGHT / 2.0))
+
+## True when the straight line between two points crosses no water.
+static func _dry_line(map_gen: Node, from: Vector2, to: Vector2) -> bool:
+	var steps := ceili(from.distance_to(to) / 8.0)
+	for i in steps + 1:
+		var t := drawn_tile(map_gen, from.lerp(to, float(i) / maxi(steps, 1)))
+		if t.x < 0 or t.x >= MAP_WIDTH or t.y < 0 or t.y >= MAP_HEIGHT or map_gen.map_data[t.x][t.y] == _MapGen.TILE_WATER:
+			return false
+	return true
 
 static func _get_neighbors(tile: Vector2i, map_gen: Node) -> Array:
 	var neighbors = []
@@ -135,24 +187,3 @@ static func _get_neighbors(tile: Vector2i, map_gen: Node) -> Array:
 				continue
 		neighbors.append(n)
 	return neighbors
-
-static func _heuristic(a: Vector2i, b: Vector2i) -> float:
-	# Octile distance (accounts for diagonal movement)
-	var dx = abs(a.x - b.x)
-	var dy = abs(a.y - b.y)
-	return maxf(dx, dy) + (1.414 - 1.0) * minf(dx, dy)
-
-static func _key(tile: Vector2i) -> int:
-	return tile.x * 100 + tile.y
-
-static func _find_nearest_walkable(map_gen: Node, tile: Vector2i) -> Vector2i:
-	for radius in range(1, 6):
-		for dx in range(-radius, radius + 1):
-			for dy in range(-radius, radius + 1):
-				if abs(dx) != radius and abs(dy) != radius:
-					continue
-				var t = Vector2i(tile.x + dx, tile.y + dy)
-				if t.x >= 0 and t.x < MAP_WIDTH and t.y >= 0 and t.y < MAP_HEIGHT:
-					if map_gen.is_walkable(t):
-						return t
-	return Vector2i(-1, -1)
