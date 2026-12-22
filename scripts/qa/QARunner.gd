@@ -7308,22 +7308,27 @@ func scenario_ability_rules():
 	for cfg in [[Champion.ChampionClass.MAGE, "DPS", "fireblast"], [Champion.ChampionClass.ROGUE, "DPS", "phase_strike"],
 			[Champion.ChampionClass.KNIGHT, "Tank", "pummel"], [Champion.ChampionClass.PALADIN, "Tank", "hammer_of_dawn"],
 			[Champion.ChampionClass.PALADIN, "DPS", "searing_chains"], [Champion.ChampionClass.ARCHER, "DPS", "volley_thorns"],
-			[Champion.ChampionClass.WARLOCK, "DPS", "essence_leech"], [Champion.ChampionClass.TREANT, "DPS", "grasping_vines"]]:
+			[Champion.ChampionClass.WARLOCK, "DPS", "essence_leech"], [Champion.ChampionClass.TREANT, "DPS", "grasping_vines"],
+			[Champion.ChampionClass.TREANT, "Tank", "canopy_shield_bash"], [Champion.ChampionClass.TREANT, "DPS", "timber_fall"],
+			[Champion.ChampionClass.KNIGHT, "DPS", "whirlwind_arc"]]:
 		var c = await _qa_ability_champion(spot, cfg[0], cfg[1])
-		var r := _qa_rat(spot + Vector2(50, 10))
-		r.set_process(false)  # a target dummy
-		await frames(2)
 		var ab = _qa_ability(c, cfg[2])
-		var xp0: float = c.role_xp[c.current_role]
-		for i in 20:  # an attack can miss (REQ-CMB-07)
-			if r.state == Enemy.State.DEAD:
-				break
-			c._use_ability(ab, r)
-		var gained: float = c.role_xp[c.current_role] - xp0
-		check(r.state == Enemy.State.DEAD and absf(fmod(gained, CombatManager.XP_HIT) - fmod(Enemy.RAT_KILL_XP, CombatManager.XP_HIT)) < 0.01,
-			"REQ-CMB-03", "a rat killed by %s's %s (%s) pays the kill XP (+%.0f in all)" % [c.unit_name, ab.display_name, cfg[2], gained])
+		for type in [Enemy.EnemyType.GIANT_RAT, Enemy.EnemyType.GOBLIN]:
+			var e = _qa_rat(spot + Vector2(50, 10)) if type == Enemy.EnemyType.GIANT_RAT else _qa_dummy_goblin(spot + Vector2(50, 10))
+			e.set_process(false)  # a target dummy
+			e.health = Enemy.RAT_MAX_HEALTH  # any hit kills it
+			await frames(2)
+			var xp0: float = c.role_xp[c.current_role]
+			for i in 20:  # an attack can miss (REQ-CMB-07); a miss pays nothing
+				if e.state == Enemy.State.DEAD:
+					break
+				c._use_ability(ab, e)
+			var gained: float = c.role_xp[c.current_role] - xp0
+			check(e.state == Enemy.State.DEAD and absf(gained - CombatManager.XP_HIT - e.kill_xp_value) < 0.01,
+				"REQ-CMB-03", "a %s killed by %s's %s (%s) pays the hit and the kill XP, once (+%.0f in all)" % [e.unit_name, c.unit_name, ab.display_name, cfg[2], gained])
+			e.queue_free()
+			await frames(2)
 		c.queue_free()
-		r.queue_free()
 		gm.update_population(-1)
 		await frames(3)
 
