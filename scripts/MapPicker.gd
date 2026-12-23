@@ -12,7 +12,7 @@ var _summary: Label = null
 
 func open(on_start: Callable, on_back := Callable()) -> void:
 	_start_cb = on_start
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # also inside the game's own screens
 	var dim := ColorRect.new()
 	dim.color = Color(0.05, 0.07, 0.14, 0.72)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)

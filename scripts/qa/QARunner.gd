@@ -2968,6 +2968,8 @@ func scenario_game_over_freeze():
 	if not check(found.size() == 1 and found[0].cards[played].button_pressed, "D-065", "it opens the map choice with the map just played picked"):
 		return
 	await snap("game_over_map_picker")
+	var view := get_viewport().get_visible_rect()
+	check(found[0].get_global_rect().is_equal_approx(view), "REQ-UI-01", "the map choice covers the whole screen (%s of %s)" % [found[0].get_global_rect(), view])
 	await tap_screen(found[0].cards["dragons"].get_global_rect().get_center())
 	check(Faction.current == "dragons" and await tap_button("Back"), "D-065", "pick another map, then Back")
 	await frames(3)
