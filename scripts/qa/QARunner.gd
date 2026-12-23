@@ -337,6 +337,35 @@ func tap_world(world: Vector2):
 	await frames(2)
 	await tap_screen(world_to_screen(world))
 
+## Taps a building where the building gets the tap: on its picture, clear of every unit standing in front of it (those win
+## the tap, D-053) and of buildings drawn over it. Its middle if that is clear, else the clearest spot found. Units hold still
+## from choosing the spot until the tap has landed: at 13 fps and 4x speed one walks 40 px in between (#263).
+func tap_building(b: Node2D):
+	var held := (get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("enemy_units")).filter(func(u): return u.is_processing())
+	for u in held:
+		u.set_process(false)
+	await tap_world(_building_tap_point(b))
+	for u in held:
+		if is_instance_valid(u) and not u.is_queued_for_deletion():
+			u.set_process(true)
+
+func _building_tap_point(b: Node2D) -> Vector2:
+	var best: Vector2 = b.global_position
+	var best_clear := -1.0
+	for off in [Vector2.ZERO, Vector2(0, -12), Vector2(-14, -8), Vector2(14, -8), Vector2(0, -26), Vector2(-24, -18), Vector2(24, -18), Vector2(0, -42), Vector2(-20, -36), Vector2(20, -36), Vector2(0, 8)]:
+		var q: Vector2 = b.global_position + off
+		if gm._get_building_at(q) != b:
+			continue
+		var clear := INF
+		for u in get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("enemy_units"):
+			if u.visible and u.global_position.y >= b.global_position.y:
+				clear = minf(clear, gm._tap_distance(u, q))
+		if clear > gm.UNIT_TAP_RADIUS + 8.0:
+			return q
+		if clear > best_clear:
+			best_clear = clear; best = q
+	return best
+
 func swipe(from: Vector2, to: Vector2, steps := 8):
 	settle_camera()
 	touch(from, true)
@@ -707,7 +736,7 @@ func scenario_resource_bar():
 	_check_resource_bar("default safe area")
 	# Real touch use: select the Town Center, train a villager (food changes), check again.
 	var tc := town_center()
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	await tap_button("Train Villager")
 	await frames(4)
 	await snap("resource_bar")
@@ -976,7 +1005,7 @@ func scenario_train_villager():
 	# Wait on the condition, not a fixed time: on slow CI runners physics steps are capped and
 	# the villager may still be next to the Town Center after a fixed wait.
 	await wait_until(func(): return not is_instance_valid(vv) or vv.global_position.distance_to(tc.global_position) > 120.0, 15.0)
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it")
 	await snap("tc_selected")
 	var pressed := await tap_button("Train Villager")
@@ -1123,7 +1152,7 @@ func scenario_build_existing_site():
 	check(site.health - h1 > 0.0, "REQ-BLD-03", "two villagers build the site (+%.0f HP in 2 s)" % (site.health - h1))
 
 	# A tap on a completed building still selects it, even with a villager selected.
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	check(gm.get_selected_units().has(tc) and v2.get("build_target") == site, "REQ-CORE-02",
 		"with a villager selected, tapping a completed building selects it (selected=%s)" % str(gm.get_selected_units()))
 	gm._deselect_all()
@@ -1359,7 +1388,7 @@ func scenario_garrison_touch():
 	check(find_button("Garrison") == null, "REQ-VIL-04", "no Garrison button with nothing selected")
 	# #62: select the Town Center first, then the villager. The build panel used to keep a stale size
 	# and lay the Garrison button out below the screen.
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	check(gm.get_selected_units() == [tc], "REQ-CORE-02", "tapping the Town Center selects it")
 	await tap_world(v.global_position)
 	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
@@ -1374,7 +1403,7 @@ func scenario_garrison_touch():
 	check(ok and not v.visible, "REQ-VIL-04", "the villager ends up garrisoned in the Town Center (state=%s, garrison %d/%d)" % [str(v.get("state")), tc.garrisoned_units.size(), tc.max_garrison])
 
 	# Let it out again by touch: tap the Town Center, then "Ungarrison All".
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	if not check(gm.get_selected_units() == [tc], "REQ-CORE-02", "tapping the Town Center selects it (selected=%s)" % str(gm.get_selected_units())):
 		return
 	await snap("garrison_tc_panel")
@@ -1544,7 +1573,7 @@ func scenario_panel_live_update():
 	give_resources(0)
 	gm.population_cap = maxi(gm.population_cap, gm.population + 2)
 	gm.emit_signal("population_changed", gm.population, gm.population_cap)
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	if not check(gm.get_selected_units().has(tc), "REQ-CORE-02", "tapping the Town Center selects it"):
 		return
 	await frames(4)
@@ -1620,7 +1649,7 @@ func scenario_panel_reselect():
 	# Town Center with a garrisoned villager (taller panel), then without, then the villager again.
 	v2.command_garrison(tc)
 	check(await wait_until(func(): return tc.garrisoned_units.has(v2), 60.0), "REQ-VIL-04", "villager garrisoned in the Town Center")
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	await frames(6)
 	_check_panels_fit("Town Center with a garrisoned villager")
 	await tap_button("Ungarrison All")
@@ -1640,7 +1669,7 @@ func scenario_panel_reselect():
 		_check_panels_fit("build mode")
 		await tap_button("Cancel")
 		await frames(4)
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	await tap_world(v.global_position)
 	await frames(4)
 	_check_panels_fit("after build mode, Town Center, then villager")
@@ -2505,7 +2534,7 @@ func scenario_ui_text_fit():
 	_check_text_fits("Resource bar")
 	await snap("theme_resource_bar")
 	# Town Center: Train Villager, Ungarrison All, disabled Upgrade with its two-line cost.
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	await frames(4)
 	var ub := find_button("Upgrade Lv")
 	var cost: Label = ub.get_node_or_null("CostLine") if ub else null
@@ -2536,7 +2565,7 @@ func scenario_ui_text_fit():
 	# Military buildings at Lv2: train buttons and spells, then the Spells list.
 	var bar = await _qa_building_at_level(7, 420, 2)
 	var wiz = await _qa_building_at_level(9, 300, 2)
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	await frames(4)
 	_check_text_fits("Barracks Lv2 panel")
 	_check_panel_on_screen("Barracks Lv2 panel", ui.info_panel)
@@ -2613,7 +2642,7 @@ func scenario_touch_targets():
 	await frames(4)
 	await snap("touch_villager")
 	_check_touch_targets("villager selected (build panel)")
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	await frames(4)
 	await snap("touch_tc")
 	_check_touch_targets("Town Center selected")
@@ -2640,7 +2669,7 @@ func _check_tc_panel_layout():
 	check(shown.is_empty(), "D-004", "#120: villager panel hides the empty Set Role / Stance rows (shown: %s)" % [shown])
 	v.command_garrison(tc)
 	check(await wait_until(func(): return tc.garrisoned_units.has(v), 60.0), "REQ-VIL-04", "villager garrisoned in the Town Center")
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	await frames(6)
 	await snap("tc_panel_layout")
 	var hidden_rows: Array[String] = []
@@ -2860,7 +2889,7 @@ func scenario_population_cap_msg():
 		var bld = case[0]
 		var label: String = case[1]
 		p.visible = false
-		await tap_world(bld.global_position)
+		await tap_building(bld)
 		if not check(gm.get_selected_units().has(bld), "REQ-CORE-02", "tapping the building selects it (%s)" % label):
 			continue
 		await frames(4)
@@ -2879,7 +2908,7 @@ func scenario_population_cap_msg():
 	# With room again the button trains normally and no pop-cap message appears.
 	gm.update_population_cap(1)
 	p.visible = false
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	await frames(4)
 	var pop1: int = gm.population
 	if check(await tap_button("Train Villager"), "REQ-VIL-01", "Train Villager visible after the cap rises"):
@@ -2898,7 +2927,7 @@ func scenario_champion_cap():
 	var knights0 := get_tree().get_nodes_in_group("champions").size()
 	_watch_kill_gold()
 	for i in 5:
-		await tap_world(barracks.global_position)
+		await tap_building(barracks)
 		if not check(gm.get_selected_units().has(barracks), "REQ-MIL-01", "tapping the Barracks selects it (round %d)" % (i + 1)):
 			return
 		var gold0: int = gm.get_resources()["gold"]
@@ -2915,7 +2944,7 @@ func scenario_champion_cap():
 			return
 		await wait(0.3)
 	check(int(barracks.get("trained_count")) == 5, "REQ-MIL-01", "Barracks reports 5 champions trained (got %s)" % str(barracks.get("trained_count")))
-	await tap_world(barracks.global_position)
+	await tap_building(barracks)
 	await frames(3)
 	await snap("champion_cap_reached")
 	var gold1: int = gm.get_resources()["gold"]
@@ -3022,7 +3051,7 @@ func scenario_repair():
 	if not check(gm.get_selected_units().has(v), "REQ-CORE-02", "tapping a villager selects it"):
 		return
 	var r0 := _wood_stone()
-	await tap_world(house.global_position)
+	await tap_building(house)
 	var ok := await wait_until(func(): return v.get("build_target") == house and v.get("state") == 3, 5.0)
 	check(ok and gm.get_selected_units().has(v) and not gm.get_selected_units().has(house), "REQ-VIL-03",
 		"with a villager selected, tapping a damaged building orders a repair (target=%s, state=%s)" % [str(v.get("build_target")), str(v.get("state"))])
@@ -3040,7 +3069,7 @@ func scenario_repair():
 
 	# A full-HP building is not repaired: a tap selects it (unchanged behavior).
 	await tap_world(v.global_position)
-	await tap_world(house.global_position)
+	await tap_building(house)
 	check(gm.get_selected_units() == [house] and v.get("build_target") == null, "REQ-CORE-02",
 		"with a villager selected, tapping an undamaged building selects it (selected=%s)" % str(gm.get_selected_units()))
 	gm._deselect_all()
@@ -3323,7 +3352,7 @@ func scenario_deselect_button():
 	if await _check_deselect_button("group of 2 villagers (with build panel)"):
 		await _tap_deselect("group of 2 villagers")
 	# A building: the Town Center panel.
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	if check(gm.get_selected_units() == [tc], "REQ-CORE-02", "tapping the Town Center selects it"):
 		if await _check_deselect_button("Town Center"):
 			await snap("deselect_town_center")
@@ -3354,7 +3383,7 @@ func scenario_touch_targets_more():
 	await frames(4)
 	await snap("touch_champion")
 	_check_touch_targets("champion selected (role/stance)")
-	await tap_world(b.global_position)
+	await tap_building(b)
 	await frames(4)
 	await snap("touch_barracks")
 	check(find_button("Train") != null, "REQ-CORE-02", "Barracks shows a Train button")
@@ -3418,7 +3447,7 @@ func scenario_building_upgrade():
 	var bar = await _qa_building(7, 560)    # Barracks
 
 	# Lumber Mill at TC L1: Upgrade shown but disabled (TC cap)
-	await tap_world(mill.global_position)
+	await tap_building(mill)
 	var ub: Button = await _upgrade_btn()
 	check(ub != null, "REQ-BLD-04", "Lumber Mill shows an Upgrade button")
 	if ub:
@@ -3431,7 +3460,7 @@ func scenario_building_upgrade():
 	var role_lbl = get_tree().root.find_child("UnitRole", true, false)
 	check(role_lbl == null or not role_lbl.is_visible_in_tree(), "REQ-CORE-02", "building panel has no 'Role:' line")
 	# House: no levels
-	await tap_world(house.global_position)
+	await tap_building(house)
 	check(await _upgrade_btn() == null, "REQ-BLD-04", "House shows no Upgrade button")
 	# Wizard's Tower L1: Mage yes, Warlock no
 	await tap_world(wiz.global_position)
@@ -3450,7 +3479,7 @@ func scenario_building_upgrade():
 		main.get_units_layer().add_child(c)
 		c.global_position = walkable_spot(tc.global_position, 800 + 40 * i, 1300)  # away from the test buildings
 	await frames(3)
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	ub = await _upgrade_btn()
 	check(ub != null and not ub.disabled, "REQ-TC-04", "TC Upgrade enabled with 200 each and 4 champions")
 	var food0: int = gm.resources["food"]
@@ -3465,7 +3494,7 @@ func scenario_building_upgrade():
 	give_resources(500)
 
 	# Lumber Mill: now enabled; pay 60 wood once; L2 after 30 s, not before
-	await tap_world(mill.global_position)
+	await tap_building(mill)
 	ub = await _upgrade_btn()
 	check(ub != null and not ub.disabled, "REQ-BLD-04", "Lumber Mill Upgrade enabled at TC L2")
 	var wood0: int = gm.resources["wood"]
@@ -3498,7 +3527,7 @@ func scenario_building_upgrade():
 	await tap_world(wiz.global_position)
 	await tap_button("Upgrade Lv")
 	check(gm.resources["wood"] == 460 and gm.resources["stone"] == 460, "REQ-MIL-01", "Military L2 costs 40 wood + 40 stone")
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	await tap_button("Upgrade Lv")
 	await wait_until(func(): return wiz.level == 2 and bar.level == 2, 40.0)
 	check(wiz.level == 2 and bar.level == 2, "REQ-BLD-06", "Wizard's Tower and Barracks reach L2")
@@ -3506,12 +3535,12 @@ func scenario_building_upgrade():
 	await frames(3)
 	warlock = find_button("Train Warlock")
 	check(warlock != null and not warlock.disabled, "REQ-WIZ-01", "Train Warlock available at Wizard's Tower L2")
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	await frames(3)
 	var pal := find_button("Train Paladin")
 	check(pal != null and pal.disabled, "REQ-BARR-01", "Paladin unavailable at Barracks L2 without a Sanctum")
 	await _qa_building(12, 680)  # Sanctum
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	await frames(3)
 	pal = find_button("Train Paladin")
 	check(pal != null and not pal.disabled, "REQ-BARR-01", "Paladin available at Barracks L2 with a Sanctum")
@@ -4685,6 +4714,9 @@ func scenario_goblin_base():
 	k.champion_class = 1  # Knight
 	k.unit_name = "QA Knight"
 	main.get_units_layer().add_child(k)
+	_uncover(boss)  # not behind the hall or a hut, where it can't be tapped (D-053)
+	for h in huts:
+		gm.fog_of_war.reveal_starting_area(h.global_position, 3)  # a hut in black fog can't be tapped (REQ-FLOW-04, #263)
 	k.global_position = _walkable_any(boss.global_position, 70, 160)
 	# Setup: a spot no loitering guard stands on and no building covers (D-053), or the tap would pick the guard (its position depends on frame timing).
 	var mg = gm.map_generator
@@ -4699,7 +4731,8 @@ func scenario_goblin_base():
 		if found:
 			break
 	await frames(5)
-	await wait_until(func(): return gm.fog_of_war.is_visible_at(boss.global_position), 5.0)
+	await wait_until(func(): return gm.fog_of_war.is_visible_at(boss.global_position) and boss.visible, 5.0)
+	k.set_process(false)  # takes its orders without walking into the next tap
 	camera.position = hp
 	await frames(3)
 	await snap("goblin_base")
@@ -4710,20 +4743,17 @@ func scenario_goblin_base():
 	await tap_world(_clear_tap_point(boss, [Vector2.ZERO, Vector2(0, -12), Vector2(-10, -8), Vector2(10, -8), Vector2(-12, 4), Vector2(12, 4), Vector2(0, -24), Vector2(0, -50), Vector2(-12, -40), Vector2(12, -40)]))
 	check(k.current_target == boss, "REQ-CMB-02", "tapping the boss makes it the champion's attack target")
 	# Tap a hut where no guard stands (a tap on a unit picks the unit).
+	# How near a unit is counts its whole body, not just its feet.
 	var hut = huts[0]
-	var tap_at: Vector2 = hut.global_position
 	var best := -1.0
 	for h in huts:
-		for off in [Vector2(0, -8), Vector2(0, -24), Vector2(-18, -16), Vector2(18, -16), Vector2(0, 8)]:
-			var q: Vector2 = h.global_position + off
-			if gm._get_building_at(q) != h:
-				continue  # the hall or another hut covers it here (D-053)
-			var clear := INF
-			for e in get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("player_units"):
-				clear = minf(clear, e.global_position.distance_to(q))
-			if clear > best:
-				best = clear; hut = h; tap_at = q
-	await tap_world(tap_at)
+		var q := _building_tap_point(h)
+		var clear := INF
+		for e in get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("player_units"):
+			clear = minf(clear, gm._tap_distance(e, q))
+		if gm._get_building_at(q) == h and clear > best:
+			best = clear; hut = h
+	await tap_building(hut)
 	check(k.current_target == hut, "REQ-CMB-02", "tapping a hut makes it the champion's attack target")
 	k.queue_free()
 	await frames(2)
@@ -5198,7 +5228,7 @@ func scenario_save_load():
 	var v0 = vs[0]
 	var v1 = vs[1]
 	# Train a villager, start a house, gather wood (touch, like a player).
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	check(await tap_button("Train Villager"), "REQ-TC-01", "Train Villager")
 	await tap_world(v0.global_position)
 	if await tap_button("House"):
@@ -5788,7 +5818,7 @@ func scenario_spells_unlock():
 	var b := find_button("Mana Surge")
 	check(b != null and b.disabled and b.text.contains("needs Lv2"), "REQ-WIZ-03", "Wizard's Tower L1 panel lists Mana Surge as locked (%s)" % (b.text if b else "missing"))
 	check(not sm.is_unlocked("mana_surge") and not sm.activate("mana_surge"), "REQ-WIZ-03", "Mana Surge can't be cast at Wizard's Tower L1")
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	await frames(4)
 	b = find_button("Rally")
 	check(b != null and b.disabled and b.text.contains("needs Lv2"), "REQ-BARR-03", "Barracks L1 panel lists Rally as locked (%s)" % (b.text if b else "missing"))
@@ -5799,7 +5829,7 @@ func scenario_spells_unlock():
 	await frames(4)
 	b = find_button("Mana Surge")
 	check(b != null and not b.disabled and b.text == "Mana Surge", "REQ-WIZ-03", "Mana Surge castable from the Wizard's Tower L2 panel")
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	await frames(4)
 	b = find_button("Rally")
 	check(b != null and not b.disabled and b.text == "Rally", "REQ-BARR-03", "Rally castable from the Barracks L2 panel")
@@ -6092,7 +6122,7 @@ func scenario_spell_rally():
 	check(gm.get_selected_units().has(near), "REQ-BARR-03", "after Cancel a map tap selects as usual")
 
 	# Aim from the Barracks panel and cast on the champions.
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	check(await tap_button("Rally"), "REQ-BARR-03", "tap Rally in the Barracks panel")
 	await frames(2)
 	check(sm.is_aiming(), "REQ-BARR-03", "Rally from the panel also aims")
@@ -6153,13 +6183,13 @@ func scenario_spell_unyielding():
 	paladin.set_role("DPS")
 	var gob = _qa_dummy_goblin(walkable_spot(tc.global_position, 700, 950))
 	var bar = await _qa_building_at_level(7, 420, 2)
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	await frames(4)
 	var b := find_button("Unyielding")
 	check(b != null and b.disabled and b.text.contains("needs Lv3"), "REQ-BARR-02", "Barracks L2 lists Unyielding as locked (%s)" % (b.text if b else "missing"))
 	check(not sm.activate("unyielding"), "REQ-BARR-02", "Unyielding can't be cast at L2")
 	bar._finish_upgrade()
-	await tap_world(bar.global_position)
+	await tap_building(bar)
 	await frames(4)
 	b = find_button("Unyielding")
 	check(b != null and not b.disabled, "REQ-BARR-02", "Unyielding castable at Barracks L3")
@@ -7119,7 +7149,7 @@ func scenario_champion_classes():
 		for n in before:
 			if is_instance_valid(n) and n.global_position.distance_to(bld.global_position) < 50.0:
 				n.global_position = _walkable_any(bld.global_position, 120, 200)
-		await tap_world(bld.global_position)
+		await tap_building(bld)
 		await frames(4)
 		if not check(gm.get_selected_units().has(bld), row[3], "tapping the %s's building selects it" % cname):
 			continue
@@ -7468,7 +7498,7 @@ func scenario_game_over_panels_locked():
 	## left open behind Victory/Defeat must not train units, spend resources or start build placement.
 	var tc := town_center()
 	give_resources(500)
-	await tap_world(tc.global_position)
+	await tap_building(tc)
 	gm.notify_game_over(true)
 	await frames(4)
 	check(not ui.info_panel.is_visible_in_tree() and not ui.group_panel.is_visible_in_tree(), "REQ-CORE-02", "selection panel hidden behind the game-over screen (#221)")
