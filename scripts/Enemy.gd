@@ -219,6 +219,7 @@ func _march_tick(delta: float):
 	if dist_to_march <= attack_range:
 		current_target = march_target
 		state = State.ATTACK
+		waypoints.clear()  # stop here, as after a chase: it slid on in its attack pose (#251)
 		return
 	# Otherwise keep heading toward march target, repathing periodically
 	march_repath_timer -= delta
@@ -246,7 +247,7 @@ func _patrol_tick(delta: float):
 	elif waypoints.is_empty() and not is_rooted:
 		_move_to_pos(patrol_target)
 		# Paths end on the goal tile's centre; a guard stops on its exact spot so it stays within its radius (D-024).
-		if is_guard and not waypoints.is_empty():
+		if is_guard and not waypoints.is_empty() and PathfindingScript.path_reaches(_map_gen, waypoints, patrol_target):
 			waypoints[waypoints.size() - 1] = patrol_target
 
 func _chase_tick():
@@ -354,6 +355,8 @@ func _pick_patrol_target():
 func loiter_path_ok(path: Array, goal: Vector2) -> bool:
 	if goal.distance_to(patrol_origin) > patrol_radius:
 		return false
+	if not PathfindingScript.path_reaches(_map_gen, path, goal):
+		return false  # the goal can't be reached on foot (#250)
 	for i in path.size() - 1:
 		if path[i].distance_to(patrol_origin) > patrol_radius:
 			return false
@@ -638,14 +641,13 @@ func _sync_sprite_anim():
 	if sprite_view == null:
 		return
 	match state:
-		State.CHASE, State.FLEEING:
-			sprite_view.play_anim("walk")
 		State.ATTACK:
 			# _attack_tick plays one swing per attack (#192); between swings the goblin stands ready.
 			# Restarting the attack animation every frame here made it flicker far too fast.
 			if not sprite_view.is_swinging():
 				sprite_view.play_anim("idle")
-		State.PATROL:
+		State.PATROL, State.MARCHING, State.CHASE, State.FLEEING:
+			# Walking whenever it follows a path, whatever for (#251).
 			if waypoints.size() > 0:
 				sprite_view.play_anim("walk")
 			else:

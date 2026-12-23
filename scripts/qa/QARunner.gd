@@ -2951,6 +2951,7 @@ func scenario_repair():
 			last[0] = target.health
 	get_tree().process_frame.connect(watch)
 	gm._deselect_all()
+	await wait_until(func(): return v2.waypoints.is_empty(), 20.0)  # at a low frame rate it walks out from under the tap
 	await tap_world(v2.global_position)
 	var sel: Array = gm.get_selected_units().filter(func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
 	if not check(sel.size() == 1, "REQ-CORE-02", "tapping a villager selects it"):
@@ -7455,8 +7456,9 @@ func scenario_outpost_save_load():
 		"D-049", "an outpost cleared after load pays its loot once (+%d food, +%d wood, +%d gold)" % [r1["food"] - r0["food"], r1["wood"] - r0["wood"], r1["gold"] - r0["gold"]])
 	SaveGame.remove(sname)
 
-## Walks between random reachable tiles on the 80x80 map (D-049). PathfindingSystem.find_path returns one straight
-## line when it gives up, so a unit then walks over water, trees and rocks.
+## Walks between random reachable tiles on the 80x80 map (D-049). Every route must stay on walkable ground up
+## to its goal (#250: a search that gave up became a straight line over water, trees and rocks), and searching must be
+## quick enough for a phone.
 func scenario_long_walks():
 	var mg = gm.map_generator
 	await wait_until(func(): return gm.setup_done, 5.0)
@@ -7468,6 +7470,8 @@ func scenario_long_walks():
 	var gave_up: Array = []
 	var worst: Array = []  # the given-up trip whose straight line crosses the most blocked tiles
 	var worst_blocked := 0
+	var longest: Array = []  # the start and route of the longest trip
+	var slowest := 0.0       # ms
 	for i in 200:
 		if i % 20 == 0:
 			await frames(1)
@@ -7478,7 +7482,16 @@ func scenario_long_walks():
 		trips += 1
 		var from: Vector2 = mg.tile_to_world(a)
 		var to: Vector2 = mg.tile_to_world(b)
-		if PathfindingSystem.find_path(mg, from, to).size() > 1:
+		var took := INF  # best of 3, so other work on the machine doesn't count
+		var path: Array = []
+		for k in 3:
+			var us := Time.get_ticks_usec()
+			path = PathfindingSystem.find_path(mg, from, to)
+			took = minf(took, (Time.get_ticks_usec() - us) / 1000.0)
+		slowest = maxf(slowest, took)
+		if not path.is_empty() and path.back() == to and _route_blocked_tiles(from, path) == 0:
+			if path.size() > longest.size():
+				longest = [from] + path
 			continue
 		gave_up.append("%s->%s" % [a, b])
 		var blocked := 0
@@ -7491,8 +7504,10 @@ func scenario_long_walks():
 	check(trips > 150, "D-049", "setup: %d trips between reachable tiles" % trips)
 	check(gave_up.is_empty(), "D-049", "every trip between reachable tiles gets a path (%d of %d gave up: %s)" % [
 		gave_up.size(), trips, ", ".join(gave_up.slice(0, 5))])
+	check(slowest < 10.0, "D-049", "the slowest route search takes %.2f ms (limit 10 ms)" % slowest)
+	_check_unreachable_goal(region)
 	if worst.is_empty():
-		return
+		worst = [longest[0], longest.back()]
 	# What the player sees: a champion ordered along such a trip.
 	var c = _qa_champion(worst[0])
 	c.set_meta("qa_overheal_ok", true)
@@ -7501,9 +7516,11 @@ func scenario_long_walks():
 	var crossed := {}
 	var water := 0
 	var t0: float = gm.game_time
-	while is_instance_valid(c) and c.state == Champion.State.MOVING and gm.game_time - t0 < 90.0:
+	while is_instance_valid(c) and c.state == Champion.State.MOVING and gm.game_time - t0 < 120.0:
 		await frames(1)
-		var t: Vector2i = mg.world_to_tile(c.global_position)
+		if not c._ordered_move:
+			break  # arrived: from here on it may chase goblins nearby
+		var t: Vector2i = PathfindingSystem.drawn_tile(mg, c.global_position)
 		if not mg.is_walkable(t) and not crossed.has(t):
 			crossed[t] = true
 			if mg.map_data[t.x][t.y] == mg.TILE_WATER:
@@ -7514,8 +7531,53 @@ func scenario_long_walks():
 					await frames(1)
 					await snap("walking_on_water")
 	check(crossed.is_empty(), "D-049", "a champion on a long walk stays on walkable ground (crossed %d blocked tiles, %d of them water)" % [crossed.size(), water])
+	check(is_instance_valid(c) and c.global_position.distance_to(worst[1]) < 40.0, "REQ-CMB-02",
+		"the champion arrives (%d px from the goal)" % (int(c.global_position.distance_to(worst[1])) if is_instance_valid(c) else -1))
 
-## REQ-VIL-02/03, REQ-ENEMY-01: a unit that walks plays its walking animation, not its working or idle one.
+## Blocked tiles (as drawn) that a walk from `from` along `path` crosses.
+func _route_blocked_tiles(from: Vector2, path: Array) -> int:
+	var mg = gm.map_generator
+	var crossed := {}
+	var a := from
+	for b in path:
+		for k in 9:
+			var t: Vector2i = PathfindingSystem.drawn_tile(mg, a.lerp(b, k / 8.0))
+			if not mg.is_walkable(t):
+				crossed[t] = true
+		a = b
+	return crossed.size()
+
+## #250: with no route to the goal, a unit goes to the closest point it can reach and doesn't cross the water.
+func _check_unreachable_goal(region: Dictionary):
+	var mg = gm.map_generator
+	var island := Vector2i(-1, -1)
+	for x in range(2, 78):
+		for y in range(2, 78):
+			var all_water := true
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					all_water = all_water and mg.map_data[x + dx][y + dy] == mg.TILE_WATER
+			if all_water and island.x < 0:
+				island = Vector2i(x, y)
+	if not check(island.x >= 0, "D-049", "setup: a lake with room for an island"):
+		return
+	mg.walkable[island.x][island.y] = true  # setup: one dry tile in a lake
+	var goal: Vector2 = mg.tile_to_world(island)
+	var from: Vector2 = town_center().global_position + Vector2(0, 80)
+	var path: Array = PathfindingSystem.find_path(mg, from, goal)
+	var closest := INF
+	for t in region:
+		closest = minf(closest, goal.distance_to(mg.tile_to_world(t)))
+	check(not path.is_empty() and _route_blocked_tiles(from, path) == 0 and path.back().distance_to(goal) <= closest + 0.5, "D-049",
+		"no route: the walk ends at the closest reachable point (%d px from the goal, closest possible %d px)" % [
+			int(path.back().distance_to(goal)) if not path.is_empty() else -1, int(closest)])
+	var again: Array = PathfindingSystem.find_path(mg, path.back(), goal)
+	check(_route_blocked_tiles(path.back(), again) == 0 and again.back().distance_to(path.back()) < 1.0, "D-049",
+		"no route: a unit at that point stays there instead of crossing the water")
+	mg.walkable[island.x][island.y] = false
+
+## REQ-VIL-02/03, REQ-ENEMY-01 (#251): a unit that walks plays its walking animation, not its working or idle one. The
+## work animation starts on arrival, and every enemy type marches in its walking pose.
 func scenario_walk_animations():
 	give_resources(500)
 	var tc := town_center()
@@ -7579,6 +7641,59 @@ func scenario_walk_animations():
 		# A frame or two at the start may still show the previous pose.
 		check(moved[n] > 3 and ran[n] >= moved[n] - 2, reqs[n], "%s plays its walking animation (%d of %d moving frames%s)" % [
 			n, ran[n], moved[n], ", else '%s'" % seen[n] if seen.has(n) else ""])
+	raider.queue_free()
+	var poses := {"villager at the tree": [vs[0], tree, "interact_axe", "REQ-VIL-02"],
+		"villager at the building site": [vs[1], site, "interact_hammer", "REQ-VIL-03"]}
+	for n in poses:
+		var v = poses[n][0]
+		var anim: String = poses[n][2]
+		var worked := await wait_until(func(): return is_instance_valid(v) and String(v.sprite_view.animation) == anim, 40.0)
+		var d: float = v.global_position.distance_to(poses[n][1].global_position) if is_instance_valid(v) else INF
+		check(worked and v.waypoints.is_empty() and d < 71.0, poses[n][3], "%s plays '%s' once it has arrived (%d px away)" % [n, anim, int(d)])
+	site.queue_free()  # setup: the Town Center is the only building to attack
+	await _check_enemy_walk_poses(tc)
+
+## Every enemy type marches in its walking animation, and stands still while it hits the building it marched to.
+func _check_enemy_walk_poses(tc: Node):
+	for u in get_tree().get_nodes_in_group("player_units"):
+		u.set_process(false)  # setup: nobody interferes
+		u.global_position = tc.global_position + Vector2(0, 90)
+	var start := _walkable_any(tc.global_position, 500, 700)
+	var marchers := []
+	for type in Enemy.EnemyType.values():
+		var e := Enemy.new()
+		e.enemy_type = type
+		main.get_units_layer().add_child(e)
+		e.global_position = start
+		e.set_march_target(tc)
+		marchers.append(e)
+	await frames(3)
+	var last := marchers.map(func(e): return e.global_position)
+	var moved := marchers.map(func(_e): return 0)
+	var wrong := {}
+	for i in 15:
+		await frames(1)
+		for k in marchers.size():
+			var e = marchers[k]
+			if e.global_position.distance_to(last[k]) > 0.05:
+				moved[k] += 1
+				if not String(e.sprite_view.animation).begins_with("run"):
+					wrong[e.unit_name] = String(e.sprite_view.animation)
+			last[k] = e.global_position
+	check(moved.min() >= 10 and wrong.is_empty(), "REQ-ENEMY-01", "all %d enemy types march in their walking animation (%d+ moving frames each, wrong: %s)" % [
+		marchers.size(), moved.min(), wrong])
+	# A shaman reaches the building from its march (150 px); a melee goblin starts a chase first.
+	var g = marchers[Enemy.EnemyType.GOBLIN_SHAMAN]
+	for e in marchers:
+		if e != g:
+			e.queue_free()
+	for u in get_tree().get_nodes_in_group("player_units"):
+		u.global_position = tc.global_position + Vector2(0, -900)  # setup: the shaman goes for the building
+	var hitting := await wait_until(func(): return g.state == Enemy.State.ATTACK, 60.0)
+	var at: Vector2 = g.global_position
+	await frames(10)
+	check(hitting and g.state == Enemy.State.ATTACK and g.current_target == tc and g.global_position.distance_to(at) < 0.5, "REQ-ENEMY-01",
+		"a raider that reached the Town Center stands still while it attacks (moved %.1f px)" % g.global_position.distance_to(at))
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Giant forest rats (#227, D-048)
@@ -7750,6 +7865,7 @@ func scenario_rat_kill_xp():
 	camera.position = k.global_position
 	await frames(3)
 	var xp0 := _total_xp(k)
+	var hidden0 := _qa_hidden_tiles()
 	var gold0: int = gm.get_resources()["gold"]
 	await tap_world(k.global_position)
 	await tap_world(r.global_position)
@@ -7761,7 +7877,8 @@ func scenario_rat_kill_xp():
 	check(is_instance_valid(r) and r.sprite_view.animation == "death", "D-048", "the dead rat plays its death animation")
 	await snap("rat_death")
 	# Every hit also gives XP_HIT, as for goblins; the kill itself is worth 15.
-	var gained := _total_xp(k) - xp0
+	# Tiles it revealed on the way there paid exploration XP (D-047), which isn't part of the kill.
+	var gained: float = _total_xp(k) - xp0 - (hidden0 - _qa_hidden_tiles()) * gm.EXPLORE_TILE_XP
 	var kill_part := gained - Enemy.RAT_KILL_XP
 	check(kill_part >= -0.01 and absf(fmod(kill_part + 0.001, CombatManager.XP_HIT)) < 0.01, "D-048",
 		"the champion gains 15 XP for the kill (+%.0f for its hits; %.1f in all)" % [kill_part, gained])
