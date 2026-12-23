@@ -200,7 +200,11 @@ func building_arrow_hit(target: Variant, damage: float, attacker_ref: WeakRef):
 	target.take_damage(damage, attacker_ref.get_ref())
 	_spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
 
+## Numbers show only where the player has vision: a spell cast into fog must not give hidden enemies away (D-061).
 func _spawn_floating_text(world_pos: Vector2, text: String, color: Color, bold: bool):
+	var fog = get_parent().get("fog_of_war") if get_parent() else null
+	if fog != null and is_instance_valid(fog) and not fog.is_visible_at(world_pos):
+		return
 	var lbl = Label.new()
 	lbl.text = text
 	lbl.add_theme_color_override("font_color", color)
