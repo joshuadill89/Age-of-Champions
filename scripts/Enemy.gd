@@ -298,6 +298,7 @@ func _attack_tick(delta: float):
 		if sprite_view:
 			sprite_view.play_swing(attack_timer)  # one swing per attack (#192, as #178 for champions)
 		if combat_manager and is_instance_valid(current_target):
+			Sound.play_at({"Magic": "dark", "Ranged": "arrow"}.get(damage_type, "club"), global_position)
 			var hp_b = current_target.get("health")
 			combat_manager.resolve_attack(self, current_target, base_attack_damage, 0.0)
 			var hp_a = current_target.get("health") if is_instance_valid(current_target) else null
@@ -540,6 +541,7 @@ func die():
 	is_rooted = false
 	set_process(false)
 	emit_signal("died", self)
+	Sound.play_at("roar" if is_boss() else "enemy_die", global_position)
 	_drop_loot()
 	# A boss dying may be the last thing between the player and victory (REQ-FLOW-02)
 	if is_boss() and game_manager and game_manager.has_method("check_win_condition"):

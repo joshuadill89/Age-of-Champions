@@ -189,10 +189,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -150
-offset_top = -200
-offset_right = 150
-offset_bottom = 200
+offset_left = -160
+offset_top = -210
+offset_right = 160
+offset_bottom = 210
 visible = false
 
 [node name="PauseVBox" type="VBoxContainer" parent="PauseMenu"]
