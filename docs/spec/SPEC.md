@@ -30,7 +30,7 @@ Status column (full re-audit 2026-12-16, refreshed 2026-12-20 for merged fixes; 
 | REQ-FLOW-08 | Player can save a game and name the save file. | ✅ |
 | REQ-FLOW-09 | Player can load a save from the start screen or the pause screen. | ✅ |
 | REQ-FLOW-10 | A start screen exists (implied by REQ-FLOW-09) with its own Exit. Pause-menu **Quit** returns to it; until it exists Quit closes the app *(D-014)*. | ✅ |
-| REQ-FLOW-11 | **New Game** asks for a map; each map comes with exactly one enemy faction. A save remembers its map *(D-051)*. | ✅ |
+| REQ-FLOW-11 | **New Game** asks for a map, on the start screen and after a win or loss *(D-065)*; each map comes with exactly one enemy faction. A save remembers its map *(D-051)*. | ✅ |
 | REQ-FLOW-12 | At launch the **Dilligent Studios** logo plays for about 3 seconds: an animated pickle that gives a thumbs up. A tap skips it. Then the start screen opens *(D-057)*. | ✅ |
 
 ## 3. Starting conditions
@@ -165,7 +165,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 ## 11. Sound
 | ID | Requirement | Status |
 |---|---|---|
-| REQ-AUD-01 | A background track plays on the start screen and in the game, and loops *(D-058)*. | ✅ |
+| REQ-AUD-01 | A background track plays on the start screen and in the game, and loops *(D-058)*. The logo, victory and defeat tunes fade out when it starts *(D-066)*. | ✅ |
 | REQ-AUD-02 | Attacks, spells, deaths, gathering, building, training, level-ups, waves, buttons and the end of a game have sound effects. World sounds are heard only where the player has vision *(D-058)*. | ✅ |
 | REQ-AUD-03 | The pause menu turns the music and the sound effects on and off separately; the choice is remembered *(D-058)*. | ✅ |
 

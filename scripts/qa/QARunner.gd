@@ -2959,7 +2959,25 @@ func scenario_game_over_freeze():
 	check(_game_over_exit_taps == 1, "REQ-CORE-02", "tapping Exit on the paused game-over screen responds")
 	# New Game still responds and starts an unpaused game.
 	var old_scene = get_tree().current_scene
+	# It asks for a map first (D-065), with the one just played picked; Back returns to the end screen and keeps that map.
 	if not check(await tap_button("New Game"), "REQ-CORE-02", "game-over screen shows New Game"):
+		return
+	await frames(3)
+	var played: String = Faction.current
+	var found := get_tree().current_scene.find_children("*", "MapPicker", true, false)
+	if not check(found.size() == 1 and found[0].cards[played].button_pressed, "D-065", "it opens the map choice with the map just played picked"):
+		return
+	await snap("game_over_map_picker")
+	var view := get_viewport().get_visible_rect()
+	check(found[0].get_global_rect().is_equal_approx(view), "REQ-UI-01", "the map choice covers the whole screen (%s of %s)" % [found[0].get_global_rect(), view])
+	await tap_screen(found[0].cards["dragons"].get_global_rect().get_center())
+	check(Faction.current == "dragons" and await tap_button("Back"), "D-065", "pick another map, then Back")
+	await frames(3)
+	check(Faction.current == played and get_tree().paused and find_button("Exit") != null and find_button("Start Game") == null, "D-065", "Back returns to the end screen of the same map")
+	check(await tap_button("New Game"), "D-065", "New Game again")
+	await frames(3)
+	await tap_screen(get_tree().current_scene.find_children("*", "MapPicker", true, false)[0].cards["zombies"].get_global_rect().get_center())
+	if not check(await tap_button("Start Game"), "D-065", "the map choice starts the game"):
 		return
 	if not check(await _await_game(old_scene), "REQ-CORE-02", "tapping New Game on the paused game-over screen starts a new game"):
 		return
@@ -2968,6 +2986,7 @@ func scenario_game_over_freeze():
 	await wait(1.0)
 	check(not get_tree().paused and not gm.is_paused and gm.game_time > t0, "REQ-CORE-02", "new game runs, not paused")
 	check(not (gm.game_won or gm.game_lost) and not ui.game_over_screen.visible, "REQ-CORE-02", "new game has no game-over screen")
+	check(Faction.current == "zombies", "D-065", "the new game is on the picked map")
 	Engine.time_scale = speed
 
 func scenario_win_condition():
@@ -9369,9 +9388,33 @@ func _sound_flow_checks():
 	await frames(3)
 	check(gm.game_lost and not m.playing and int(Sound.played.get("defeat", 0)) == losses + 1, "REQ-AUD-02", "defeat stops the track and plays its own music once")
 	old_scene = get_tree().current_scene
-	check(await tap_button("New Game"), "REQ-FLOW-07", "New Game after defeat")
+	check(await tap_button("New Game") and await tap_button("Start Game"), "REQ-FLOW-07", "New Game after defeat")
 	if check(await _await_game(old_scene), "REQ-FLOW-07", "a new game starts"):
 		check(Sound.is_music_playing(), "REQ-AUD-01", "the track plays again in the next game")
+	# D-066: a tune that ends by itself while it fades doesn't make the next sound quiet or cut it off.
+	Sound._last.erase("jingle")
+	Sound.play("jingle")
+	var pl: AudioStreamPlayer = Sound._flat.filter(func(f): return f.playing and f.stream in Sound._streams["jingle"])[0]
+	Sound._fade_tunes()
+	pl.stop()
+	Sound._start(pl, "victory")
+	await get_tree().create_timer(Sound.TUNE_FADE + 0.2, true, false, true).timeout
+	check(pl.playing and pl.volume_db == 0.0, "D-066", "the next sound on a faded player is loud and plays on")
+	pl.stop()
+	# D-066: a tune that still plays when the track starts fades out; other sounds go on.
+	for tune in Sound.TUNES:
+		Sound._last.erase(tune)
+		Sound.play(tune)
+		Sound._last.erase("train_ready")
+		Sound.play("train_ready")
+		var p: AudioStreamPlayer = Sound._flat.filter(func(f): return f.playing and f.stream in Sound._streams[tune])[0]
+		var other: AudioStreamPlayer = Sound._flat.filter(func(f): return f.playing and f.stream in Sound._streams["train_ready"])[0]
+		Sound.start_music()
+		await frames(2)
+		check(other.volume_db == 0.0, "D-066", "%s: other sounds stay" % tune)
+		await get_tree().create_timer(Sound.TUNE_FADE + 0.3, true, false, true).timeout
+		await frames(2)
+		check(not (p.playing and p.stream in Sound._streams[tune]) and p.volume_db == 0.0, "D-066", "the %s tune fades out when the track starts, and its player is ready again" % tune)
 
 func scenario_spell_areas_drawn():
 	## D-060: area effects are drawn at the real radius of what they hit. Shape differences (cones, up to 3 targets) are
