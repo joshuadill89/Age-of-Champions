@@ -278,6 +278,10 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-061: No damage numbers over enemies in fog (owner, 2026-12-22, in chat, [#270](https://github.com/joshuadill89/Age-of-Champions/issues/270))
 - **Decision:** option 1 (REQ-FLOW-04, REQ-CMB-04). Damage, miss and heal numbers show only over what the player can see: units in vision, and enemy buildings once discovered (they stay drawn in fog, D-021). An attack or spell that lands on something hidden still works, but shows no numbers.
 
+### D-062: Ranged champions see as far as they shoot (owner, 2026-12-23, in chat, [#272](https://github.com/joshuadill89/Age-of-Champions/issues/272))
+- **Decision:** option 1 (REQ-FLOW-04). Mages, Warlocks, Priests and Archers see everything within their attack range in every direction, on top of their normal vision. They therefore uncover somewhat more map and earn somewhat more exploring XP (D-047).
+- Champions that fight up close, villagers and buildings keep the vision they had.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

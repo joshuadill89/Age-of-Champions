@@ -374,6 +374,11 @@ func _ai_healer():
 				if state == State.MOVING:
 					set_state(State.IDLE)
 
+## #272 (D-062): champions that attack from a distance see everything they can shoot, in every direction.
+## Champions that fight up close keep their normal vision (0 = no extra reach).
+func vision_reach() -> float:
+	return attack_range if damage_type in ["Ranged", "Magic"] else 0.0
+
 # Attack the target when in reach, otherwise walk to it (if allowed to) or
 # wait. The attack animation only plays while the champion is actually in
 # range and hitting, never while it stands out of reach.

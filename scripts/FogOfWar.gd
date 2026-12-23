@@ -97,8 +97,9 @@ func tile_fog_color(tile: Vector2i) -> Color:
 ## went away, then redraws only the tiles whose state changed. The result is the same as clearing all vision and
 ## revealing every source again, without touching all map_width x map_height tiles every frame.
 var _cover: PackedInt32Array = PackedInt32Array()  # tile index (x * map_height + y) -> number of disks covering it
-var _sources: Dictionary = {}  # Vector3i(tile.x, tile.y, radius) -> how many vision sources have it
-var _disks: Dictionary = {}    # radius -> PackedInt32Array of (dx, dy) pairs inside it
+var _sources: Dictionary = {}  # Vector3i(tile.x, tile.y, radius + reach * REACH_KEY) -> how many vision sources have it
+var _disks: Dictionary = {}    # the same third number -> PackedInt32Array of (dx, dy) pairs inside it
+const REACH_KEY := 1000
 var _loose_visible: PackedInt32Array = PackedInt32Array()  # tiles made visible outside update_vision (reveal_starting_area)
 var _dirty: PackedInt32Array = PackedInt32Array()  # tiles whose state may differ from what is drawn
 var _all_dirty := true  # redraw every tile on the next update (first update, or fog_state was changed from outside)
@@ -120,7 +121,7 @@ func update_vision(vision_sources: Array):
 		var source = vision_sources[i]
 		var tile = _world_to_tile(source.pos)
 		var radius_tiles = int(source.radius / (TILE_WIDTH / 2.0))
-		var key := Vector3i(tile.x, tile.y, radius_tiles)
+		var key := Vector3i(tile.x, tile.y, radius_tiles + int(source.get("reach", 0.0)) * REACH_KEY)
 		now[key] = int(now.get(key, 0)) + 1
 		if not first.has(key):
 			first[key] = i
@@ -168,18 +169,36 @@ func _cover_disk(key: Vector3i, delta: int) -> int:
 			_dirty.append(idx)
 	return newly
 
-## The (dx, dy) offsets within `radius` tiles (dx^2 + dy^2 <= radius^2), as flat pairs.
-func _disk(radius: int) -> PackedInt32Array:
-	if _disks.has(radius):
-		return _disks[radius]
+## The (dx, dy) offsets a source sees, as flat pairs: those within `radius` tiles (dx^2 + dy^2 <= radius^2), and with a
+## reach (#272, D-062) also every tile that can hold something within `reach` px. The map is drawn flattened, so a tile
+## circle reaches only about half as far up and down as sideways; the reach is a true circle in px.
+func _disk(size: int) -> PackedInt32Array:
+	if _disks.has(size):
+		return _disks[size]
+	var radius := size % REACH_KEY
+	var reach := size / REACH_KEY
+	var m := maxi(radius, ceili(reach / (TILE_HEIGHT / 2.0) / sqrt(2.0)) + 2)
 	var offs := PackedInt32Array()
-	for dx in range(-radius, radius + 1):
-		for dy in range(-radius, radius + 1):
-			if dx * dx + dy * dy <= radius * radius:
+	for dx in range(-m, m + 1):
+		for dy in range(-m, m + 1):
+			if dx * dx + dy * dy <= radius * radius or (reach > 0 and _tile_gap(dx, dy) <= reach):
 				offs.append(dx)
 				offs.append(dy)
-	_disks[radius] = offs
+	_disks[size] = offs
 	return offs
+
+## The shortest distance in px between a point in one tile and a point in the tile (dx, dy) away: the distance from
+## zero to the diamond of possible differences around the offset.
+static func _tile_gap(dx: int, dy: int) -> float:
+	if absi(dx) <= 1 and absi(dy) <= 1:
+		return 0.0
+	var corners: Array[Vector2] = []
+	for c in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1)]:
+		corners.append(_tile_to_world(Vector2i(dx, dy) + c))
+	var best := INF
+	for i in 4:
+		best = minf(best, Geometry2D.get_closest_point_to_segment(Vector2.ZERO, corners[i], corners[(i + 1) % 4]).length())
+	return best
 
 func _reveal_area(center: Vector2i, radius: int):
 	for dx in range(-radius, radius + 1):

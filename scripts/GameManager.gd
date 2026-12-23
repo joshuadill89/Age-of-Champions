@@ -437,13 +437,13 @@ func _update_fog_of_war():
 		if is_instance_valid(e):
 			e.visible = fog_of_war.is_visible_at(e.global_position)
 
-## What reveals the fog of war: [{pos, radius}] for every player unit and building, and active vision spells.
+## What reveals the fog of war: [{pos, radius, reach (ranged champions only, D-062)}] for every player unit and building, and active vision spells.
 func vision_sources() -> Array:
 	var vision_sources = []
 	# #226: champions first, so a tile a champion and a villager or building reveal together goes to the champion.
 	var champs := _living_champions()
 	for c in champs:
-		vision_sources.append({"pos": c.global_position, "radius": c.vision_radius})
+		vision_sources.append({"pos": c.global_position, "radius": c.vision_radius, "reach": c.vision_reach()})
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		if is_instance_valid(unit) and not champs.has(unit):
 			var vr = unit.get("vision_radius") if unit.get("vision_radius") != null else 150.0
