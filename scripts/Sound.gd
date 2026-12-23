@@ -6,7 +6,7 @@ extends Node
 
 const DIR := "res://assets/audio/"
 const SETTINGS := "user://settings.cfg"
-const MUSIC_DB := -9.0
+const MUSIC_DB := -6.0
 const VOICES := 12          # most effects at once; when all are busy a new one is skipped
 const HEARING := 1100.0     # px from the middle of the screen where a world sound has faded out
 # Variants of one sound, picked at random.
