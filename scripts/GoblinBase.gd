@@ -23,6 +23,7 @@ var is_destroyed: bool = false
 var health_bar: ColorRect    = null
 var health_bar_bg: ColorRect = null
 var fire_node: Node2D        = null
+var sprite_view: BuildingSpriteView = null
 
 # References
 var game_manager: Node  = null
@@ -163,6 +164,7 @@ func _setup_visual():
 	# (tools/art/make_goblin_hall.py, D-025). Spans about the 3x3 tiles the hall blocks.
 	var view := BuildingSpriteView.new()
 	add_child(view)
+	sprite_view = view
 	view.setup_hq(Faction.data()["base_art"], 0.95)
 
 	# Health bar (larger for base)
