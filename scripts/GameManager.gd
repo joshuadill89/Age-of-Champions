@@ -31,7 +31,6 @@ var _load_data: Dictionary = {}
 var setup_done: bool = false  # starting entities spawned or save restored
 
 # Enemy wave state
-const FIRST_WAVE_DELAY: float = 180.0  # 3 min before goblin base sends first wave
 const GOBLIN_BASE_TILES: int = 20  # hall offset from the start along the east/west diagonal (D-032, D-041)
 const GOBLIN_BASE_DISTANCE: float = GOBLIN_BASE_TILES * 64.0  # = on-screen distance (1,280 px); 64 = MapGenerator.TILE_WIDTH
 const _MapGen = preload("res://scripts/MapGenerator.gd")
@@ -59,6 +58,7 @@ func initialize(main: Node2D):
 	_load_data = SaveGame.pending
 	if not _load_data.is_empty():
 		Faction.select(str(_load_data.get("faction", Faction.DEFAULT)))  # before the map is generated (#228)
+		Difficulty.select(str(_load_data.get("difficulty", Difficulty.DEFAULT)))  # saves from before D-067 are Easy
 	SaveGame.pending = {}
 	map_seed = int(_load_data["map_seed"]) if not _load_data.is_empty() else randi()
 	seed(map_seed)
@@ -1151,6 +1151,7 @@ func build_save_data() -> Dictionary:
 			"attack_timer": en.attack_timer})  # attack cooldown, so a load doesn't grant a free hit (#84)
 	d["enemies"] = enemies
 	d["faction"] = Faction.current
+	d["difficulty"] = Difficulty.current
 
 	for base in get_tree().get_nodes_in_group("enemy_base"):
 		if _alive(base) and not base.is_destroyed:
@@ -1263,13 +1264,13 @@ func _restore_game(d: Dictionary):
 		var pos := _to_v2(gb["pos"])
 		var base = _place_goblin_base(map_generator.world_to_tile(pos))
 		base.global_position = pos
-		base.health = float(gb.get("health", base.max_health))
+		base.health = minf(float(gb.get("health", base.max_health)), base.max_health)
 		base.wave_timer = float(gb.get("wave_timer", base.wave_timer))
 		base.wave_number = int(gb.get("wave_number", 0))
 		if d.has("goblin_huts"):
 			for h in d["goblin_huts"]:
 				var hut = _place_goblin_hut(_to_v2(h["pos"]))
-				hut.health = float(h.get("health", hut.max_health))
+				hut.health = minf(float(h.get("health", hut.max_health)), hut.max_health)
 				hut._update_bar()
 		else:
 			# A save from before D-024: give its base the huts, guards and boss it now has.
@@ -1286,7 +1287,7 @@ func _restore_game(d: Dictionary):
 		op.cleared = bool(o.get("cleared", false))
 		for h in o.get("huts", []):
 			var hut = _place_goblin_hut(_to_v2(h["pos"]), op)
-			hut.health = float(h.get("health", hut.max_health))
+			hut.health = minf(float(h.get("health", hut.max_health)), hut.max_health)
 			hut._update_bar()
 		outposts[op.index] = op
 
