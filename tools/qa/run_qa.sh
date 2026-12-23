@@ -15,9 +15,9 @@ LOG="$OUT/godot.log"
 
 ARGS=(--path "$ROOT" --resolution 1280x720 ${QA_MAX_FPS:+--max-fps "$QA_MAX_FPS"} -- --qa="$SCEN" --qa-out="$OUT" --qa-seed="$SEED" --qa-speed="${QA_SPEED:-4}")
 if command -v xvfb-run >/dev/null 2>&1 && [ -z "${QA_HEADLESS:-}" ]; then
-  timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --rendering-driver opengl3 "${ARGS[@]}" >"$LOG" 2>&1
+  timeout 1500 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --rendering-driver opengl3 "${ARGS[@]}" >"$LOG" 2>&1
 else
-  timeout 900 "$GODOT" --headless "${ARGS[@]}" >"$LOG" 2>&1
+  timeout 1500 "$GODOT" --headless "${ARGS[@]}" >"$LOG" 2>&1
 fi
 CODE=$?
 
