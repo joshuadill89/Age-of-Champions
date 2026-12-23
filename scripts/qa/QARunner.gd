@@ -7718,7 +7718,8 @@ func _check_unreachable_goal(region: Dictionary):
 		"no route: a unit at that point stays there instead of crossing the water")
 	mg.walkable[island.x][island.y] = false
 
-## REQ-VIL-02/03, REQ-ENEMY-01: a unit that walks plays its walking animation, not its working or idle one.
+## REQ-VIL-02/03, REQ-ENEMY-01 (#251): a unit that walks plays its walking animation, not its working or idle one. The
+## work animation starts on arrival, and every enemy type marches in its walking pose.
 func scenario_walk_animations():
 	give_resources(500)
 	var tc := town_center()
@@ -7782,6 +7783,59 @@ func scenario_walk_animations():
 		# A frame or two at the start may still show the previous pose.
 		check(moved[n] > 3 and ran[n] >= moved[n] - 2, reqs[n], "%s plays its walking animation (%d of %d moving frames%s)" % [
 			n, ran[n], moved[n], ", else '%s'" % seen[n] if seen.has(n) else ""])
+	raider.queue_free()
+	var poses := {"villager at the tree": [vs[0], tree, "interact_axe", "REQ-VIL-02"],
+		"villager at the building site": [vs[1], site, "interact_hammer", "REQ-VIL-03"]}
+	for n in poses:
+		var v = poses[n][0]
+		var anim: String = poses[n][2]
+		var worked := await wait_until(func(): return is_instance_valid(v) and String(v.sprite_view.animation) == anim, 40.0)
+		var d: float = v.global_position.distance_to(poses[n][1].global_position) if is_instance_valid(v) else INF
+		check(worked and v.waypoints.is_empty() and d < 71.0, poses[n][3], "%s plays '%s' once it has arrived (%d px away)" % [n, anim, int(d)])
+	site.queue_free()  # setup: the Town Center is the only building to attack
+	await _check_enemy_walk_poses(tc)
+
+## Every enemy type marches in its walking animation, and stands still while it hits the building it marched to.
+func _check_enemy_walk_poses(tc: Node):
+	for u in get_tree().get_nodes_in_group("player_units"):
+		u.set_process(false)  # setup: nobody interferes
+		u.global_position = tc.global_position + Vector2(0, 90)
+	var start := _walkable_any(tc.global_position, 500, 700)
+	var marchers := []
+	for type in Enemy.EnemyType.values():
+		var e := Enemy.new()
+		e.enemy_type = type
+		main.get_units_layer().add_child(e)
+		e.global_position = start
+		e.set_march_target(tc)
+		marchers.append(e)
+	await frames(3)
+	var last := marchers.map(func(e): return e.global_position)
+	var moved := marchers.map(func(_e): return 0)
+	var wrong := {}
+	for i in 15:
+		await frames(1)
+		for k in marchers.size():
+			var e = marchers[k]
+			if e.global_position.distance_to(last[k]) > 0.05:
+				moved[k] += 1
+				if not String(e.sprite_view.animation).begins_with("run"):
+					wrong[e.unit_name] = String(e.sprite_view.animation)
+			last[k] = e.global_position
+	check(moved.min() >= 10 and wrong.is_empty(), "REQ-ENEMY-01", "all %d enemy types march in their walking animation (%d+ moving frames each, wrong: %s)" % [
+		marchers.size(), moved.min(), wrong])
+	# A shaman reaches the building from its march (150 px); a melee goblin starts a chase first.
+	var g = marchers[Enemy.EnemyType.GOBLIN_SHAMAN]
+	for e in marchers:
+		if e != g:
+			e.queue_free()
+	for u in get_tree().get_nodes_in_group("player_units"):
+		u.global_position = tc.global_position + Vector2(0, -900)  # setup: the shaman goes for the building
+	var hitting := await wait_until(func(): return g.state == Enemy.State.ATTACK, 60.0)
+	var at: Vector2 = g.global_position
+	await frames(10)
+	check(hitting and g.state == Enemy.State.ATTACK and g.current_target == tc and g.global_position.distance_to(at) < 0.5, "REQ-ENEMY-01",
+		"a raider that reached the Town Center stands still while it attacks (moved %.1f px)" % g.global_position.distance_to(at))
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Giant forest rats (#227, D-048)

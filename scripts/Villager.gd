@@ -105,7 +105,10 @@ func _sync_sprite_anim():
 			"gold":  suffix = "_gold"
 			"stone": suffix = "_stone"
 			"food":  suffix = "_meat"
-	match state:
+	var pose := state
+	if state in [State.GATHERING, State.BUILDING] and not waypoints.is_empty():
+		pose = State.MOVING  # still on the way: the work animation starts on arrival (#251)
+	match pose:
 		State.MOVING, State.RETURNING, State.GARRISONING:
 			sprite_view.play_anim("run" + suffix)
 		State.GATHERING:

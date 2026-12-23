@@ -219,6 +219,7 @@ func _march_tick(delta: float):
 	if dist_to_march <= attack_range:
 		current_target = march_target
 		state = State.ATTACK
+		waypoints.clear()  # stop here, as after a chase: it slid on in its attack pose (#251)
 		return
 	# Otherwise keep heading toward march target, repathing periodically
 	march_repath_timer -= delta
@@ -640,14 +641,13 @@ func _sync_sprite_anim():
 	if sprite_view == null:
 		return
 	match state:
-		State.CHASE, State.FLEEING:
-			sprite_view.play_anim("walk")
 		State.ATTACK:
 			# _attack_tick plays one swing per attack (#192); between swings the goblin stands ready.
 			# Restarting the attack animation every frame here made it flicker far too fast.
 			if not sprite_view.is_swinging():
 				sprite_view.play_anim("idle")
-		State.PATROL:
+		State.PATROL, State.MARCHING, State.CHASE, State.FLEEING:
+			# Walking whenever it follows a path, whatever for (#251).
 			if waypoints.size() > 0:
 				sprite_view.play_anim("walk")
 			else:
