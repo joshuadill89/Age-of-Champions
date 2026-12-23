@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -9834,6 +9834,127 @@ func scenario_difficulty_levels():
 	base = get_tree().get_nodes_in_group("enemy_base")[0]
 	check(base.max_health == 600.0 and base.health <= 600.0, "D-067", "with nobody above full health (hall %.0f/%.0f)" % [base.health, base.max_health])
 	SaveGame.remove(sname)
+
+func _qa_start_tutorial() -> Tutorial:
+	get_tree().change_scene_to_file(START_SCENE)
+	if not check(await _await_start_screen(), "REQ-FLOW-10", "start screen loads"):
+		return null
+	var old_scene = get_tree().current_scene
+	check(await tap_button("Tutorial"), "D-068", "tap Tutorial")
+	if not check(await _await_game(old_scene), "D-068", "the tutorial starts a game"):
+		return null
+	await frames(5)
+	var found := get_tree().get_nodes_in_group("tutorial")
+	return found[0] if check(found.size() == 1 and Faction.current == "goblins" and Difficulty.current == "easy", "D-068", "it is on the green map, on Easy") else null
+
+## Waits for step `n` (counted from 0) and checks where the arrow points.
+func _qa_step(t: Tutorial, n: int, timeout := 40.0) -> bool:
+	var ok := await wait_until(func(): return not is_instance_valid(t) or t.step >= n, timeout)
+	return check(ok and is_instance_valid(t) and t.step == n, "D-068", "step %d: %s" % [n + 1, t.text_label.text if is_instance_valid(t) else "(over)"])
+
+func scenario_tutorial():
+	## D-068: the tutorial can be played from start to end by touch, doing only what it says. No raids and no rats meanwhile.
+	Engine.time_scale = 1.0
+	Difficulty.select("hard")
+	Faction.select("zombies")
+	var t := await _qa_start_tutorial()
+	if t == null:
+		return
+	_check_fresh_game("tutorial")
+	_check_touch_targets("tutorial")
+	await snap("tutorial_welcome")
+	await swipe(Vector2(900, 500), Vector2(640, 420))
+	if not await _qa_step(t, 1):
+		return
+	await frames(3)
+	check(t.arrow_at.is_finite(), "D-068", "an arrow points at a villager")
+	await tap_world(t._nearest("villagers").global_position)
+	if not await _qa_step(t, 2):
+		return
+	await frames(6)
+	await snap("tutorial_tree")
+	await tap_world(t._nearest_tree().global_position)
+	if not await _qa_step(t, 3):
+		return
+	check(await tap_button("Next"), "D-068", "tap Next")
+	if not await _qa_step(t, 4):
+		return
+	await tap_building(town_center())
+	if not await _qa_step(t, 5):
+		return
+	gm.spend_resources({"food": gm.get_resources()["food"]})  # spent on something else: the tutorial gives it again
+	check(await wait_until(func(): return gm.get_resources()["food"] >= 20, 8.0), "D-068", "a step's resources are given again if they are spent")
+	await frames(5)
+	await snap("tutorial_train")
+	check(await tap_button("Train Villager"), "D-068", "tap Train Villager")
+	if not await _qa_step(t, 6):
+		return
+	for row in [[6, "House", 7], [8, "Barracks", 9]]:
+		await tap_world(t._nearest("villagers").global_position)
+		check(await tap_button(row[1]), "D-068", "tap %s" % row[1])
+		await frames(5)
+		check(t._spot.is_finite() and gm.build_manager._can_place_at(t._spot), "D-068", "the arrow shows free ground for the %s" % row[1])
+		camera.position = town_center().global_position
+		await frames(20)
+		await snap("tutorial_place_" + row[1].to_lower())
+		await tap_world(t._spot)
+		if not await _qa_step(t, row[2]):
+			return
+		Engine.time_scale = speed
+		if not await _qa_step(t, row[2] + 1, 120.0):
+			return
+		Engine.time_scale = 1.0
+	await tap_building(t._building(Building.BuildingType.BARRACKS))
+	check(await tap_button("Train Knight"), "D-068", "tap Train Knight")
+	if not await _qa_step(t, 11):
+		return
+	Engine.time_scale = speed
+	if not await _qa_step(t, 12):
+		return
+	Engine.time_scale = 1.0
+	var k = t._nearest("champions")
+	await tap_world(k.global_position)
+	check(gm.get_selected_units().has(k), "D-068", "the Knight is selected")
+	await snap("tutorial_knight")
+	await tap_world(walkable_spot(town_center().global_position, 200, 300, true))
+	if not await _qa_step(t, 13):
+		return
+	await tap_button("Next")
+	if not await _qa_step(t, 14):
+		return
+	var base = get_tree().get_nodes_in_group("enemy_base")[0]
+	check(base.wave_timer >= 299.0 and not gm.rat_spawner.enabled and base.wave_number == 0, "D-068", "no raid or rats came (next raid in %.0f s)" % base.wave_timer)
+	await snap("tutorial_last")
+	check(await tap_button("Play"), "D-068", "tap Play")
+	await frames(3)
+	check(get_tree().get_nodes_in_group("tutorial").is_empty() and gm.rat_spawner.enabled, "D-068", "the tutorial is over and the game goes on")
+	await wait(3.0)
+	check(base.wave_timer < 298.5, "D-068", "the first raid's countdown runs (%.0f s)" % base.wave_timer)
+
+func scenario_tutorial_skip():
+	## D-068: Skip ends the tutorial at any time; the next game has none. The start screen points new players to it once.
+	Engine.time_scale = 1.0
+	var t := await _qa_start_tutorial()
+	if t == null:
+		return
+	check(Tutorial.seen(), "D-068", "the game remembers that the tutorial was opened")
+	await tap_button("Pause")
+	await frames(3)
+	check(not t.visible, "D-068", "the tutorial is hidden behind the pause menu")
+	await tap_button("Resume")
+	await frames(3)
+	check(t.visible and await tap_button("Skip"), "D-068", "tap Skip")
+	await frames(3)
+	check(get_tree().get_nodes_in_group("tutorial").is_empty() and gm.rat_spawner.enabled, "D-068", "Skip ends the tutorial")
+	get_tree().change_scene_to_file(START_SCENE)
+	await _await_start_screen()
+	check(not get_tree().current_scene.get_node("Center/VBox/NewHere").visible, "D-068", "the hint for new players is gone")
+	var old_scene = get_tree().current_scene
+	await tap_button("New Game")
+	await tap_button("Start Game")
+	await _await_game(old_scene)
+	await frames(10)
+	check(get_tree().get_nodes_in_group("tutorial").is_empty(), "D-068", "a normal new game has no tutorial")
 
 func _qa_guards() -> int:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return e.is_guard and not e.is_boss() and _qa_outpost_of(e) == null).size()

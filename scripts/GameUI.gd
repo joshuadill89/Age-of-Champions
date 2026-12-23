@@ -93,6 +93,25 @@ func _ready():
 		game_manager.unit_deselected.connect(_on_unit_deselected)
 		game_manager.game_over.connect(_on_game_over)
 		_create_spell_ui()
+	if Tutorial.requested:
+		Tutorial.requested = false
+		if game_manager:
+			while not game_manager.setup_done:
+				await get_tree().process_frame
+			_start_tutorial()
+
+func _start_tutorial():
+	Tutorial.mark_seen()
+	var t := Tutorial.new()
+	add_child(t)
+	move_child(t, pause_menu.get_index())  # under the pause menu and the end screen
+	resource_msg_panel.offset_top = 172  # messages below the tutorial's scroll
+	resource_msg_panel.offset_bottom = 172
+	t.tree_exited.connect(func():
+		if is_instance_valid(resource_msg_panel):
+			resource_msg_panel.offset_top = 60
+			resource_msg_panel.offset_bottom = 60)
+	t.start(self, game_manager)
 
 # #57 / REQ-CORE-02: keep the resource bar and Pause button clear of the display cutout and rounded
 # corners. DisplayServer gives the safe area in window pixels; the UI works in 1280x720-based units.

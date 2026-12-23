@@ -1,0 +1,285 @@
+extends Control
+class_name Tutorial
+## The tutorial (D-068): a real game on the green map on Easy, with a scroll at the top that says what to do next and an arrow
+## that points at it. Each step ends when the player has done it. No raids and no rats come until the tutorial is over; then
+## the game simply goes on. The resources a step needs are given to the player.
+
+## Set by the start screen; the next game that starts shows the tutorial.
+static var requested := false
+const SETTINGS := "user://settings.cfg"
+
+const PANEL_TOP := 52.0
+const PANEL_LEFT := 296.0  # right of the minimap and the info panel
+
+var ui: Control = null
+var gm: Node = null
+var steps: Array = []
+var step: int = -1
+var arrow_at := Vector2.INF   # screen position the arrow points at, INF = no arrow
+var panel: PanelContainer
+var text_label: Label
+var count_label: Label
+var next_button: Button
+var skip_button: Button
+var _cam_start := Vector2.ZERO
+var _time := 0.0
+
+## The player has started the tutorial before (kept with the sound settings).
+static func seen() -> bool:
+	var c := ConfigFile.new()
+	c.load(SETTINGS)
+	return c.get_value("tutorial", "seen", false)
+
+static func mark_seen() -> void:
+	var c := ConfigFile.new()
+	c.load(SETTINGS)
+	c.set_value("tutorial", "seen", true)
+	c.save(SETTINGS)
+
+func start(game_ui: Control, game_manager: Node) -> void:
+	ui = game_ui
+	gm = game_manager
+	name = "Tutorial"
+	add_to_group("tutorial")
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_panel()
+	steps = _make_steps()
+	_go(0)
+
+func _build_panel() -> void:
+	panel = PanelContainer.new()
+	panel.theme_type_variation = &"HScroll"
+	panel.anchor_right = 1.0
+	panel.offset_left = PANEL_LEFT
+	panel.offset_right = -12
+	panel.offset_top = PANEL_TOP
+	panel.custom_minimum_size.y = 112
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 0)
+	row.add_child(col)
+	count_label = Label.new()
+	count_label.add_theme_font_size_override("font_size", 14)
+	col.add_child(count_label)
+	text_label = Label.new()
+	text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_label.add_theme_font_size_override("font_size", 19)
+	text_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(text_label)
+	next_button = _button(row, "Next", func(): _go(step + 1))
+	skip_button = _button(row, "Skip", finish)
+
+func _button(row: Node, text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(96, 56)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(cb)
+	row.add_child(b)
+	return b
+
+## text: what the player reads. at: what the arrow points at (a node, a world position or a button), null = nothing.
+## done: true once the player has done it; steps without it have a Next button. gift: resources topped up to this much.
+func _make_steps() -> Array:
+	return [
+		{"text": "Welcome! Drag one finger over the map to look around. Use two fingers to zoom in and out.",
+			"enter": func(): _cam_start = _camera().position,
+			"done": func(): return _camera().position.distance_to(_cam_start) > 120.0},
+		{"text": "These are your villagers. Tap one to select it.",
+			"at": func(): return _nearest("villagers"), "done": func(): return _selected("villagers")},
+		{"text": "Now tap a tree. Your villager chops wood and carries it to the Town Center.",
+			"at": func(): return _nearest_tree() if _selected("villagers") else _nearest("villagers"),
+			"done": func(): return _all("villagers").any(func(v): return is_instance_valid(v.current_resource) and v.current_resource.get_resource_key() == "wood")},
+		{"text": "Well done! Gold and stone work the same way: tap the rocks. Food comes from animals and farms."},
+		{"text": "This is your Town Center. If it falls, you lose the game. Tap it.",
+			"at": func(): return _town_center(), "done": func(): return gm.get_selected_units().has(_town_center())},
+		{"text": "Tap Train Villager. More villagers bring in more resources.", "gift": {"food": 20},
+			"at": func(): return _button_or("Train Villager", _town_center()),
+			"done": func(): return _town_center() != null and _town_center().has_node("TrainingTimer")},
+		{"text": "Houses make room for more people. Select a villager, tap House, then tap free ground.", "gift": {"wood": 20},
+			"at": func(): return _build_target(Building.BuildingType.HOUSE, "House"),
+			"done": func(): return _building(Building.BuildingType.HOUSE) != null},
+		{"text": "Your villager is building it. A villager you select can also help: tap the building.",
+			"at": func(): return _building(Building.BuildingType.HOUSE), "done": func(): return _finished(Building.BuildingType.HOUSE)},
+		{"text": "Champions fight for you, and the Barracks trains them. Build one the same way.", "gift": {"wood": 30, "stone": 30},
+			"at": func(): return _build_target(Building.BuildingType.BARRACKS, "Barracks"),
+			"done": func(): return _building(Building.BuildingType.BARRACKS) != null},
+		{"text": "While it is being built: the other military buildings train archers, mages, healers and more.",
+			"at": func(): return _building(Building.BuildingType.BARRACKS), "done": func(): return _finished(Building.BuildingType.BARRACKS)},
+		{"text": "The Barracks is ready. Tap it and train a Knight.", "gift": {"gold": 20},
+			"at": func(): return _button_or("Train Knight", _building(Building.BuildingType.BARRACKS)),
+			"done": func(): return _building(Building.BuildingType.BARRACKS) != null and _building(Building.BuildingType.BARRACKS).has_node("ChampTrainingTimer")},
+		{"text": "Your Knight will be ready in a few seconds.",
+			"at": func(): return _building(Building.BuildingType.BARRACKS), "done": func(): return not _all("champions").is_empty()},
+		{"text": "Tap your Knight, then tap the ground to send it there. To attack, tap an enemy.",
+			"at": func(): return null if _selected("champions") else _nearest("champions"),
+			"done": func(): return _all("champions").any(func(c): return c._ordered_move or c._ordered_target != null)},
+		{"text": "With units selected, drag to draw a box and select several at once. Deselect lets you move the map again."},
+		{"text": "To win, find the enemy base and destroy its buildings and its boss. Raids start in 5 minutes, so train more champions!",
+			"button": "Play"},
+	]
+
+func _go(i: int) -> void:
+	if i >= steps.size():
+		finish()
+		return
+	if i > 0:
+		Sound.play("click")
+	step = i
+	var s: Dictionary = steps[i]
+	count_label.text = "Step %d of %d" % [i + 1, steps.size()]
+	text_label.text = s["text"]
+	next_button.visible = not s.has("done")
+	next_button.text = s.get("button", "Next")
+	skip_button.visible = i < steps.size() - 1
+	if s.has("enter"):
+		s["enter"].call()
+	_give(s.get("gift", {}))
+
+## Tops the player's resources up to what the step needs.
+func _give(gift: Dictionary) -> void:
+	for r in gift:
+		var short: int = gift[r] - int(gm.get_resources()[r])
+		if short > 0:
+			gm.add_resource(r, short, true)
+
+func finish() -> void:
+	queue_free()
+	remove_from_group("tutorial")
+	_hold_enemies(false)
+
+## No raids and no rats while the player is learning. The first raid's countdown starts when the tutorial ends.
+func _hold_enemies(hold: bool) -> void:
+	if gm.rat_spawner:
+		gm.rat_spawner.enabled = not hold
+	for base in get_tree().get_nodes_in_group("enemy_base"):
+		base.wave_timer = Difficulty.data()["first_wave"]
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(gm) or step < 0 or not is_in_group("tutorial"):
+		return
+	if gm.game_won or gm.game_lost:
+		finish()
+		return
+	visible = not get_tree().paused
+	if not visible:
+		return
+	_time += delta
+	_hold_enemies(true)
+	var s: Dictionary = steps[step]
+	if s.has("done") and s["done"].call():
+		_go(step + 1)
+		s = steps[step]
+	_give_again(s)
+	arrow_at = _screen_point(s["at"].call()) if s.has("at") else Vector2.INF
+	queue_redraw()
+
+## The player can spend a step's gift on something else; give it again so the tutorial can't get stuck.
+var _gift_wait := 0.0
+func _give_again(s: Dictionary) -> void:
+	_gift_wait += get_process_delta_time()
+	if _gift_wait >= 3.0:
+		_gift_wait = 0.0
+		if not gm.build_manager.is_in_build_mode:
+			_give(s.get("gift", {}))
+
+# ── The arrow ──────────────────────────────────────────────────────────────
+func _screen_point(target) -> Vector2:
+	if target is Button:
+		return Vector2(target.get_global_rect().end.x + 6.0, target.get_global_rect().get_center().y)
+	var world := Vector2.INF
+	if target is Vector2:
+		world = target
+	elif target is Node2D and is_instance_valid(target):
+		world = target.global_position + Vector2(0, -70.0 if target.is_in_group("player_buildings") else -50.0)
+	if world == Vector2.INF:
+		return Vector2.INF
+	return get_viewport().get_canvas_transform() * world
+
+func _draw() -> void:
+	if not arrow_at.is_finite():
+		return
+	var s: Dictionary = steps[step]
+	var target = s["at"].call()
+	var tip := arrow_at
+	var dir := Vector2.LEFT if target is Button else Vector2.DOWN  # the way the arrow points
+	if not target is Button:
+		var view := Rect2(Vector2(40, PANEL_TOP + 130.0), size - Vector2(80, PANEL_TOP + 170.0))
+		if not view.has_point(tip):  # off screen: point towards it from the edge
+			var edge := tip.clamp(view.position, view.end)
+			dir = edge.direction_to(tip)
+			tip = edge
+	tip -= dir * (6.0 + 7.0 * absf(sin(_time * 4.0)))
+	var side := dir.orthogonal()
+	var shape := PackedVector2Array([tip, tip - dir * 26 + side * 22, tip - dir * 26 + side * 9, tip - dir * 54 + side * 9,
+		tip - dir * 54 - side * 9, tip - dir * 26 - side * 9, tip - dir * 26 - side * 22])
+	draw_colored_polygon(shape, Color(1.0, 0.80, 0.25))
+	shape.append(shape[0])
+	draw_polyline(shape, Color(0.28, 0.14, 0.05), 4.0, true)
+
+# ── What the steps look at ─────────────────────────────────────────────────
+func _camera() -> Camera2D:
+	return gm.main_scene.get_camera()
+
+func _all(group: String) -> Array:
+	return get_tree().get_nodes_in_group(group).filter(func(n): return is_instance_valid(n) and not n.is_queued_for_deletion())
+
+func _town_center() -> Node:
+	var all := _all("town_centers")
+	return null if all.is_empty() else all[0]
+
+func _selected(group: String) -> bool:
+	return gm.get_selected_units().any(func(u): return is_instance_valid(u) and u.is_in_group(group))
+
+## The one nearest to the Town Center.
+func _nearest(group: String) -> Node:
+	return _closest(_all(group))
+
+func _nearest_tree() -> Node:
+	return _closest(_all("resource_nodes").filter(func(n): return n.get("resource_type") == ResourceNode.Type.TREE and not n.is_animal and not n.is_chopped))
+
+func _closest(list: Array) -> Node:
+	var tc := _town_center()
+	if tc == null or list.is_empty():
+		return null
+	return list.reduce(func(a, b): return b if b.global_position.distance_squared_to(tc.global_position) < a.global_position.distance_squared_to(tc.global_position) else a)
+
+func _building(type: int) -> Node:
+	var found := _all("player_buildings").filter(func(b): return b.building_type == type)
+	return null if found.is_empty() else found[0]
+
+func _finished(type: int) -> bool:
+	return _all("player_buildings").any(func(b): return b.building_type == type and b.build_state == Building.BuildState.COMPLETE)
+
+## The visible button that starts with `text`, or `other` while there is none.
+func _button_or(text: String, other):
+	for b in ui.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text.replace("\n", " ").begins_with(text):
+			return b
+	return other
+
+## Building something: first a villager, then its button, then a free spot near the Town Center.
+var _spot := Vector2.INF
+func _build_target(type: int, text: String):
+	var bm = gm.build_manager
+	if bm.is_in_build_mode and bm.pending_building_type == type:
+		if not _spot.is_finite() or not bm._can_place_at(_spot):
+			_spot = _free_spot(bm)
+		return _spot if _spot.is_finite() else null
+	return _button_or(text, _nearest("villagers"))
+
+func _free_spot(bm: Node) -> Vector2:
+	var tc: Vector2 = _town_center().global_position if _town_center() else Vector2.ZERO
+	for r in [150.0, 190.0, 230.0, 270.0]:
+		for k in 12:
+			var p: Vector2 = bm._snap_to_grid(tc + Vector2.from_angle(PI * 0.25 + k * TAU / 12.0) * Vector2(r, r * 0.6))
+			if bm._can_place_at(p) and gm.fog_of_war.is_visible_at(p):
+				return p
+	return Vector2.INF
