@@ -308,7 +308,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Halo of Serenity pushes enemies within 200 px away by 60 px.
   - Gift of the Seed waits up to 30 s for the champion to drop below half health.
   - Soothing Pollen now heals its old amount (10, plus 6% per level) every second for 6 s, and Earth's Respiration its old amount in each of 4 pulses.
-- **Release 3:** the 34 damage abilities that partly worked. Open: whether the player aims Lightning Storm; until then it lands where it hits the most enemies in reach.
+- **Release 3:** the 34 damage abilities that partly worked. Lightning Storm keeps aiming itself: it lands where it hits the most enemies in reach (owner, 2026-12-23, in chat). The player does not aim it.
 - **Release 3, not specified by the owner, starting values to tune** (damage at level 1, plus 6% per level):
   - Area attacks also damage the building they are used on; before, most did nothing to buildings. Solar Brand, Shadow Rift, Barbed Arrow, Dark Matter, Paralytic Toxin and Haunting Terror are kept for enemy units.
   - Mage: Protective Shield lasts 8 s. Icy Wind reaches 150 px in a quarter circle and slows by 40% for 3 s.
