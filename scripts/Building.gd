@@ -280,6 +280,7 @@ func add_construction_progress(hp_amount: float):
 		health = min(health + hp_amount, max_health)
 		if health >= max_health:
 			_complete_construction()
+			Sound.play("build_done")
 
 # D-029: a completed building of yours below full HP can be repaired.
 func needs_repair() -> bool:
@@ -382,6 +383,7 @@ func take_damage(amount: float, _attacker = null):
 		return
 	# Only enemies damage buildings, so any hit counts as an attack (D-036).
 	if building_type == BuildingType.TOWN_CENTER and build_state == BuildState.COMPLETE and amount > 0.0:
+		Sound.play("alarm")  # at most every 15 s
 		_auto_garrison_villagers()
 
 ## D-036: send villagers within arrow range inside, nearest first, while there's room (counting those
@@ -438,6 +440,7 @@ func release_auto_garrison():
 
 func _on_destroyed():
 	emit_signal("building_destroyed")
+	Sound.play_at("crumble", global_position)
 	if building_type == BuildingType.TOWN_CENTER:
 		if game_manager:
 			game_manager.notify_game_over(false)
@@ -611,6 +614,7 @@ func _finish_upgrade():
 		if game_manager:
 			game_manager.town_center_level = level
 	emit_signal("upgrade_finished", level)
+	Sound.play("upgrade_done")
 
 static func town_center_max_health(lv: int) -> float:
 	return TC_MAX_HEALTH[clampi(lv, 1, MAX_LEVEL) - 1]
@@ -662,6 +666,7 @@ func _nearest_enemy_in_range() -> Node2D:
 
 func _fire_arrow(target: Node2D):
 	arrows_fired += 1
+	Sound.play_at("arrow", global_position)
 	var dmg := arrow_damage()
 	var start := global_position + Vector2(0, -_get_sprite_height() * 0.6)
 	var end := target.global_position + Vector2(0, -12)

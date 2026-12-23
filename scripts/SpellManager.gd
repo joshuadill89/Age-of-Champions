@@ -270,6 +270,7 @@ func cast(id: String, where: Vector2) -> bool:
 	cooldowns[id] = float(SPELLS[id]["cooldown"])
 	casts[id] = int(casts.get(id, 0)) + 1
 	spell_cast.emit(id, where)
+	Sound.play("spell")
 	return true
 
 static func _alive_champion(c) -> bool:
