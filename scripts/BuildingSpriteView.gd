@@ -55,6 +55,11 @@ func _attach_hq(n: String, size: float = 1.0) -> void:
 	_hq = n
 	sprite = HQArt.sprite(n, size)
 	add_child(sprite)
+	HQArt.solid_mask((sprite.texture as AtlasTexture).atlas)  # read the sheet while loading, not at the first tap
+
+## D-053: is `world` on the building as it is drawn right now?
+func on_picture(world: Vector2) -> bool:
+	return sprite != null and HQArt.on_picture(sprite, world)
 
 func setup(building_type: int, enemy: bool = false) -> void:
 	if HQ.has(building_type):
