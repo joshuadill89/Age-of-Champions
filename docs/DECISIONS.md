@@ -296,6 +296,18 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Inspiring Warcry: champions within 180 px; two Warcries don't add up. The extra health comes filled, and a hurt champion keeps it when the Warcry ends.
   - Barkskin Blessing: +25 percentage points of armor, which two Treants can't add up; villagers get only the healing; heals 4 health a second plus 6% per level (about 49 in all at level 10).
   - Apocalypse: the Void Lord walks to enemies within 260 px and hits everything within 110 px once a second, for 40% of the Warlock's base damage per level (32 at level 10, as the game already had it). It is cast at enemy units, not buildings, which it can't hit.
+- **Release 2:** Kinetic Redirection, Pummel, Solar Aegis, Aura of Retribution, Beacon of Immortality, Sapping Thorns, Canopy Shield Bash, Purify Soul, Shield of Grace, Star-Mend, Celestial Barrier, Halo of Serenity, Cosmic Rebirth, Soothing Pollen, Gift of the Seed, Earth's Respiration.
+- **Release 2, not specified by the owner, starting values to tune:**
+  - Kinetic Redirection: for 6 s each hit gives a shield worth 30% of it; the shield lasts 8 s.
+  - Pummel makes an enemy with magic attacks start its attack again; others only take the damage.
+  - Solar Aegis: absorbs 20% of max health, reflects 20%, and attackers burn for 5 damage a second (plus 6% per level) for 3 s; another hit starts the 3 s again instead of adding a second burn.
+  - Sapping Thorns: reflects 20%; attackers move and attack 30% slower for 3 s.
+  - Canopy Shield Bash: "in front" is a quarter circle of 160 px towards the target.
+  - Shield of Grace and Celestial Barrier: when damage breaks the shield, half of its size heals. Shields and the Seed go to champions only.
+  - Star-Mend: each cast makes the Priest's next heal abilities 10% stronger, up to 30%, for 6 s; Halo of Serenity uses the bonus up.
+  - Halo of Serenity pushes enemies within 200 px away by 60 px.
+  - Gift of the Seed waits up to 30 s for the champion to drop below half health.
+  - Soothing Pollen now heals its old amount (10, plus 6% per level) every second for 6 s, and Earth's Respiration its old amount in each of 4 pulses.
 
 ### D-065: New Game after a win or loss asks for a map (owner, 2026-12-23, in chat, [#279](https://github.com/joshuadill89/Age-of-Champions/issues/279))
 - **Decision:** New Game on the end screen opens the same map choice as on the start screen, with the map just played picked. Back returns to the end screen. Extends D-051.

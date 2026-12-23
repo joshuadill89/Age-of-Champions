@@ -358,9 +358,15 @@ func _ai_healer():
 		if heal_target and combat_manager and is_instance_valid(heal_target):
 			combat_manager.resolve_heal(self, heal_target, base_attack_damage)
 
+	# Cosmic Rebirth waits for a fallen champion in reach, and needs nobody hurt.
+	for ab in abilities:
+		if ab.is_ready and ab.effect_type == Ability.EffectType.REVIVE and _grave_in_reach() != null:
+			_use_ability(ab, self)
+			return
+
 	# Abilities
 	if heal_target and is_instance_valid(heal_target):
-		var ab = _pick_heal_ability()
+		var ab = _pick_heal_ability(heal_target)
 		if ab:
 			_use_ability(ab, heal_target)
 		elif not is_rooted and not stepping_back and _hit_alert <= 0.0:  # #199: no walking back while under attack
@@ -490,11 +496,14 @@ func _pick_damage_ability(target: Node) -> Object:
 			return ab
 	return null
 
-func _pick_heal_ability() -> Object:
+func _pick_heal_ability(target: Node) -> Object:
 	for ab in abilities:
+		# Shields and the Seed are for champions, and one Seed at a time is enough.
+		if ab.id in ["shield_of_grace", "celestial_barrier", "gift_seed"] and (not target is Champion or
+				(ab.id == "gift_seed" and target.has_buff("seed"))):
+			continue
 		if ab.is_ready and (ab.effect_type == Ability.EffectType.HEAL or
 							ab.effect_type == Ability.EffectType.SHIELD or
-							ab.effect_type == Ability.EffectType.REVIVE or
 							ab.effect_type == Ability.EffectType.SUMMON or  # Great Awakening
 							ab.id in ["astral_projection", "barkskin_blessing"]):
 			return ab
@@ -607,6 +616,16 @@ const LIFESTEAL_SHARE := 0.20    # Ancient Fortitude
 const BLIND_MISS := 0.25         # Blinding Flare: extra chance to miss
 const STOMP_TAUNT_TIME := 3.0    # Thundering Stomp
 const BARKSKIN_HEAL := 4.0       # Barkskin Blessing: health per second at level 1
+const SHIELD_TIME := 8.0         # Kinetic Redirection's, Shield of Grace's and Celestial Barrier's shields
+const BREAK_HEAL := 0.5          # share of a broken Shield of Grace / Celestial Barrier that heals
+const AEGIS_SHIELD := 0.20       # Solar Aegis: share of max health it absorbs
+const AEGIS_BURN := 5.0          # ... and burn damage per second to attackers, for 3 s
+const REFLECT_SHARE := 0.20      # Solar Aegis, Sapping Thorns
+const THORNS_SLOW := 0.30        # Sapping Thorns: slower movement and attacks, for 3 s
+const STAR_TIME := 6.0           # Star-Mend's bonus is lost after this long without another heal ability
+const HALO_PUSH := 60.0          # Halo of Serenity: px
+const SEED_TIME := 30.0          # Gift of the Seed waits this long
+const POLLEN_STACKS := 3         # Soothing Pollen (from the spec)
 func _use_special(ab: Object, target: Node, val: float) -> bool:
 	match ab.id:
 		"stand_ground":  # REQ-ABL-KNIGHT-TANK-L10
@@ -634,6 +653,64 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 				_hit(e, val, crit_bonus)
 				if is_instance_valid(e) and e.health > 0:
 					e.set_forced_target(self, STOMP_TAUNT_TIME)
+		"kinetic_redirect":  # REQ-ABL-KNIGHT-TANK-L3
+			add_timed_buff("kinetic", ab.base_value, ab.duration)
+		"pummel":  # REQ-ABL-KNIGHT-TANK-L5
+			if is_instance_valid(target):
+				if target.has_method("interrupt_cast"):
+					target.interrupt_cast()
+				_hit(target, val, crit_bonus)
+		"solar_aegis":  # REQ-ABL-PALADIN-TANK-L3
+			add_shield(max_health * AEGIS_SHIELD, ab.duration)
+			add_timed_buff("reflect", REFLECT_SHARE, ab.duration)
+			add_timed_buff("burn_attackers", AEGIS_BURN * _level_mult(), ab.duration)
+		"aura_retribution":  # REQ-ABL-PALADIN-TANK-L7
+			add_timed_buff("reflect", ab.base_value, ab.duration)
+		"sapping_thorns":  # REQ-ABL-TREANT-TANK-L5
+			add_timed_buff("reflect", REFLECT_SHARE, ab.duration)
+			add_timed_buff("thorns", THORNS_SLOW, ab.duration)
+		"canopy_shield_bash":  # REQ-ABL-TREANT-TANK-L7
+			for e in _enemies_in_front(target, ab.radius):
+				e.apply_stun(ab.duration)
+				_hit(e, val, crit_bonus)
+			if is_instance_valid(target) and target.is_in_group("enemy_buildings"):
+				_hit(target, val, crit_bonus)
+		"purify_soul":  # REQ-ABL-PALADIN-HEALER-L3
+			if is_instance_valid(target):
+				if target is Champion:
+					target.clear_debuffs()
+				combat_manager.resolve_heal(self, target, val)
+		"shield_of_grace", "celestial_barrier":  # REQ-ABL-PALADIN-HEALER-L7, REQ-ABL-PRIEST-HEALER-L3
+			if target is Champion:
+				target.add_shield(val, SHIELD_TIME, val * BREAK_HEAL)
+		"star_mend":  # REQ-ABL-PRIEST-HEALER-L1
+			if is_instance_valid(target):
+				combat_manager.resolve_heal(self, target, val * _star_bonus())
+			_star_stacks = mini(_star_stacks + 1, 3)
+			_star_left = STAR_TIME
+		"halo_serenity":  # REQ-ABL-PRIEST-HEALER-L7
+			_aoe_heal(global_position, ab.radius, val * _star_bonus())
+			_star_stacks = 0
+			for e in _enemies_within(ab.radius):
+				e.knock_back(global_position, HALO_PUSH)
+		"soothing_pollen":  # REQ-ABL-TREANT-HEALER-L1
+			if is_instance_valid(target) and int(target.get_meta("pollen", 0)) < POLLEN_STACKS:
+				target.set_meta("pollen", int(target.get_meta("pollen", 0)) + 1)
+				var tw := _heal_over_time(target, val, int(ab.duration))
+				tw.tween_callback(Champion._pollen_over.bind(target))
+		"gift_seed":  # REQ-ABL-TREANT-HEALER-L3
+			if target is Champion:
+				target.add_timed_buff("seed", val, SEED_TIME)
+				target._check_seed()
+		"earths_respiration":  # REQ-ABL-TREANT-HEALER-L5: the ground keeps healing where it was cast
+			var ground := Node2D.new()
+			get_parent().add_child(ground)
+			ground.global_position = global_position
+			var tw := ground.create_tween()
+			for i in int(ab.duration):
+				tw.tween_callback(Champion._ground_pulse.bind(get_instance_id(), ground, combat_manager, ab.radius, val))
+				tw.tween_interval(1.0)
+			tw.tween_callback(ground.queue_free)
 		"astral_projection":  # REQ-ABL-PRIEST-HEALER-L5
 			add_timed_buff("healing", ab.base_value, ab.duration)
 		"barkskin_blessing":  # REQ-ABL-TREANT-HEALER-L7
@@ -645,17 +722,68 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 			return false
 	return true
 
+## Role levels make ability amounts 6% bigger each.
+func _level_mult() -> float:
+	return 1.0 + (role_levels.get(current_role, 1) - 1) * 0.06
+
+## Enemies within `radius` in the quarter circle towards `target`.
+func _enemies_in_front(target: Node, radius: float) -> Array:
+	var dir := _last_move_dir
+	if is_instance_valid(target) and target.global_position.distance_to(global_position) > 0.01:
+		dir = global_position.direction_to(target.global_position)
+	return _enemies_within(radius).filter(func(e):
+		return e == target or absf(dir.angle_to(e.global_position - global_position)) <= PI / 4)
+
+## Star-Mend: each cast makes this Priest's next heal ability 10% stronger, up to 3 times. Halo of Serenity uses them up.
+var _star_stacks: int = 0
+var _star_left: float = 0.0
+func _star_bonus() -> float:
+	return 1.0 + 0.10 * _star_stacks
+
+static func _pollen_over(target: Node):
+	target.set_meta("pollen", int(target.get_meta("pollen", 1)) - 1)
+
+static func _ground_pulse(healer_id: int, ground: Node2D, cm: Node, radius: float, amount: float):
+	if not is_instance_valid(cm):
+		return
+	var healer = instance_from_id(healer_id) if is_instance_id_valid(healer_id) else null
+	for ally in ground.get_tree().get_nodes_in_group("player_units"):
+		if is_instance_valid(ally) and ally.global_position.distance_to(ground.global_position) <= radius:
+			cm.resolve_heal(healer, ally, amount)
+
+## A shield that absorbs `amount`. When damage breaks it (not when it runs out) it heals for `break_heal`.
+func add_shield(amount: float, seconds: float, break_heal: float = 0.0):
+	shields.append({"amount": amount, "duration": seconds, "break_heal": break_heal})
+
+func clear_debuffs():
+	var gone := debuffs
+	debuffs = []
+	for d in gone:
+		_remove_debuff(d)
+
+## Gift of the Seed: heals once, as soon as health is below half.
+func _check_seed():
+	if health <= 0.0 or health >= max_health * 0.5:
+		return
+	for i in buffs.size():
+		if buffs[i].type == "seed":
+			var amount: float = buffs[i].value
+			buffs.remove_at(i)
+			combat_manager.resolve_heal(null, self, amount)
+			return
+
 func _enemies_within(radius: float) -> Array:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e):
 		return is_instance_valid(e) and e.health > 0 and e.global_position.distance_to(global_position) <= radius)
 
 ## Heals `target` once a second, `ticks` times. It runs on the target, so it goes on if this champion dies.
-func _heal_over_time(target: Node, amount: float, ticks: int):
+func _heal_over_time(target: Node, amount: float, ticks: int) -> Tween:
 	var healer := get_instance_id()
 	var tw := target.create_tween()
 	for i in ticks:
 		tw.tween_interval(1.0)
 		tw.tween_callback(Champion._heal_tick.bind(healer, target, combat_manager, amount))
+	return tw
 
 static func _heal_tick(healer_id: int, target: Node, cm: Node, amount: float):
 	if is_instance_valid(cm) and float(target.get("health")) > 0.0:
@@ -699,9 +827,15 @@ func _aoe_heal_percent(center: Vector2, radius: float, fraction: float):
 		if ally.global_position.distance_to(center) <= radius:
 			combat_manager.resolve_heal(self, ally, ally.max_health * fraction)
 
+func _grave_in_reach() -> Node:
+	for grave in get_tree().get_nodes_in_group("graves"):
+		if is_instance_valid(grave) and not grave.is_queued_for_deletion() and grave.global_position.distance_to(global_position) < 300:
+			return grave
+	return null
+
 func _attempt_revive():
 	for grave in get_tree().get_nodes_in_group("graves"):
-		if not is_instance_valid(grave): continue
+		if not is_instance_valid(grave) or grave.is_queued_for_deletion(): continue  # another Priest just revived it
 		if grave.global_position.distance_to(global_position) < 300:
 			var ce = grave.get_meta("champ_class_enum") if grave.has_meta("champ_class_enum") else -1
 			var sname = grave.get_meta("saved_name") if grave.has_meta("saved_name") else "Champion"
@@ -821,6 +955,9 @@ func interrupt_cast():
 	pass  # Future: cancel mid-cast
 
 func _tick_effects(delta: float):
+	_star_left -= delta
+	if _star_left <= 0.0:
+		_star_stacks = 0
 	var i = buffs.size() - 1
 	while i >= 0:
 		buffs[i].duration -= delta
@@ -848,7 +985,7 @@ func _remove_buff(b: Dictionary):
 		"attack_speed": attack_speed_mult = max(1.0, attack_speed_mult - b.value)
 		"damage":       damage_mult = max(1.0, damage_mult - b.value)
 		"crit":         crit_bonus  = max(0.0, crit_bonus - b.value)
-		"reflect":      is_reflecting = 0.0
+		"reflect":      is_reflecting = _best_buff("reflect")  # another one may still run
 		"invincible":   is_invincible = false
 		"untargetable": _refresh_untargetable()  # another untargetable buff may still run
 		"move_speed":   _recompute_move_speed()
@@ -880,6 +1017,7 @@ func add_timed_buff(type: String, value: float, duration: float):
 		"move_speed":   _recompute_move_speed()
 		"untargetable": _refresh_untargetable()
 		"max_health":   _refresh_max_health()
+		"reflect":      is_reflecting = _best_buff("reflect")
 		"immovable":  # Stand Ground also frees the champion from what already holds it
 			for i in range(debuffs.size() - 1, -1, -1):
 				if debuffs[i].type in ["stun", "root", "fear"]:
@@ -904,25 +1042,38 @@ func _refresh_untargetable():
 func take_damage(amount: float, attacker):
 	if state == State.DEAD or is_untargetable:
 		return
-	if is_invincible:
-		health = max(1.0, health)
-		return
 	var remaining = amount
+	var broken_heal := 0.0
 	var si = shields.size() - 1
 	while si >= 0 and remaining > 0:
 		var abs_amt = min(shields[si].amount, remaining)
 		shields[si].amount -= abs_amt
 		remaining -= abs_amt
 		if shields[si].amount <= 0:
+			broken_heal += float(shields[si].get("break_heal", 0.0))
 			shields.remove_at(si)
 		si -= 1
+	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
+		if has_buff("thorns"):
+			attacker.apply_slow(_best_buff("thorns"), 3.0)
+			attacker.apply_attack_slow(_best_buff("thorns"), 3.0)
+		if has_buff("burn_attackers"):
+			attacker.apply_aegis_burn(_best_buff("burn_attackers"), 3, self)
 	if is_reflecting > 0 and attacker != null and is_instance_valid(attacker):
-		var reflected = remaining * is_reflecting
+		var reflected = amount * is_reflecting  # also what a shield absorbed
 		if attacker.has_method("take_damage"):
 			var alive: bool = attacker.health > 0
 			attacker.take_damage(reflected, self)
 			_indirect_kill_xp(attacker, alive)
 	health -= remaining
+	if is_invincible:  # Beacon of Immortality: cannot drop below 1 HP
+		health = maxf(1.0, health)
+	if health > 0.0:
+		if has_buff("kinetic"):
+			add_shield(amount * _best_buff("kinetic"), SHIELD_TIME)
+		if broken_heal > 0.0:
+			combat_manager.resolve_heal(null, self, broken_heal)
+		_check_seed()
 	# #199: a Healer retreats from whoever hit it (see _step_back_from_goblin), even when a shield absorbed the hit.
 	if current_role == "Healer" and amount > 0.0 and attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
 		if _hit_by != attacker:

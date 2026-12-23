@@ -166,7 +166,10 @@ static func spawn_for_ability(ab_id: String, caster: Node, target: Node, parent:
 		"thundering_stomp":
 			_nova(parent, c, 140.0, "earth")
 			_rubble(parent, c, 14, 140.0)
-		"canopy_shield_bash", "timber_fall":
+		"canopy_shield_bash":  # a quarter circle of 160 px in front
+			for i in 5:
+				_rubble(parent, c + c.direction_to(t).rotated((i - 2) * PI / 9.0) * 105.0, 5, 40.0)
+		"timber_fall":
 			_nova(parent, t, 180.0, "earth")
 			_rubble(parent, t, 16, 180.0)
 		"deep_roots":
