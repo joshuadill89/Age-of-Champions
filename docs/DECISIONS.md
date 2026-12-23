@@ -282,6 +282,10 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** option 1 (REQ-FLOW-04). Mages, Warlocks, Priests and Archers see everything within their attack range in every direction, on top of their normal vision. They therefore uncover somewhat more map and earn somewhat more exploring XP (D-047).
 - Champions that fight up close, villagers and buildings keep the vision they had.
 
+### D-063: Great Awakening summons three healing saplings (owner, 2026-12-23, in chat)
+- **Decision:** make it match REQ-ABL-TREANT-HEALER-L10, and check all 70 abilities against the spec ([`ABILITY_AUDIT.md`](spec/ABILITY_AUDIT.md)).
+- **Not specified by the owner, starting values to tune:** each sapling heals one ally within 170 px once a second for 4 health, plus the usual 6% per Role level (about 6 at level 10, so up to about 220 in all). Champions come before villagers, as in D-037. The heals pay no XP, and the saplings stay their 12 seconds even if the Treant dies.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

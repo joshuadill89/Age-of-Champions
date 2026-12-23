@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -8613,6 +8613,61 @@ func scenario_dot_kill_xp():
 	check(ok, "D-056", "the tick still kills after its champion is gone")
 	other.queue_free()
 	gm.update_population(-1)
+	tc.set_process(true)
+
+func scenario_great_awakening():
+	## REQ-ABL-TREANT-HEALER-L10 (D-063): a Healer Treant casts Great Awakening by itself: 3 saplings that heal for 12 s,
+	## champions before villagers, and hurt nobody. They finish even if the Treant dies.
+	var tc := town_center()
+	tc.set_process(false)
+	for u in get_tree().get_nodes_in_group("villagers"):
+		u.set_process(false)
+	var spot := walkable_spot(tc.global_position, 300, 700)
+	var t = await _qa_ability_champion(spot, Champion.ChampionClass.TREANT, "Healer", 10)
+	var k = await _qa_ability_champion(spot + Vector2(-50, 0), Champion.ChampionClass.KNIGHT, "Tank", 10)
+	k.max_health = 100000.0; k.health = 1000.0
+	var g = _qa_dummy_goblin(spot + Vector2(40, 10))
+	for ab in t.abilities:  # leave only Great Awakening ready
+		if ab.id != "great_awakening":
+			ab.is_ready = false; ab.current_cooldown = 500.0
+	t.set_process(true)
+	var cast := await wait_until(func(): return get_tree().get_nodes_in_group("saplings").size() > 0, 6.0)
+	t.set_process(false)
+	var start: float = gm.game_time
+	var n := get_tree().get_nodes_in_group("saplings").size()
+	if not check(cast and n == 3, "REQ-ABL-TREANT-HEALER-L10", "the Treant casts it when an ally is hurt: %d saplings (expected 3)" % n):
+		return
+	await snap("great_awakening")
+	var xp0: float = t.role_xp["Healer"]
+	var hp0: float = k.health
+	await wait_game_since(start, 5.0)
+	check(k.health > hp0 + 30.0, "REQ-ABL-TREANT-HEALER-L10", "the saplings heal the hurt champion (+%.0f)" % (k.health - hp0))
+	t.die()
+	await frames(2)
+	hp0 = k.health
+	await wait_game_since(start, 9.0)
+	check(k.health > hp0 + 20.0, "D-063", "they keep healing after the Treant died (+%.0f)" % (k.health - hp0))
+	var gone := await wait_until(func(): return get_tree().get_nodes_in_group("saplings").is_empty(), 10.0)
+	var lived: float = gm.game_time - start
+	check(gone and lived > 11.0 and lived < 13.5, "REQ-ABL-TREANT-HEALER-L10", "the saplings leave after 12 s (%.1f s)" % lived)
+	check(k.health - 1000.0 < 400.0 and g.health == 100000.0, "REQ-ABL-TREANT-HEALER-L10", "total healing %.0f; the goblin beside them is unharmed" % (k.health - 1000.0))
+	# Champions first, then villagers; nobody hurt: nothing happens.
+	var v = load("res://scripts/Villager.gd").new()
+	main.get_units_layer().add_child(v)
+	v.global_position = spot + Vector2(0, 30)
+	v.set_process(false)
+	await frames(2)
+	v.health = 5.0
+	var probe := Node2D.new()
+	main.get_units_layer().add_child(probe)
+	probe.global_position = spot
+	Champion._sapling_heal(probe, gm.combat_manager, 6.0)
+	check(v.health == 5.0, "D-037", "a hurt champion comes before a hurt villager")
+	k.health = k.max_health
+	Champion._sapling_heal(probe, gm.combat_manager, 6.0)
+	check(v.health == 11.0, "D-037", "a villager is healed when no champion needs it (%.0f health)" % v.health)
+	for x in [probe, v, k, g]:
+		x.queue_free()
 	tc.set_process(true)
 
 func scenario_indirect_kill_xp():
