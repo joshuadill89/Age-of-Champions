@@ -491,7 +491,8 @@ func _pick_heal_ability() -> Object:
 	for ab in abilities:
 		if ab.is_ready and (ab.effect_type == Ability.EffectType.HEAL or
 							ab.effect_type == Ability.EffectType.SHIELD or
-							ab.effect_type == Ability.EffectType.REVIVE):
+							ab.effect_type == Ability.EffectType.REVIVE or
+							ab.effect_type == Ability.EffectType.SUMMON):  # Great Awakening
 			return ab
 	return null
 
@@ -589,7 +590,10 @@ func _use_ability(ab: Object, primary_target: Node):
 			if is_instance_valid(primary_target):
 				_hit(primary_target, val, crit_bonus)
 		Ability.EffectType.SUMMON:
-			_spawn_minion(ab)
+			if ab.id == "great_awakening":
+				_spawn_saplings(val, ab.duration)
+			else:
+				_spawn_minion(ab)
 
 func _aoe_damage(center: Vector2, radius: float, damage: float):
 	for enemy in get_tree().get_nodes_in_group("enemy_units"):
@@ -641,12 +645,45 @@ func _revive_spot() -> Vector2:
 				return p
 	return global_position
 
+## Great Awakening (REQ-ABL-TREANT-HEALER-L10, D-063): three saplings around the Treant. Each heals one ally a second.
+## They run on their own, so they finish even if the Treant dies.
+func _spawn_saplings(heal: float, seconds: float):
+	for i in 3:
+		var s := Node2D.new()
+		s.add_to_group("saplings")
+		s.add_child(AbilityEffects.creature_sprite("sapling", 58.0))
+		get_parent().add_child(s)
+		s.global_position = global_position + Vector2([-44.0, 0.0, 44.0][i], [10.0, 26.0, 10.0][i])
+		s.z_index = int(s.global_position.y / 10) + 50
+		var tw := s.create_tween()
+		for t in int(seconds):
+			tw.tween_interval(1.0)
+			tw.tween_callback(Champion._sapling_heal.bind(s, combat_manager, heal))
+		tw.tween_callback(s.queue_free)
+
+## Heals the most hurt champion within SAPLING_RANGE, or the most hurt villager when no champion needs it (D-037).
+## The heals pay no XP, like other summoned help (D-059).
+const SAPLING_RANGE := 170.0
+static func _sapling_heal(sapling: Node2D, cm: Node, heal: float):
+	if not is_instance_valid(cm):
+		return
+	for group in ["champions", "player_units"]:
+		var best: Node = null
+		var best_frac := 1.0
+		for u in sapling.get_tree().get_nodes_in_group(group):
+			if not is_instance_valid(u) or u.get("health") == null or u.health <= 0 or u.health >= u.max_health: continue
+			if sapling.global_position.distance_to(u.global_position) > SAPLING_RANGE: continue
+			if u.health / u.max_health < best_frac:
+				best_frac = u.health / u.max_health; best = u
+		if best:
+			cm.resolve_heal(null, best, heal)
+			return
+
 func _spawn_minion(ab: Object):
 	var minion = Node2D.new()
 	# Beside and a little in front of its champion, so both can be seen.
 	var spawn_pos = global_position + Vector2(randf_range(28, 40) * (1.0 if randf() < 0.5 else -1.0), randf_range(4, 20))
-	var treant := champion_class == ChampionClass.TREANT
-	minion.add_child(AbilityEffects.creature_sprite("sapling" if treant else "void_lord", 58.0 if treant else 112.0))
+	minion.add_child(AbilityEffects.creature_sprite("void_lord", 112.0))
 	get_parent().add_child(minion)
 	minion.global_position = spawn_pos
 	minion.z_index = int(spawn_pos.y / 10) + 50  # layered like the champions

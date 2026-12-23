@@ -296,7 +296,7 @@ static func treant_healer_abilities() -> Array:
 		make("barkskin_blessing","Barkskin Blessing","+25% armor + HoT for 8s.",
 			7, 20.0, TargetType.SINGLE_ALLY, EffectType.BUFF_ARMOR, 0.25, 8.0),
 		make("great_awakening","Great Awakening","Summon 3 healing saplings for 12s.",
-			10, 120.0, TargetType.SELF, EffectType.SUMMON, 0.0, 12.0),
+			10, 120.0, TargetType.SELF, EffectType.SUMMON, 4.0, 12.0),  # base_value: one sapling's heal per second
 	]
 
 # ─────────────────────────────────────────────────────────────────────────
