@@ -268,6 +268,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - The game gets a background track and sound effects for attacks, building and so on, which can be turned off in the pause menu; the studio logo gets a short jingle.
 - **How it is done** (not owner decisions, open to change): separate Music and Sound switches, remembered between launches; world sounds only where the player has vision; a horn announces each wave; a bell warns when the Town Center is hit. All sounds are original (`tools/audio/make_audio.py`).
 
+### D-059: Reflected damage and summoned minions earn kill XP only (owner, 2026-12-22, in chat, follow-up to D-056)
+- **Decision:** (REQ-CMB-03) a kill by damage a champion reflects, or by the Warlock's summoned minion, pays its kill XP to that champion. The hits themselves pay nothing.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
