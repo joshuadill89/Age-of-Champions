@@ -673,6 +673,8 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 			for e in _enemies_in_front(target, ab.radius):
 				e.apply_stun(ab.duration)
 				_hit(e, val, crit_bonus)
+			if is_instance_valid(target) and target.is_in_group("enemy_buildings"):
+				_hit(target, val, crit_bonus)
 		"purify_soul":  # REQ-ABL-PALADIN-HEALER-L3
 			if is_instance_valid(target):
 				if target is Champion:
@@ -833,7 +835,7 @@ func _grave_in_reach() -> Node:
 
 func _attempt_revive():
 	for grave in get_tree().get_nodes_in_group("graves"):
-		if not is_instance_valid(grave): continue
+		if not is_instance_valid(grave) or grave.is_queued_for_deletion(): continue  # another Priest just revived it
 		if grave.global_position.distance_to(global_position) < 300:
 			var ce = grave.get_meta("champ_class_enum") if grave.has_meta("champ_class_enum") else -1
 			var sname = grave.get_meta("saved_name") if grave.has_meta("saved_name") else "Champion"
@@ -1056,7 +1058,7 @@ func take_damage(amount: float, attacker):
 			attacker.apply_slow(_best_buff("thorns"), 3.0)
 			attacker.apply_attack_slow(_best_buff("thorns"), 3.0)
 		if has_buff("burn_attackers"):
-			attacker.apply_bleed(_best_buff("burn_attackers"), 3.0, 1, self)
+			attacker.apply_aegis_burn(_best_buff("burn_attackers"), 3, self)
 	if is_reflecting > 0 and attacker != null and is_instance_valid(attacker):
 		var reflected = amount * is_reflecting  # also what a shield absorbed
 		if attacker.has_method("take_damage"):

@@ -300,7 +300,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Release 2, not specified by the owner, starting values to tune:**
   - Kinetic Redirection: for 6 s each hit gives a shield worth 30% of it; the shield lasts 8 s.
   - Pummel makes an enemy with magic attacks start its attack again; others only take the damage.
-  - Solar Aegis: absorbs 20% of max health, reflects 20%, and attackers burn for 5 damage a second (plus 6% per level) for 3 s.
+  - Solar Aegis: absorbs 20% of max health, reflects 20%, and attackers burn for 5 damage a second (plus 6% per level) for 3 s; another hit starts the 3 s again instead of adding a second burn.
   - Sapping Thorns: reflects 20%; attackers move and attack 30% slower for 3 s.
   - Canopy Shield Bash: "in front" is a quarter circle of 160 px towards the target.
   - Shield of Grace and Celestial Barrier: when damage breaks the shield, half of its size heals. Shields and the Seed go to champions only.

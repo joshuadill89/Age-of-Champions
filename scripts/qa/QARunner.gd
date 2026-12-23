@@ -8808,8 +8808,17 @@ func scenario_abilities_tank_shields():
 	p.take_damage(100.0, g)
 	check(p.health == 1000.0 and absf(sum.call(p) - 100.0) < 0.01 and absf(100000.0 - g.health - 20.0) < 0.05, "REQ-ABL-PALADIN-TANK-L3", "the Aegis absorbs 200 and still reflects (%.0f left)" % sum.call(p))
 	var gh: float = g.health
-	await wait_game_since(gm.game_time, 3.4)
+	for i in 14:
+		g._tick_status_effects(0.25)
 	check(absf(gh - g.health - 23.1) < 0.2, "REQ-ABL-PALADIN-TANK-L3", "the attacker burns (-%.0f in 3 s)" % (gh - g.health))
+	p.is_reflecting = 0.0
+	for i in 3:
+		p.take_damage(1.0, g)
+	gh = g.health
+	for i in 14:
+		g._tick_status_effects(0.25)
+	check(absf(gh - g.health - 23.1) < 0.2, "REQ-ABL-PALADIN-TANK-L3", "three hits make one burn (-%.0f)" % (gh - g.health))
+	p.is_reflecting = 0.2
 	for i in 7:
 		p._tick_effects(0.5)
 	check(p.shields.is_empty() and absf(p.is_reflecting - 0.2) < 0.001 and not p.has_buff("burn_attackers"), "REQ-ABL-PALADIN-TANK-L3", "after 3 s the shield is gone; the aura still reflects")
@@ -8841,6 +8850,12 @@ func scenario_abilities_tank_shields():
 	t._use_ability(_qa_ability(t, "canopy_shield_bash"), g)
 	var stunned: Array = foes.keys().filter(func(w): return foes[w].is_stunned)
 	check(g.is_stunned and stunned == ["ahead", "ahead, to the side"] and foes["ahead"].stun_timer == 4.0, "REQ-ABL-TREANT-TANK-L7", "Canopy Shield Bash stuns the target and those %s" % [stunned])
+	var hut: Node = get_tree().get_nodes_in_group("enemy_buildings")[0]
+	var hut0: float = hut.health
+	for i in 10:  # an attack can miss
+		if hut.health == hut0:
+			t._use_ability(_qa_ability(t, "canopy_shield_bash"), hut)
+	check(hut.health < hut0, "REQ-ABL-TREANT-TANK-L7", "Canopy Shield Bash also damages a building it is used on")
 	for x in [t, g] + foes.values():
 		x.queue_free()
 	gm.update_population(-3)
@@ -8889,7 +8904,7 @@ func scenario_abilities_healer_shields():
 	ally.health = 100.0
 	p._use_ability(_qa_ability(p, "halo_serenity"), ally)
 	check(absf(first - 84.7 * 1.3) < 0.2 and absf(ally.health - 100.0 - 84.7) < 0.2, "REQ-ABL-PRIEST-HEALER-L1", "the bonus goes to the next heal ability, once (%.0f, then %.0f)" % [first, ally.health - 100.0])
-	await wait(0.5)
+	await _qa_moved()
 	check(g.global_position.x > spot.x + 80.0 and far.global_position.is_equal_approx(spot + Vector2(260, 0)), "REQ-ABL-PRIEST-HEALER-L7", "Halo of Serenity pushes an enemy 60 -> %.0f px away; one out of reach stays" % (g.global_position.x - spot.x))
 	check(gm.map_generator.is_walkable(gm.map_generator.world_to_tile(g.global_position)), "REQ-ABL-PRIEST-HEALER-L7", "onto walkable ground")
 	p._use_ability(_qa_ability(p, "star_mend"), ally)
@@ -8911,6 +8926,22 @@ func scenario_abilities_healer_shields():
 	var back := await wait_until(func(): return get_tree().get_nodes_in_group("champions").any(func(c): return c.unit_name == "QA Fallen"), 3.0)
 	check(back and not reb.is_ready, "REQ-ABL-PRIEST-HEALER-L10", "and cast when a champion is dead, with nobody hurt")
 	p.set_process(false)
+	# Two Priests at once, two graves: two different champions come back.
+	for c in get_tree().get_nodes_in_group("champions"):  # room under the population cap
+		if c != p:
+			c.queue_free()
+			gm.update_population(-1)
+	await frames(2)
+	for n in ["QA One", "QA Two"]:
+		var gr := Champion.make_grave(C.ROGUE, n)
+		main.get_units_layer().add_child(gr)
+		gr.global_position = spot + Vector2(0, 80)
+	p._attempt_revive()
+	p._attempt_revive()
+	await frames(3)
+	var names: Array = get_tree().get_nodes_in_group("champions").map(func(c): return c.unit_name).filter(func(n): return n in ["QA One", "QA Two"])
+	names.sort()
+	check(names == ["QA One", "QA Two"], "REQ-ABL-PRIEST-HEALER-L10", "two casts in one frame revive two champions (%s)" % [names])
 	for c in get_tree().get_nodes_in_group("champions"):
 		c.queue_free()
 		gm.update_population(-1)
@@ -8957,6 +8988,11 @@ func scenario_abilities_heals():
 		x.queue_free()
 	gm.update_population(-3)
 	town_center().set_process(true)
+
+## Waits until a jump, push or pull (0.2 s) is over, also when each frame takes long.
+func _qa_moved():
+	await wait(0.6)
+	await frames(4)
 
 func scenario_abilities_taunts():
 	## Iron Gaze, Blinding Flare, Thundering Stomp (#275, D-064).
