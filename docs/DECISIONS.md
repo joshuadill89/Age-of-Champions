@@ -297,6 +297,12 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Barkskin Blessing: +25 percentage points of armor, which two Treants can't add up; villagers get only the healing; heals 4 health a second plus 6% per level (about 49 in all at level 10).
   - Apocalypse: the Void Lord walks to enemies within 260 px and hits everything within 110 px once a second, for 40% of the Warlock's base damage per level (32 at level 10, as the game already had it). It is cast at enemy units, not buildings, which it can't hit.
 
+### D-065: New Game after a win or loss asks for a map (owner, 2026-12-23, in chat, [#279](https://github.com/joshuadill89/Age-of-Champions/issues/279))
+- **Decision:** New Game on the end screen opens the same map choice as on the start screen, with the map just played picked. Back returns to the end screen. Extends D-051.
+
+### D-066: Short tunes fade out when the background music starts (owner, 2026-12-23, in chat, [#280](https://github.com/joshuadill89/Age-of-Champions/issues/280))
+- **Decision:** the studio logo's jingle and the victory and defeat music fade out (0.4 s) when the background track starts, instead of playing over it.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
@@ -308,9 +314,3 @@ Until decided, agents must not change these behaviors.
 | ID | Question | Issue |
 |---|---|---|
 | | *(none open)* | |
-
-### D-065: New Game after a win or loss asks for a map (owner, 2026-12-23, in chat, [#279](https://github.com/joshuadill89/Age-of-Champions/issues/279))
-- **Decision:** New Game on the end screen opens the same map choice as on the start screen, with the map just played picked. Back returns to the end screen. Extends D-051.
-
-### D-066: Short tunes fade out when the background music starts (owner, 2026-12-23, in chat, [#280](https://github.com/joshuadill89/Age-of-Champions/issues/280))
-- **Decision:** the studio logo's jingle and the victory and defeat music fade out (0.4 s) when the background track starts, instead of playing over it.

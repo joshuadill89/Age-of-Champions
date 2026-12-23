@@ -9391,6 +9391,16 @@ func _sound_flow_checks():
 	check(await tap_button("New Game") and await tap_button("Start Game"), "REQ-FLOW-07", "New Game after defeat")
 	if check(await _await_game(old_scene), "REQ-FLOW-07", "a new game starts"):
 		check(Sound.is_music_playing(), "REQ-AUD-01", "the track plays again in the next game")
+	# D-066: a tune that ends by itself while it fades doesn't make the next sound quiet or cut it off.
+	Sound._last.erase("jingle")
+	Sound.play("jingle")
+	var pl: AudioStreamPlayer = Sound._flat.filter(func(f): return f.playing and f.stream in Sound._streams["jingle"])[0]
+	Sound._fade_tunes()
+	pl.stop()
+	Sound._start(pl, "victory")
+	await get_tree().create_timer(Sound.TUNE_FADE + 0.2, true, false, true).timeout
+	check(pl.playing and pl.volume_db == 0.0, "D-066", "the next sound on a faded player is loud and plays on")
+	pl.stop()
 	# D-066: a tune that still plays when the track starts fades out; other sounds go on.
 	for tune in Sound.TUNES:
 		Sound._last.erase(tune)

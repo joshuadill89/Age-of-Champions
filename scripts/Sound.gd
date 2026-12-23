@@ -99,6 +99,10 @@ func _may_play(n: String) -> bool:
 func _start(p: Node, n: String):
 	_last[n] = Time.get_ticks_msec() * 0.001
 	played[n] = int(played.get(n, 0)) + 1
+	if p.has_meta("fade"):  # the tune before it ended while it was fading out
+		p.get_meta("fade").kill()
+		p.remove_meta("fade")
+		p.volume_db = 0.0
 	p.stream = _streams[n].pick_random()
 	p.pitch_scale = randf_range(0.94, 1.06) if p is AudioStreamPlayer2D else 1.0
 	p.play()
@@ -114,6 +118,7 @@ func _fade_tunes():
 	for p in _flat:
 		if p.playing and TUNES.any(func(n): return p.stream in _streams[n]):
 			var tw := create_tween()
+			p.set_meta("fade", tw)
 			tw.tween_property(p, "volume_db", -50.0, TUNE_FADE)
 			tw.tween_callback(func():
 				p.stop()
