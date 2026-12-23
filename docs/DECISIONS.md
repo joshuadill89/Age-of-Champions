@@ -286,6 +286,17 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** make it match REQ-ABL-TREANT-HEALER-L10, and check all 70 abilities against the spec ([`ABILITY_AUDIT.md`](spec/ABILITY_AUDIT.md)).
 - **Not specified by the owner, starting values to tune:** each sapling heals one ally within 170 px once a second for 4 health, plus the usual 6% per Role level (about 6 at level 10, so up to about 220 in all). Champions come before villagers, as in D-037. The heals pay no XP, and the saplings stay their 12 seconds even if the Treant dies.
 
+### D-064: Make every ability match the spec, in three releases (owner, 2026-12-23, in chat, [#275](https://github.com/joshuadill89/Age-of-Champions/issues/275))
+- **Decision:** fix the 60 abilities that don't fully match: (1) the ten that had no effect or were never cast, (2) healer and tank abilities, (3) damage abilities. Shares the spec names (50%, 15%, ...) don't grow with level.
+- **Release 1:** Stand Ground, Deep Roots, Ancient Fortitude, Inspiring Warcry, Iron Gaze, Blinding Flare, Thundering Stomp, Astral Projection Spirit, Barkskin Blessing, Apocalypse.
+- **Not specified by the owner, starting values to tune:**
+  - Ancient Fortitude heals the Treant for 20% of the damage it deals.
+  - Blinding Flare: taunts for 4 s within 140 px; blinded enemies miss 25% more often.
+  - Thundering Stomp: taunts for 3 s within 140 px.
+  - Inspiring Warcry: champions within 180 px; two Warcries don't add up. The extra health comes filled.
+  - Barkskin Blessing: +25 percentage points of armor; heals 4 health a second plus 6% per level (about 49 in all at level 10).
+  - Apocalypse: the Void Lord walks to enemies within 260 px and hits everything within 110 px once a second, for 40% of the Warlock's base damage per level (32 at level 10, as the game already had it).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

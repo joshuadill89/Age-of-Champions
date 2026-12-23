@@ -45,6 +45,8 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 
 	# Miss check
 	var miss_chance = max(0.0, BASE_MISS_CHANCE - miss_reduction)
+	if attacker != null and is_instance_valid(attacker) and attacker.has_method("blind_miss"):
+		miss_chance += attacker.blind_miss()  # Blinding Flare
 	if randf() < miss_chance:
 		if shown: _spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
 		return 0.0
@@ -122,6 +124,8 @@ func resolve_heal(healer: Node, target: Node, base_heal: float) -> float:
 	var max_hp = target.get("max_health") if target.get("max_health") != null else 100.0
 	var cur_hp  = target.get("health")    if target.get("health") != null else max_hp
 	base_heal *= heal_received_mult(target)
+	if healer != null and healer.has_method("healing_done_mult"):
+		base_heal *= healer.healing_done_mult()  # Astral Projection
 	var actual = min(base_heal, max_hp - cur_hp)
 	if actual <= 0:
 		return 0.0
@@ -166,7 +170,9 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 			reduction *= sm.plate_defense_mult()
 	# Role armor (REQ-ROLE-*, D-037): a flat modifier in percentage points, never below 0.
 	if target.is_in_group("champions"):
-		reduction = max(0.0, reduction + role_armor_modifier(str(target.get("current_role"))))
+		# Barkskin Blessing (REQ-ABL-TREANT-HEALER-L7) adds percentage points the same way.
+		reduction = max(0.0, reduction + role_armor_modifier(str(target.get("current_role"))) + target.armor_bonus)
+		damage *= target.damage_taken_mult()  # Stand Ground, Deep Roots, Ancient Fortitude
 	# Magic damage ignores armor by 30%
 	var dmg_type: String = "Melee"
 	if attacker != null and is_instance_valid(attacker):

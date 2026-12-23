@@ -54,6 +54,8 @@ var state: State         = State.PATROL
 var current_target: Node = null
 var forced_target: Node  = null
 var forced_target_timer: float = 0.0
+var _blind: float = 0.0
+var _blind_timer: float = 0.0
 
 # ── Status effects ─────────────────────────────────────────────────────────
 var is_stunned: bool   = false
@@ -398,6 +400,14 @@ func apply_slow(amount: float, duration: float):
 	slow_mult = 1.0 - amount
 	slow_timer = duration
 
+## Blinding Flare (REQ-ABL-PALADIN-TANK-L1): misses more often for a while.
+func apply_blind(extra_miss: float, duration: float):
+	_blind = extra_miss
+	_blind_timer = duration
+
+func blind_miss() -> float:
+	return _blind if _blind_timer > 0.0 else 0.0
+
 func apply_fear(duration: float):
 	is_fearing = true
 	fear_timer = duration
@@ -435,6 +445,7 @@ func _tick_status_effects(delta: float):
 	if is_rooted:
 		root_timer -= delta
 		if root_timer <= 0: is_rooted = false
+	_blind_timer = maxf(0.0, _blind_timer - delta)
 	if slow_timer > 0:
 		slow_timer -= delta
 		if slow_timer <= 0: slow_mult = 1.0
