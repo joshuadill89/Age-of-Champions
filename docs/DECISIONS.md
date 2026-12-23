@@ -320,6 +320,12 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Rogue: Mirror Image's extra damage also counts for abilities, not only normal attacks. It draws enemies within 260 px that were after the Rogue to the decoy. Smoke Weave's double damage waits up to 10 s. Paralytic Toxin's slows multiply (to 34% speed after 3 hits) and last 6 s.
   - Treant: Branch Whip and Grasping Vines reach 160 px. Photosynthetic Rage adds 25% damage, also to abilities. Timber Fall is 180 px long and 90 px wide.
 
+### D-065: New Game after a win or loss asks for a map (owner, 2026-12-23, in chat, [#279](https://github.com/joshuadill89/Age-of-Champions/issues/279))
+- **Decision:** New Game on the end screen opens the same map choice as on the start screen, with the map just played picked. Back returns to the end screen. Extends D-051.
+
+### D-066: Short tunes fade out when the background music starts (owner, 2026-12-23, in chat, [#280](https://github.com/joshuadill89/Age-of-Champions/issues/280))
+- **Decision:** the studio logo's jingle and the victory and defeat music fade out (0.4 s) when the background track starts, instead of playing over it.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
