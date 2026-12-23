@@ -140,7 +140,7 @@ func try_divine_intervention(c: Node) -> bool:
 		return false
 	effects.erase("divine_intervention")
 	c.health = c.max_health * float(SPELLS["divine_intervention"]["restore"])
-	_pulse(c.global_position, 50.0, Color(1.0, 0.95, 0.6))
+	_show("divine_intervention", c.global_position)
 	return true
 
 func needs_aim(id: String) -> bool:
@@ -284,33 +284,33 @@ func _cast_mana_surge():
 		for ab in c.abilities:
 			ab.current_cooldown = 0.0
 			ab.is_ready = true
-		_pulse(c.global_position, 40.0, Color(0.45, 0.6, 1.0))
+		_show("mana_surge", c.global_position)
 
 ## REQ-WIZ-02: +50% magic damage for all magic champions (Mage, Priest, Warlock, Paladin, Treant) for 30 s (CombatManager applies magic_damage_mult()).
 func _cast_arcane_might():
 	effects["arcane_might"] = float(SPELLS["arcane_might"]["duration"])
 	for c in get_tree().get_nodes_in_group("champions"):
 		if _alive_champion(c) and c.deals_magic_damage():
-			_pulse(c.global_position, 40.0, Color(0.75, 0.4, 1.0))
+			_show("arcane_might", c.global_position)
 
 ## REQ-ARCH-02 / REQ-ARCH-03: remove the fog from the area for 10 s.
 func _cast_sight(id: String, where: Vector2):
 	var def: Dictionary = SPELLS[id]
 	reveals.append({"pos": where, "radius": float(def["radius"]), "left": float(def["duration"])})
-	_pulse(where, def["radius"], LIMIT_COLOR)
+	_show(id, where, def["radius"])
 
 ## REQ-BARR-02: +50% defense for Plate-armor wearers for 30 s (CombatManager applies plate_defense_mult()).
 func _cast_unyielding():
 	effects["unyielding"] = float(SPELLS["unyielding"]["duration"])
 	for c in get_tree().get_nodes_in_group("champions"):
 		if _alive_champion(c) and c.get("armor_type") == "Plate":
-			_pulse(c.global_position, 40.0, Color(0.85, 0.85, 0.95))
+			_show("unyielding", c.global_position)
 
 ## REQ-THIEF-02: the selected champion cannot be attacked for 10 s.
 func _cast_invisibility():
 	var c := selected_champion()
 	c.add_timed_buff("untargetable", 0.0, float(SPELLS["invisibility"]["duration"]))
-	_pulse(c.global_position, 40.0, Color(0.6, 0.6, 0.7))
+	_show("invisibility", c.global_position)
 
 ## REQ-THIEF-03: all champions in a small area cannot be attacked for 6 s.
 func _cast_smoke_bomb(where: Vector2):
@@ -318,14 +318,14 @@ func _cast_smoke_bomb(where: Vector2):
 	for c in get_tree().get_nodes_in_group("champions"):
 		if _alive_champion(c) and c.global_position.distance_to(where) <= float(def["radius"]):
 			c.add_timed_buff("untargetable", 0.0, float(def["duration"]))
-	_pulse(where, def["radius"], Color(0.55, 0.55, 0.6))
+	_show("smoke_bomb", where, def["radius"])
 
 ## REQ-SANC-02 / REQ-SANC-03: game-wide effects for 10 s (Divine Intervention ends early once it saves someone).
 func _cast_sanctum(id: String):
 	effects[id] = float(SPELLS[id]["duration"])
 	for c in get_tree().get_nodes_in_group("champions"):
 		if _alive_champion(c):
-			_pulse(c.global_position, 40.0, Color(1.0, 0.95, 0.6))
+			_show(id, c.global_position)
 
 static func _alive_enemy(e) -> bool:
 	return is_instance_valid(e) and not e.is_queued_for_deletion() and e.get("state") != Enemy.State.DEAD
@@ -336,19 +336,14 @@ func _cast_tangling_roots(where: Vector2):
 	for e in get_tree().get_nodes_in_group("enemy_units"):
 		if _alive_enemy(e) and e.global_position.distance_to(where) <= float(def["radius"]):
 			e.apply_root(float(def["duration"]))
-	_pulse(where, def["radius"], Color(0.55, 0.4, 0.2))
+			AbilityEffects.root_unit(e, float(def["duration"]))
+	_show("tangling_roots", where, def["radius"])
 
 ## REQ-GROVE-03: medium damage over time to all enemies in a large area. The area stays for its duration and
 ## hurts every enemy inside it once per second.
 func _add_zone(where: Vector2, ticks: int, next_tick: float):
 	var def: Dictionary = SPELLS["suffocating_roots"]
-	var ring := Ring.new()
-	ring.radius = float(def["radius"])
-	ring.color = Color(0.3, 0.5, 0.15)
-	ring.fill = 0.2
-	ring.z_index = 899
-	_world_layer().add_child(ring)
-	ring.global_position = where
+	var ring := AbilityEffects.thorn_field(_world_layer(), where, float(def["radius"]))
 	zones.append({"pos": where, "radius": float(def["radius"]), "ticks": ticks, "tick": next_tick, "ring": ring})
 
 func _tick_zones(delta: float):
@@ -376,7 +371,7 @@ func _cast_rally(where: Vector2):
 		if _alive_champion(c) and c.global_position.distance_to(where) <= r:
 			c.add_timed_buff("attack_speed", def["bonus"], def["duration"])
 			c.add_timed_buff("move_speed", def["bonus"], def["duration"])
-	_pulse(where, r, AIM_COLOR)
+	_show("rally", where, r)
 
 # ─── Save / load (REQ-FLOW-08/09) ───
 
@@ -412,15 +407,27 @@ func restore(d: Dictionary):
 				reveals.append({"pos": Vector2(float(r["pos"][0]), float(r["pos"][1])),
 					"radius": float(r.get("radius", 200.0)), "left": float(r["left"])})
 
-# ─── Visuals (simple shapes) ───
+# ─── Visuals ───
 
+## The aiming circle: a slowly turning magic circle whose edge is the real radius. Big circles are drawn plain.
 class Ring extends Node2D:
 	var radius := 100.0
 	var color := Color.WHITE
 	var fill := 0.18
+	var _t := 0.0
+
+	func _process(delta: float):
+		if radius <= 400.0:
+			_t += delta
+			queue_redraw()
+
 	func _draw():
 		draw_circle(Vector2.ZERO, radius, Color(color, fill))
 		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 64, color, 3.0, true)
+		if radius <= 400.0:
+			var r := radius * 0.94
+			draw_set_transform(Vector2.ZERO, _t * 0.5)
+			draw_texture_rect(AbilityEffects.tex("rune"), Rect2(-r, -r, r * 2.0, r * 2.0), false, Color(color, 0.55 + 0.2 * sin(_t * 4.0)))
 
 func _world_layer() -> Node:
 	return game_manager.main_scene if game_manager and game_manager.main_scene else get_tree().current_scene
@@ -459,14 +466,6 @@ func _update_aim_circle():
 		if cam:
 			aim_circle.global_position = cam.position
 
-func _pulse(where: Vector2, radius: float, color: Color):
-	var ring := Ring.new()
-	ring.radius = radius
-	ring.color = color
-	ring.fill = 0.3
-	ring.z_index = 900
-	_world_layer().add_child(ring)
-	ring.global_position = where
-	var tw := ring.create_tween()
-	tw.tween_property(ring, "modulate:a", 0.0, 0.8)
-	tw.tween_callback(ring.queue_free)
+## The spell's picture at `where`; `radius` is the area it covers (40 px around one champion).
+func _show(id: String, where: Vector2, radius := 40.0):
+	AbilityEffects.spawn_for_spell(id, _world_layer(), where, radius)

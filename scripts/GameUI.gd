@@ -1201,7 +1201,7 @@ func _explain_pop_cap_on_tap(btn: Button) -> void:
 # then tap the map; a circle previews the area and a Cancel button backs out.
 
 const SPELL_DIM := Color(0.62, 0.62, 0.62)
-## Spell icons (D-033): res://assets/ui/spell_icons/<spell id>.png, 32x32 pixel art drawn at 2x. A spell without
+## Spell icons (D-033): res://assets/ui/spell_icons/<spell id>.png, 192x192 (tools/art/hq/spell_icons.py). A spell without
 ## an icon file still gets a text-only button. Rows are as tall as the icon.
 const SPELL_ICON_DIR := "res://assets/ui/spell_icons/"
 const SPELL_ROW_H := 64
@@ -1340,12 +1340,10 @@ func _spell_icon(id: String, grey: bool) -> Texture2D:
 		tex = load(path)
 		if grey and tex:
 			var img := tex.get_image()
+			img.clear_mipmaps()
 			img.convert(Image.FORMAT_RGBA8)
-			for y in img.get_height():
-				for x in img.get_width():
-					var c := img.get_pixel(x, y)
-					var l := c.get_luminance() * 0.6
-					img.set_pixel(x, y, Color(l, l, l, c.a))
+			img.adjust_bcs(0.65, 1.0, 0.0)
+			img.generate_mipmaps()
 			tex = ImageTexture.create_from_image(img)
 	_spell_icons[key] = tex
 	return tex
@@ -1366,7 +1364,7 @@ func _make_spell_button(id: String, row_h := SPELL_ROW_H) -> Button:
 		icon.name = "SpellIcon"
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_SCALE
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		icon.size = Vector2(row_h, row_h)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(icon)
