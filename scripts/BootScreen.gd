@@ -27,6 +27,7 @@ func _ready():
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ResourceLoader.load_threaded_request(START_SCENE)
+	Sound.play("jingle")  # in step with the animation
 
 func _process(delta: float):
 	t += minf(delta, 0.05)  # a slow first frame must not swallow the drop

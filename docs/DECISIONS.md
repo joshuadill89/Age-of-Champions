@@ -264,6 +264,10 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-057: Studio logo at launch (owner, 2026-12-22, in chat)
 - The app opens with a short logo of the owner's studio, **Dilligent Studios** (spelled as the owner wrote it): an animated pickle with arms, legs and a face, giving a thumbs up. A tap skips it.
 
+### D-058: Sound (owner, 2026-12-22, in chat)
+- The game gets a background track and sound effects for attacks, building and so on, which can be turned off in the pause menu; the studio logo gets a short jingle.
+- **How it is done** (not owner decisions, open to change): separate Music and Sound switches, remembered between launches; world sounds only where the player has vision; a horn announces each wave; a bell warns when the Town Center is hit. All sounds are original (`tools/audio/make_audio.py`).
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
