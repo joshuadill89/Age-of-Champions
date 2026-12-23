@@ -428,6 +428,11 @@ func _hit(target: Node, damage: float, crit: float) -> float:
 		combat_manager.resolve_kill_xp(self, target)
 	return dealt
 
+## Damage this champion reflects or its summoned minion deals pays only the kill XP, like damage over time (D-059).
+func _indirect_kill_xp(target: Node, was_alive: bool):
+	if was_alive and is_instance_valid(target) and target.health <= 0 and combat_manager:
+		combat_manager.resolve_kill_xp(self, target)
+
 func _attack_sound() -> String:
 	match damage_type:
 		"Ranged": return "arrow"
@@ -648,7 +653,10 @@ func _spawn_minion(ab: Object):
 			if not is_instance_valid(minion): return
 			for e in get_tree().get_nodes_in_group("enemy_units"):
 				if is_instance_valid(e) and e.global_position.distance_to(minion.global_position) < 110:
-					if cm: cm.resolve_attack(minion, e, tick_dmg, 0.0)
+					if cm:
+						var alive: bool = e.health > 0
+						cm.resolve_attack(minion, e, tick_dmg, 0.0)
+						_indirect_kill_xp(e, alive)
 		)
 	get_tree().create_timer(ab.duration + 0.1, false).timeout.connect(func():
 		if is_instance_valid(minion): minion.queue_free()
@@ -779,7 +787,9 @@ func take_damage(amount: float, attacker):
 	if is_reflecting > 0 and attacker != null and is_instance_valid(attacker):
 		var reflected = remaining * is_reflecting
 		if attacker.has_method("take_damage"):
+			var alive: bool = attacker.health > 0
 			attacker.take_damage(reflected, self)
+			_indirect_kill_xp(attacker, alive)
 	health -= remaining
 	# #199: a Healer retreats from whoever hit it (see _step_back_from_goblin), even when a shield absorbed the hit.
 	if current_role == "Healer" and amount > 0.0 and attacker != null and is_instance_valid(attacker) and attacker.is_in_group("enemy_units"):
