@@ -432,6 +432,11 @@ class Ring extends Node2D:
 func _world_layer() -> Node:
 	return game_manager.main_scene if game_manager and game_manager.main_scene else get_tree().current_scene
 
+## The aiming circles are drawn above the fog and anything raised over it (gold mines, +1 for their front rocks), so
+## the player can aim at unexplored ground (#277, D-030). Building names stay on top (FogOfWar.NAME_ABOVE_FOG).
+func _aim_z() -> int:
+	return game_manager.fog_of_war.above_fog_z() + 2 if game_manager and game_manager.fog_of_war else 899
+
 func _show_aim_circle(radius: float):
 	if is_instance_valid(aim_circle):
 		aim_circle.queue_free()
@@ -439,7 +444,7 @@ func _show_aim_circle(radius: float):
 	aim_circle.name = "SpellAimCircle"
 	aim_circle.radius = radius
 	aim_circle.color = AIM_COLOR
-	aim_circle.z_index = 900  # above units and fog
+	aim_circle.z_index = _aim_z() + 1
 	_world_layer().add_child(aim_circle)
 	_update_aim_circle()
 
@@ -452,7 +457,7 @@ func _show_limit_circle():
 	limit_circle.radius = FAR_SIGHT_LIMIT
 	limit_circle.color = LIMIT_COLOR
 	limit_circle.fill = 0.05
-	limit_circle.z_index = 899
+	limit_circle.z_index = _aim_z()
 	_world_layer().add_child(limit_circle)
 	limit_circle.global_position = tc.global_position
 
