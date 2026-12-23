@@ -9904,7 +9904,7 @@ func scenario_spell_areas_drawn():
 			continue
 		var host := Node2D.new()
 		main.get_units_layer().add_child(host)
-		AbilityEffects.spawn_for_ability(id, c, g, host)
+		AbilityEffects.spawn_for_ability("dark_matter_burst" if id == "dark_matter" else id, c, g, host)  # it explodes later
 		var r := await _drawn_radius(host)
 		check(absf(r - ab.radius) <= ab.radius * 0.05, "D-060", "%s: drawn with a radius of %d px, hits %d px" % [id, int(r), int(ab.radius)])
 		host.queue_free()
