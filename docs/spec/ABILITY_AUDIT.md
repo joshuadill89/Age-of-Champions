@@ -9,8 +9,8 @@ results. Amounts of damage and healing are not judged: the design doc doesn't se
 
 | Result | Abilities |
 |---|---|
-| ✅ matches | 13 |
-| 🟡 partly: something the spec asks for is missing or different | 47 |
+| ✅ matches | 10 |
+| 🟡 partly: something the spec asks for is missing or different | 50 |
 | ❌ cast, but has no effect | 4 |
 | ❌ never cast | 6 |
 
@@ -22,12 +22,12 @@ results. Amounts of damage and healing are not judged: the design doc doesn't se
 | REQ-ABL-MAGE-DPS-L7 | Icy Wind | 🟡 partly | Hits a circle around the target, not a cone; no slow. |
 | REQ-ABL-MAGE-DPS-L10 | Lightning Storm | 🟡 partly | Always lands on the current target; the player can't choose where. |
 | REQ-ABL-KNIGHT-TANK-L1 | Iron Gaze | ❌ never cast | Taunts are never picked. |
-| REQ-ABL-KNIGHT-TANK-L3 | Kinetic Redirection | 🟡 partly | A flat shield (45% of max health at level 10), not 30% of incoming damage. |
+| REQ-ABL-KNIGHT-TANK-L3 | Kinetic Redirection | 🟡 partly | A flat shield (46% of max health at level 10), not 30% of incoming damage. |
 | REQ-ABL-KNIGHT-TANK-L5 | Pummel | 🟡 partly | Damage only. Enemies don't cast spells yet, so there is nothing to interrupt. |
 | REQ-ABL-KNIGHT-TANK-L7 | Inspiring Warcry | ❌ no effect | Raises the Knight's `armor_bonus`, which nothing reads; allies get nothing. |
 | REQ-ABL-KNIGHT-TANK-L10 | Stand Ground | ❌ no effect | Same unused `armor_bonus`: no damage reduction, no immunity. |
 | REQ-ABL-KNIGHT-DPS-L1 | Sundering Strike | 🟡 partly | No armor reduction. |
-| REQ-ABL-KNIGHT-DPS-L3 | Whirlwind Arc | ✅ matches |  |
+| REQ-ABL-KNIGHT-DPS-L3 | Whirlwind Arc | 🟡 partly | The circle is centred on the target, not the Knight, so enemies behind the Knight are missed. |
 | REQ-ABL-KNIGHT-DPS-L5 | Bloodlust Leap | 🟡 partly | No leap and no slow. |
 | REQ-ABL-KNIGHT-DPS-L7 | Cull the Weak | 🟡 partly | No double damage below 30% health. |
 | REQ-ABL-KNIGHT-DPS-L10 | Avatar of War | 🟡 partly | Works, but the 25% grows to 39% at level 10. |
@@ -50,7 +50,7 @@ results. Amounts of damage and healing are not judged: the design doc doesn't se
 | REQ-ABL-PRIEST-HEALER-L3 | Celestial Barrier | 🟡 partly | Shields the Priest, not the ally; no heal on break. |
 | REQ-ABL-PRIEST-HEALER-L5 | Astral Projection Spirit | ❌ never cast | Healers never pick it. It would raise damage, not healing. |
 | REQ-ABL-PRIEST-HEALER-L7 | Halo of Serenity | 🟡 partly | Heals; no knockback. |
-| REQ-ABL-PRIEST-HEALER-L10 | Cosmic Rebirth | 🟡 partly | Works, but is also cast, and its cooldown wasted, when nobody is dead. |
+| REQ-ABL-PRIEST-HEALER-L10 | Cosmic Rebirth | 🟡 partly | Works, but is also cast, and its cooldown wasted, when nobody is dead; and not cast when a champion is dead but nobody is hurt. |
 | REQ-ABL-PRIEST-DPS-L1 | Void Singularity | ✅ matches |  |
 | REQ-ABL-PRIEST-DPS-L3 | Gaze of the Abyss | ✅ matches |  |
 | REQ-ABL-PRIEST-DPS-L5 | Eclipse Flare | ✅ matches |  |
@@ -62,7 +62,7 @@ results. Amounts of damage and healing are not judged: the design doc doesn't se
 | REQ-ABL-WARLOCK-DPS-L7 | Haunting Terror | 🟡 partly | Fears the target; doesn't reset Void Bolt. |
 | REQ-ABL-WARLOCK-DPS-L10 | Apocalypse | ❌ never cast | Summons are never picked, so the Void Lord never appears. |
 | REQ-ABL-ARCHER-DPS-L1 | Piercing Shot | 🟡 partly | Doesn't ignore armor. |
-| REQ-ABL-ARCHER-DPS-L3 | Barbed Arrow | ✅ matches |  |
+| REQ-ABL-ARCHER-DPS-L3 | Barbed Arrow | 🟡 partly | Bleeds and stacks, but several Archers together can go past 3 stacks. |
 | REQ-ABL-ARCHER-DPS-L5 | Volley of Thorns | 🟡 partly | Hits and slows one enemy, not an area. |
 | REQ-ABL-ARCHER-DPS-L7 | Disengage | 🟡 partly | Drops aggro; no jump back and no attack. |
 | REQ-ABL-ARCHER-DPS-L10 | Rain of Fire | 🟡 partly | Damage only; no 20% damage debuff. |
@@ -70,7 +70,7 @@ results. Amounts of damage and healing are not judged: the design doc doesn't se
 | REQ-ABL-ROGUE-DPS-L3 | Mirror Image | 🟡 partly | No decoy; the 50% damage bonus grows to 77% at level 10 and also shows no aggro drop. |
 | REQ-ABL-ROGUE-DPS-L5 | Smoke Weave | 🟡 partly | Untargetable; no double damage on the next hit. |
 | REQ-ABL-ROGUE-DPS-L7 | Paralytic Toxin | 🟡 partly | Slows movement by 40% once, instead of attack speed by 30% on each of 3 hits. |
-| REQ-ABL-ROGUE-DPS-L10 | Thousand Cuts | ✅ matches |  |
+| REQ-ABL-ROGUE-DPS-L10 | Thousand Cuts | 🟡 partly | The circle is centred on the target, not the Rogue, so enemies behind the Rogue are missed. |
 | REQ-ABL-TREANT-TANK-L1 | Deep Roots | ❌ no effect | Unused `armor_bonus`: no damage reduction, still movable. |
 | REQ-ABL-TREANT-TANK-L3 | Thundering Stomp | ❌ never cast | Taunts are never picked. It would also taunt one enemy only, with no damage. |
 | REQ-ABL-TREANT-TANK-L5 | Sapping Thorns | 🟡 partly | Reflects 20%; doesn't slow attackers. |
