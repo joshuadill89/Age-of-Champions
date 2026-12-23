@@ -133,7 +133,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 |---|---|---|
 | REQ-CMB-01 | Champion options screen: set Role; view health, level per Role, progress to next level per Role, and Stance. *(Level and progress for every Role: PR #142.)* | ✅ |
 | REQ-CMB-02 | Player controls where each champion moves and whom it attacks; combat style is AI-driven by Role. | ✅ |
-| REQ-CMB-03 | XP is gained when attacking enemies, more for the killing blow; XP and levels are **per Role**. | ✅ |
+| REQ-CMB-03 | XP is gained when attacking enemies, more for the killing blow; XP and levels are **per Role**. A kill by damage over time pays only the kill XP *(D-056)*. | ✅ |
 | REQ-CMB-04 | Damage numbers float above the target in **red**, scrolling up and fading; healing the same in **green**; critical hits red, **bold** and a bit larger *(D-009)*. | ✅ |
 | REQ-CMB-05 | Champions have a class-appropriate base attack when no ability is ready; it does significantly less damage than abilities. | ✅ |
 | REQ-CMB-06 | Champions and enemies crit 5% of hits by default (double damage); abilities/items/upgrades can raise this. | ✅ |

@@ -542,10 +542,10 @@ func _use_ability(ab: Object, primary_target: Node):
 				primary_target.apply_fear(ab.duration)
 		Ability.EffectType.BLEED:
 			if is_instance_valid(primary_target) and primary_target.has_method("apply_bleed"):
-				primary_target.apply_bleed(val, ab.duration, 3)
+				primary_target.apply_bleed(val, ab.duration, 3, self)
 		Ability.EffectType.BURN:
 			if is_instance_valid(primary_target) and primary_target.has_method("apply_bleed"):
-				primary_target.apply_bleed(val, ab.duration, 1)
+				primary_target.apply_bleed(val, ab.duration, 1, self)
 		Ability.EffectType.BUFF_ATTACK_SPEED:
 			attack_speed_mult += val  # additive, so it stacks with Rally (REQ-BARR-03) instead of replacing it
 			buffs.append({"type": "attack_speed", "value": val, "duration": ab.duration})
@@ -676,7 +676,7 @@ func apply_fear(duration: float):
 	current_target = null
 	debuffs.append({"type": "fear", "value": 0.0, "duration": duration})
 
-func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int):
+func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int, _source: Node = null):
 	for i in range(int(duration)):
 		get_tree().create_timer(float(i) + 1.0, false).timeout.connect(func():
 			if is_instance_valid(self) and state != State.DEAD:
