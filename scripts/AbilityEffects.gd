@@ -90,7 +90,7 @@ static func spawn_for_ability(ab_id: String, caster: Node, target: Node, parent:
 			_beam(parent, hand, body, "light", 16)
 			_bubble(parent, body, "light")
 		"solar_burst", "nova_of_life":
-			_nova(parent, c, 160.0, "heal")
+			_nova(parent, c, 250.0 if ab_id == "nova_of_life" else 160.0, "heal")  # their real radius (D-060)
 			_healed(parent, c, "heal", 10)
 		# ─── PRIEST ───
 		"star_mend":
