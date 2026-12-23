@@ -10,9 +10,10 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
+const BOOT_SCENE := "res://scenes/BootScreen.tscn"
 const TOUCH_MIN := 48.0  # D-015: touch targets at least 48 px at 1280x720
 const MIN_BTN_FONT := 12
 
@@ -3343,11 +3344,32 @@ func _check_fresh_game(where: String):
 	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-10", "%s: game not paused" % where)
 	check(not gm.game_lost and not gm.game_won and not ui.pause_menu.visible, "REQ-FLOW-10", "%s: no game-over or pause menu showing" % where)
 
+func scenario_boot_screen():
+	## REQ-FLOW-12 / D-057: the studio logo plays for a few seconds, then the start screen opens; a tap skips it.
+	Engine.time_scale = 1.0
+	for skip in [false, true]:
+		var how := "tapped" if skip else "left alone"
+		get_tree().change_scene_to_file(BOOT_SCENE)
+		if not check(await wait_until(func(): return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == BOOT_SCENE, 10.0), "REQ-FLOW-12", "%s: the studio logo opens" % how):
+			return
+		var boot = get_tree().current_scene
+		if skip:
+			await wait_until(func(): return boot.t > 0.5, 10.0)
+			await tap_screen(Vector2(640, 360))
+			check(not is_instance_valid(boot) or boot.t < boot.DURATION, "REQ-FLOW-12", "a tap ends the logo early")
+		else:
+			await wait_until(func(): return boot.t > 2.2, 30.0)
+			await snap("boot_screen")
+		if not check(await _await_start_screen(), "REQ-FLOW-12", "%s: the start screen opens after the logo" % how):
+			return
+		check(await wait_until(func(): return get_tree().root.get_node_or_null("BootCover") == null, 10.0), "REQ-FLOW-12", "%s: nothing is left covering the start screen" % how)
+		_check_start_screen("after the logo, " + how)
+
 func scenario_start_screen():
 	## REQ-FLOW-10 / D-014: the app opens on a start screen (New Game + Exit, touch-sized); New Game starts
 	## a normal game; Pause -> Quit returns to the start screen; New Game again gives a fresh game.
 	Engine.time_scale = 1.0
-	check(ProjectSettings.get_setting("application/run/main_scene") == START_SCENE, "REQ-FLOW-10", "the app opens on the start screen")
+	check(ProjectSettings.get_setting("application/run/main_scene") == BOOT_SCENE and load("res://scripts/BootScreen.gd").START_SCENE == START_SCENE, "REQ-FLOW-10", "the app opens on the studio logo, which leads to the start screen")
 	get_tree().change_scene_to_file(START_SCENE)
 	if not check(await _await_start_screen(), "REQ-FLOW-10", "start screen loads"):
 		return

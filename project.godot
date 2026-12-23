@@ -12,7 +12,9 @@ config_version=5
 
 config/name="AgeOfChampions"
 config/description="Age of Champions RTS Game"
-run/main_scene="res://scenes/StartScreen.tscn"
+run/main_scene="res://scenes/BootScreen.tscn"
+boot_splash/bg_color=Color(1, 0.788235, 0.235294, 1)
+boot_splash/show_image=false
 config/features=PackedStringArray("4.4", "Mobile")
 config/icon="res://icon.svg"
 

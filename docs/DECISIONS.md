@@ -261,6 +261,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-056: Damage over time earns kill XP only (owner, 2026-12-22, in chat, [#237](https://github.com/joshuadill89/Age-of-Champions/issues/237))
 - **Decision:** option 1 (REQ-CMB-03). A kill by damage over time pays its kill XP to the champion that caused it. The ticks themselves pay nothing.
 
+### D-057: Studio logo at launch (owner, 2026-12-22, in chat)
+- The app opens with a short logo of the owner's studio, **Dilligent Studios** (spelled as the owner wrote it): an animated pickle with arms, legs and a face, giving a thumbs up. A tap skips it.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

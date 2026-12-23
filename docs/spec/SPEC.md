@@ -31,6 +31,7 @@ Status column (full re-audit 2026-12-16, refreshed 2026-12-20 for merged fixes; 
 | REQ-FLOW-09 | Player can load a save from the start screen or the pause screen. | ✅ |
 | REQ-FLOW-10 | A start screen exists (implied by REQ-FLOW-09) with its own Exit. Pause-menu **Quit** returns to it; until it exists Quit closes the app *(D-014)*. | ✅ |
 | REQ-FLOW-11 | **New Game** asks for a map; each map comes with exactly one enemy faction. A save remembers its map *(D-051)*. | ✅ |
+| REQ-FLOW-12 | At launch the **Dilligent Studios** logo plays for about 3 seconds: an animated pickle that gives a thumbs up. A tap skips it. Then the start screen opens *(D-057)*. | ✅ |
 
 ## 3. Starting conditions
 | ID | Requirement | Status |
