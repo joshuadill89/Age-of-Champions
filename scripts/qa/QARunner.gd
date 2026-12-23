@@ -465,7 +465,7 @@ func walkable_spot(near: Vector2, min_d: float, max_d: float, open_ground := fal
 	for ring in range(int(min_d), int(max_d), 20):
 		for a in range(0, 360, 20):
 			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
-			if mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p) and not (open_ground and (gm._get_unit_at(p) != null or gm._get_building_at(p) != null)):
+			if mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p) and not _covered(p.y, p) and not (open_ground and (gm._get_unit_at(p) != null or gm._get_building_at(p) != null)):
 				return p
 	return near + Vector2(min_d, 0)
 
@@ -6457,7 +6457,7 @@ func _qa_villager() -> Node:
 	for ring in range(100, 260, 20):
 		for a in range(0, 360, 30):
 			var p := tc_pos + Vector2(ring, 0).rotated(deg_to_rad(a + 15 * _qa_vil_n))
-			if not mg.is_walkable(mg.world_to_tile(p)):
+			if not mg.is_walkable(mg.world_to_tile(p)) or _covered(p.y, p):  # not hidden behind the Town Center (D-053)
 				continue
 			if get_tree().get_nodes_in_group("player_buildings").any(func(b): return is_instance_valid(b) and b != town_center() and p.distance_to(b.global_position) < 120.0):
 				continue
