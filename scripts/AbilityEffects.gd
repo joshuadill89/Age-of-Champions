@@ -133,8 +133,9 @@ static func spawn_for_ability(ab_id: String, caster: Node, target: Node, parent:
 		"piercing_shot": _arrow(parent, hand, body)
 		"barbed_arrow": _arrow(parent, hand, body, "blood")
 		"volley_thorns":
-			for i in 7:
-				var p := t + Vector2(randf_range(-55, 55), randf_range(-40, 40))
+			_nova(parent, t, 160.0, "nature", false)
+			for i in 14:  # spread over the whole circle
+				var p := t + Vector2.from_angle(i * 2.4) * 145.0 * sqrt((i + 0.5) / 14.0)
 				_arrow(parent, hand + Vector2(0, -24), p, "nature", i * 0.03)
 		"disengage", "smoke_weave": _smoke(parent, chest, 34.0, 9)
 		"rain_of_fire":

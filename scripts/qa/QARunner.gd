@@ -9092,6 +9092,16 @@ func scenario_abilities_mage_knight():
 	await _qa_done(f.slice(1), 0)
 	f[0].global_position = spot + Vector2(150, 0)
 	check(k._pick_reach_ability(f[0], 150.0, false) == null, "REQ-ABL-KNIGHT-DPS-L5", "a Knight that may not chase doesn't leap")
+	var hut: Node = get_tree().get_nodes_in_group("enemy_buildings")[0]
+	check(k._pick_reach_ability(hut, 170.0, true) == null, "REQ-ABL-KNIGHT-DPS-L5", "no leap at a building from afar")
+	k._leap_retry = 0.0
+	var mg = gm.map_generator
+	var wall: Vector2i = mg.world_to_tile(spot + Vector2(110, 0))
+	var ground: bool = mg.walkable[wall.x][wall.y]
+	mg.walkable[wall.x][wall.y] = false
+	check(k._pick_reach_ability(f[0], 150.0, true) == null, "REQ-ABL-KNIGHT-DPS-L5", "no leap onto blocked ground")
+	mg.walkable[wall.x][wall.y] = ground
+	k._leap_retry = 0.0
 	var hp: float = f[0].health
 	k._engage(f[0], true)
 	await _qa_moved()
@@ -9190,6 +9200,10 @@ func scenario_abilities_warlock_archer():
 	for i in 45:
 		w._tick_effects(0.1)
 	check(absf(hp - f[0].health - 4 * 23.1 * t) < 0.3 and absf(w.health - 1000.0 - (hp - f[0].health) * 0.5) < 0.3, "REQ-ABL-WARLOCK-DPS-L3", "4 hits (%.0f), half of it heals (%.0f)" % [hp - f[0].health, w.health - 1000.0])
+	w._use_ability(_qa_ability(w, "essence_leech"), f[0])
+	w.set_attack_target(f[1])
+	check(w._channel_left == 0, "REQ-ABL-WARLOCK-DPS-L3", "an order to attack another enemy ends it")
+	w.is_moving_to_target = false
 	hp = f[0].health
 	w._use_ability(_qa_ability(w, "essence_leech"), f[0])
 	w.apply_stun(1.0)
@@ -9243,6 +9257,8 @@ func scenario_abilities_warlock_archer():
 	check(not a._worth_using(dis, f[0]), "REQ-ABL-ARCHER-DPS-L7", "Disengage is kept until an enemy is near")
 	f[0].global_position = spot + Vector2(40, 0)
 	check(a._worth_using(dis, f[0]), "REQ-ABL-ARCHER-DPS-L7", "and used then")
+	f[1].global_position = spot + Vector2(-110, 0)  # further away, and first in the list
+	f[1].get_parent().move_child(f[1], 0)
 	got = _qa_cast(a, "disengage", f[0], [f[0]])
 	await _qa_moved()
 	_qa_check_jump(a, spot)
@@ -9958,7 +9974,7 @@ func scenario_spell_areas_drawn():
 				by_id[ab.id] = ab
 	for id in by_id:
 		var ab = by_id[id]
-		if ab.radius <= 0.0 or not ab.effect_type in [Ability.EffectType.DAMAGE, Ability.EffectType.HEAL] or id in ["fireballs", "icy_wind"]:
+		if ab.radius <= 0.0 or not ab.effect_type in [Ability.EffectType.DAMAGE, Ability.EffectType.HEAL, Ability.EffectType.SLOW, Ability.EffectType.TAUNT] or id in ["fireballs", "icy_wind"]:
 			continue
 		var host := Node2D.new()
 		main.get_units_layer().add_child(host)

@@ -413,7 +413,7 @@ func _is_enemy(n: Node) -> bool:
 func _pick_reach_ability(target: Node, dist: float, may_chase: bool) -> Object:
 	for ab in abilities:
 		if ab.is_ready and dist <= REACH.get(ab.id, 0.0):
-			if ab.id == "bloodlust_leap" and (not may_chase or not _can_jump()):
+			if ab.id == "bloodlust_leap" and (not may_chase or not _can_leap_now(target)):
 				continue
 			if ab.id == "grasping_vines" and not target.is_in_group("enemy_units"):
 				continue
@@ -859,8 +859,9 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 		"disengage":  # REQ-ABL-ARCHER-DPS-L7
 			_hit_all([target], DISENGAGE_HIT * _level_mult())
 			var near := _enemies_within(DISENGAGE_NEAR)
-			if not near.is_empty():
-				_jump_away(near[0].global_position, DISENGAGE_JUMP)
+			if not near.is_empty():  # away from the nearest one
+				var closest: Node = near.reduce(func(a, b): return b if global_position.distance_squared_to(b.global_position) < global_position.distance_squared_to(a.global_position) else a)
+				_jump_away(closest.global_position, DISENGAGE_JUMP)
 			add_timed_buff("untargetable", 0.0, ab.duration)
 		"rain_of_fire":  # REQ-ABL-ARCHER-DPS-L10
 			if is_instance_valid(target):
@@ -1065,15 +1066,31 @@ func _jump_away(from: Vector2, dist: float):
 		var dir := from.direction_to(global_position) if from.distance_to(global_position) > 0.01 else -_last_move_dir
 		_jump(_walkable_step(global_position, dir, dist))
 
-## Bloodlust Leap: lands beside the target, only where the Knight could also have walked.
-func _leap_to(target: Node):
+## Bloodlust Leap lands beside the target, only where the Knight could also have walked. INF: no leap possible.
+func _leap_spot(target: Node) -> Vector2:
 	var spot: Vector2 = target.global_position + target.global_position.direction_to(global_position) * 40.0
 	if target.is_in_group("enemy_buildings") or not _can_jump() or global_position.distance_to(target.global_position) <= 60.0:
-		return
+		return Vector2.INF
 	var map_gen = _get_map_gen()
 	if map_gen == null or (map_gen.is_walkable(map_gen.world_to_tile(spot)) and
 			PathfindingScript.path_reaches(map_gen, PathfindingScript.find_path(map_gen, global_position, spot), spot)):
+		return spot
+	return Vector2.INF
+
+func _leap_to(target: Node):
+	var spot := _leap_spot(target)
+	if spot.is_finite():
 		_jump(spot)
+
+## Looking for a path each frame would be slow, so after a "no" it waits 0.3 s.
+var _leap_retry: float = 0.0
+func _can_leap_now(target: Node) -> bool:
+	if _leap_retry > 0.0:
+		return false
+	if _leap_spot(target).is_finite():
+		return true
+	_leap_retry = 0.3
+	return false
 
 func _jump(to: Vector2):
 	waypoints.clear(); waypoint_index = 0; is_moving_to_target = false
@@ -1253,6 +1270,7 @@ func interrupt_cast():
 
 func _tick_effects(delta: float):
 	_tick_channel(delta)
+	_leap_retry = maxf(0.0, _leap_retry - delta)
 	_star_left -= delta
 	if _star_left <= 0.0:
 		_star_stacks = 0
@@ -1586,6 +1604,8 @@ func set_attack_target(target: Node):
 	if is_instance_valid(target):
 		current_target = target
 		_ordered_target = target
+		if target != _channel_target:  # an order ends Essence Leech
+			_channel_left = 0
 		_ordered_move = false
 		waypoints.clear(); waypoint_index = 0
 		_engage(target, true)
