@@ -523,7 +523,7 @@ func _pick_damage_ability(target: Node) -> Object:
 func _worth_using(ab: Object, target: Node) -> bool:
 	var unit: bool = is_instance_valid(target) and target.is_in_group("enemy_units")
 	match ab.id:
-		"haunting_terror": return unit
+		"haunting_terror", "solar_brand", "shadow_rift", "paralytic_toxin": return unit  # nothing to do to a building
 		"dark_matter": return unit and target.dark_matter.is_empty()
 		"barbed_arrow": return unit and target.barbs.size() < BARB_STACKS
 		"disengage": return not _enemies_within(DISENGAGE_NEAR).is_empty()
@@ -565,7 +565,7 @@ func _use_ability(ab: Object, primary_target: Node):
 				if is_instance_valid(primary_target):
 					combat_manager.resolve_percent_attack(self, primary_target, ab.base_value)
 			elif ab.radius > 0:
-				_aoe_damage(primary_target.global_position if is_instance_valid(primary_target) else global_position, ab.radius, val)
+				_hit_all(_with_building(_enemies_near(primary_target.global_position if is_instance_valid(primary_target) else global_position, ab.radius), primary_target), val)
 			else:
 				if is_instance_valid(primary_target):
 					_hit(primary_target, val, crit_bonus + 0.05)
@@ -728,6 +728,8 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 			for e in _enemies_in_front(target, ab.radius):
 				e.apply_stun(ab.duration)
 				_hit(e, val, crit_bonus)
+			if is_instance_valid(target) and target.is_in_group("enemy_buildings"):
+				_hit(target, val, crit_bonus)
 		"purify_soul":  # REQ-ABL-PALADIN-HEALER-L3
 			if is_instance_valid(target):
 				if target is Champion:
@@ -772,11 +774,11 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 				foes.sort_custom(func(a, b): return a.global_position.distance_squared_to(target.global_position) < b.global_position.distance_squared_to(target.global_position))
 				_hit_all([target] + foes.slice(0, 2), val)
 		"icy_wind":  # REQ-ABL-MAGE-DPS-L7
-			_hit_all(_enemies_in_front(target, ab.radius), val, func(e): e.apply_slow(SHORT_SLOW, ab.duration))
+			_hit_all(_with_building(_enemies_in_front(target, ab.radius), target), val, func(e): e.apply_slow(SHORT_SLOW, ab.duration))
 		"sundering_strike":  # REQ-ABL-KNIGHT-DPS-L1
 			_hit_all([target], val, func(e): e.mark("sunder", 0.10, ab.duration))
 		"whirlwind_arc", "thousand_cuts":  # REQ-ABL-KNIGHT-DPS-L3, REQ-ABL-ROGUE-DPS-L10: around the champion
-			_hit_all(_enemies_within(ab.radius), val)
+			_hit_all(_with_building(_enemies_within(ab.radius), target), val)
 		"bloodlust_leap":  # REQ-ABL-KNIGHT-DPS-L5
 			if is_instance_valid(target):
 				_leap_to(target)
@@ -798,7 +800,7 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 			_hit_all(_with_building(_enemies_in_line(target, SPEAR_LENGTH, 24.0), target), val)
 		"radiant_blast":  # REQ-ABL-PALADIN-DPS-L5
 			if is_instance_valid(target):
-				_hit_all(_enemies_near(target.global_position, ab.radius), val, func(e): e.knock_back(global_position, BLAST_PUSH))
+				_hit_all(_with_building(_enemies_near(target.global_position, ab.radius), target), val, func(e): e.knock_back(global_position, BLAST_PUSH))
 		"searing_chains":  # REQ-ABL-PALADIN-DPS-L7
 			if is_instance_valid(target) and target.is_in_group("enemy_units"):
 				target.apply_root(ab.duration)
@@ -807,7 +809,7 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 				_hit_all([target], val)
 		"daybreak":  # REQ-ABL-PALADIN-DPS-L10
 			if is_instance_valid(target):
-				var dealt := _hit_all(_enemies_near(target.global_position, ab.radius), val)
+				var dealt := _hit_all(_with_building(_enemies_near(target.global_position, ab.radius), target), val)
 				if dealt > 0.0:
 					combat_manager.resolve_heal(null, self, dealt * 0.20)
 		"dark_matter":  # REQ-ABL-PRIEST-DPS-L7
@@ -862,7 +864,7 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 			add_timed_buff("untargetable", 0.0, ab.duration)
 		"rain_of_fire":  # REQ-ABL-ARCHER-DPS-L10
 			if is_instance_valid(target):
-				_hit_all(_enemies_near(target.global_position, ab.radius), val, func(e): e.mark("weak", 0.20, ab.duration))
+				_hit_all(_with_building(_enemies_near(target.global_position, ab.radius), target), val, func(e): e.mark("weak", 0.20, ab.duration))
 		"phase_strike":  # REQ-ABL-ROGUE-DPS-L1
 			var crits: Array = buffs.filter(func(b): return b.type == "crit")
 			if crits.size() >= 3:  # full: the oldest one starts again
@@ -1109,12 +1111,6 @@ func armor_points() -> float:
 func healing_done_mult() -> float:
 	return 1.0 + _best_buff("healing")
 
-func _aoe_damage(center: Vector2, radius: float, damage: float):
-	for enemy in get_tree().get_nodes_in_group("enemy_units"):
-		if not is_instance_valid(enemy): continue
-		if enemy.global_position.distance_to(center) <= radius:
-			_hit(enemy, damage, crit_bonus)
-
 func _aoe_heal(center: Vector2, radius: float, amount: float):
 	for ally in get_tree().get_nodes_in_group("player_units"):
 		if not is_instance_valid(ally): continue
@@ -1136,7 +1132,7 @@ func _grave_in_reach() -> Node:
 
 func _attempt_revive():
 	for grave in get_tree().get_nodes_in_group("graves"):
-		if not is_instance_valid(grave): continue
+		if not is_instance_valid(grave) or grave.is_queued_for_deletion(): continue  # another Priest just revived it
 		if grave.global_position.distance_to(global_position) < 300:
 			var ce = grave.get_meta("champ_class_enum") if grave.has_meta("champ_class_enum") else -1
 			var sname = grave.get_meta("saved_name") if grave.has_meta("saved_name") else "Champion"
@@ -1361,7 +1357,7 @@ func take_damage(amount: float, attacker):
 			attacker.apply_slow(_best_buff("thorns"), 3.0)
 			attacker.apply_attack_slow(_best_buff("thorns"), 3.0)
 		if has_buff("burn_attackers"):
-			attacker.apply_bleed(_best_buff("burn_attackers"), 3.0, 1, self)
+			attacker.apply_aegis_burn(_best_buff("burn_attackers"), 3, self)
 	if is_reflecting > 0 and attacker != null and is_instance_valid(attacker):
 		var reflected = amount * is_reflecting  # also what a shield absorbed
 		if attacker.has_method("take_damage"):

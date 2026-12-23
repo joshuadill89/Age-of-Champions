@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -8812,8 +8812,17 @@ func scenario_abilities_tank_shields():
 	p.take_damage(100.0, g)
 	check(p.health == 1000.0 and absf(sum.call(p) - 100.0) < 0.01 and absf(100000.0 - g.health - 20.0) < 0.05, "REQ-ABL-PALADIN-TANK-L3", "the Aegis absorbs 200 and still reflects (%.0f left)" % sum.call(p))
 	var gh: float = g.health
-	await wait_game_since(gm.game_time, 3.4)
+	for i in 14:
+		g._tick_status_effects(0.25)
 	check(absf(gh - g.health - 23.1) < 0.2, "REQ-ABL-PALADIN-TANK-L3", "the attacker burns (-%.0f in 3 s)" % (gh - g.health))
+	p.is_reflecting = 0.0
+	for i in 3:
+		p.take_damage(1.0, g)
+	gh = g.health
+	for i in 14:
+		g._tick_status_effects(0.25)
+	check(absf(gh - g.health - 23.1) < 0.2, "REQ-ABL-PALADIN-TANK-L3", "three hits make one burn (-%.0f)" % (gh - g.health))
+	p.is_reflecting = 0.2
 	for i in 7:
 		p._tick_effects(0.5)
 	check(p.shields.is_empty() and absf(p.is_reflecting - 0.2) < 0.001 and not p.has_buff("burn_attackers"), "REQ-ABL-PALADIN-TANK-L3", "after 3 s the shield is gone; the aura still reflects")
@@ -8845,6 +8854,12 @@ func scenario_abilities_tank_shields():
 	t._use_ability(_qa_ability(t, "canopy_shield_bash"), g)
 	var stunned: Array = foes.keys().filter(func(w): return foes[w].is_stunned)
 	check(g.is_stunned and stunned == ["ahead", "ahead, to the side"] and foes["ahead"].stun_timer == 4.0, "REQ-ABL-TREANT-TANK-L7", "Canopy Shield Bash stuns the target and those %s" % [stunned])
+	var hut: Node = get_tree().get_nodes_in_group("enemy_buildings")[0]
+	var hut0: float = hut.health
+	for i in 10:  # an attack can miss
+		if hut.health == hut0:
+			t._use_ability(_qa_ability(t, "canopy_shield_bash"), hut)
+	check(hut.health < hut0, "REQ-ABL-TREANT-TANK-L7", "Canopy Shield Bash also damages a building it is used on")
 	for x in [t, g] + foes.values():
 		x.queue_free()
 	gm.update_population(-3)
@@ -8915,6 +8930,22 @@ func scenario_abilities_healer_shields():
 	var back := await wait_until(func(): return get_tree().get_nodes_in_group("champions").any(func(c): return c.unit_name == "QA Fallen"), 3.0)
 	check(back and not reb.is_ready, "REQ-ABL-PRIEST-HEALER-L10", "and cast when a champion is dead, with nobody hurt")
 	p.set_process(false)
+	# Two Priests at once, two graves: two different champions come back.
+	for c in get_tree().get_nodes_in_group("champions"):  # room under the population cap
+		if c != p:
+			c.queue_free()
+			gm.update_population(-1)
+	await frames(2)
+	for n in ["QA One", "QA Two"]:
+		var gr := Champion.make_grave(C.ROGUE, n)
+		main.get_units_layer().add_child(gr)
+		gr.global_position = spot + Vector2(0, 80)
+	p._attempt_revive()
+	p._attempt_revive()
+	await frames(3)
+	var names: Array = get_tree().get_nodes_in_group("champions").map(func(c): return c.unit_name).filter(func(n): return n in ["QA One", "QA Two"])
+	names.sort()
+	check(names == ["QA One", "QA Two"], "REQ-ABL-PRIEST-HEALER-L10", "two casts in one frame revive two champions (%s)" % [names])
 	for c in get_tree().get_nodes_in_group("champions"):
 		c.queue_free()
 		gm.update_population(-1)
@@ -8987,6 +9018,33 @@ func _qa_done(units: Array, champions: int):
 
 func _qa_near(got: Array, want: Array) -> bool:
 	return got.size() == want.size() and range(got.size()).all(func(i): return absf(got[i] - want[i]) <= 0.2)
+
+func scenario_abilities_on_buildings():
+	## D-064 (#275): a damage ability used on a building damages it, or is kept for enemy units.
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	gm.combat_manager.even_rolls = true
+	var hut: Node = get_tree().get_nodes_in_group("enemy_buildings")[0]
+	hut.max_health = 1.0e6; hut.health = 1.0e6
+	var idle: Array = []
+	for row in [[C.MAGE, "DPS"], [C.KNIGHT, "Tank"], [C.KNIGHT, "DPS"], [C.PALADIN, "Tank"], [C.PALADIN, "DPS"], [C.PRIEST, "DPS"], [C.WARLOCK, "DPS"],
+			[C.ARCHER, "DPS"], [C.ROGUE, "DPS"], [C.TREANT, "Tank"], [C.TREANT, "DPS"]]:
+		var c = await _qa_ability_champion(spot, row[0], row[1])
+		for ab in c.abilities:
+			for other in c.abilities:
+				other.is_ready = other == ab
+			if c._pick_damage_ability(hut) != ab or ab.target_type in [Ability.TargetType.SELF, Ability.TargetType.CIRCLE_ALLY]:
+				continue  # kept for units, or it helps the champion itself
+			var hp: float = hut.health
+			c._use_ability(ab, hut)
+			if hut.health >= hp:
+				idle.append(ab.id)
+		c.queue_free()
+		gm.update_population(-1)
+		await frames(2)
+	check(idle.is_empty(), "D-064", "every damage ability used on a building damages it (not: %s)" % ", ".join(idle))
+	gm.combat_manager.even_rolls = false
+	town_center().set_process(true)
 
 func scenario_abilities_mage_knight():
 	## The Mage's and the DPS Knight's abilities (#275, D-064). Amounts are at level 10: 1.54 times the base.

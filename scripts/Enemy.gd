@@ -175,6 +175,8 @@ func _process(delta):
 	if state == State.DEAD:
 		return
 	_tick_status_effects(delta)
+	if state == State.DEAD:  # a burn killed it
+		return
 	_ai_tick(delta)
 	_update_movement(delta)
 	_update_visuals()
@@ -444,6 +446,30 @@ func interrupt_cast():
 	if damage_type == "Magic":
 		attack_timer = 1.0 / (base_attack_speed * attack_speed_mult())
 
+## Solar Aegis: burns once a second. Another hit on the Aegis starts it again instead of adding a second burn.
+var _burn_ticks: int = 0
+var _burn_next: float = 0.0
+var _burn_damage: float = 0.0
+var _burn_source: int = 0
+func apply_aegis_burn(damage: float, seconds: int, source: Node):
+	if _burn_ticks <= 0:
+		_burn_next = 1.0
+	_burn_ticks = seconds
+	_burn_damage = damage
+	_burn_source = source.get_instance_id()
+
+func _tick_burn(delta: float):
+	if _burn_ticks <= 0 or state == State.DEAD:
+		return
+	_burn_next -= delta
+	if _burn_next > 0.0:
+		return
+	_burn_next += 1.0
+	_burn_ticks -= 1
+	take_damage(_burn_damage, null)
+	if state == State.DEAD and combat_manager and is_instance_id_valid(_burn_source):
+		combat_manager.resolve_kill_xp(instance_from_id(_burn_source), self)
+
 ## Sapping Thorns: attacks more slowly for a while.
 func apply_attack_slow(amount: float, duration: float):
 	_attack_slow = amount
@@ -521,6 +547,7 @@ func _tick_status_effects(delta: float):
 		if root_timer <= 0: is_rooted = false
 	_blind_timer = maxf(0.0, _blind_timer - delta)
 	_attack_slow_timer = maxf(0.0, _attack_slow_timer - delta)
+	_tick_burn(delta)
 	_tick_marks(delta)
 	if slow_timer > 0:
 		slow_timer -= delta

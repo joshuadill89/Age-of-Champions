@@ -95,7 +95,7 @@ func resolve_percent_attack(attacker: Node, target: Node, fraction: float) -> fl
 		return 0.0
 	var target_pos: Vector2 = target.global_position
 	var shown := _can_see(target)
-	if randf() < BASE_MISS_CHANCE:
+	if not even_rolls and randf() < BASE_MISS_CHANCE:
 		if shown: _spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
 		return 0.0
 	var damage: float = target.health * fraction

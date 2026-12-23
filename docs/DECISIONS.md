@@ -300,7 +300,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Release 2, not specified by the owner, starting values to tune:**
   - Kinetic Redirection: for 6 s each hit gives a shield worth 30% of it; the shield lasts 8 s.
   - Pummel makes an enemy with magic attacks start its attack again; others only take the damage.
-  - Solar Aegis: absorbs 20% of max health, reflects 20%, and attackers burn for 5 damage a second (plus 6% per level) for 3 s.
+  - Solar Aegis: absorbs 20% of max health, reflects 20%, and attackers burn for 5 damage a second (plus 6% per level) for 3 s; another hit starts the 3 s again instead of adding a second burn.
   - Sapping Thorns: reflects 20%; attackers move and attack 30% slower for 3 s.
   - Canopy Shield Bash: "in front" is a quarter circle of 160 px towards the target.
   - Shield of Grace and Celestial Barrier: when damage breaks the shield, half of its size heals. Shields and the Seed go to champions only.
@@ -310,6 +310,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Soothing Pollen now heals its old amount (10, plus 6% per level) every second for 6 s, and Earth's Respiration its old amount in each of 4 pulses.
 - **Release 3:** the 34 damage abilities that partly worked. Open: whether the player aims Lightning Storm; until then it lands where it hits the most enemies in reach.
 - **Release 3, not specified by the owner, starting values to tune** (damage at level 1, plus 6% per level):
+  - Area attacks also damage the building they are used on; before, most did nothing to buildings. Solar Brand, Shadow Rift, Barbed Arrow, Dark Matter, Paralytic Toxin and Haunting Terror are kept for enemy units.
   - Mage: Protective Shield lasts 8 s. Icy Wind reaches 150 px in a quarter circle and slows by 40% for 3 s.
   - Knight: Sundering Strike takes 10 percentage points of armor, not adding up. Bloodlust Leap starts from up to 180 px, hits within 80 px and slows by 40% for 2 s; a Knight on Hold doesn't leap.
   - Paladin: the third Solar Brand within 6 s explodes for twice its burn (30) within 90 px. Sun-Spear is 200 px long and 48 px wide. Radiant Blast pushes 60 px. Searing Chains burn for 20 a second and no longer hit at once.
