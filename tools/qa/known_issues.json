@@ -12,6 +12,18 @@
       "req": "REQ-CMB-05",
       "msg_contains": "swings are spaced by its attack interval",
       "issue": "#212"
+    },
+    {
+      "scenario": "spell_areas_drawn",
+      "req": "REQ-ARCH-02",
+      "msg_contains": "is drawn over the fog",
+      "issue": "#277"
+    },
+    {
+      "scenario": "spell_areas_drawn",
+      "req": "D-060",
+      "msg_contains": "nova_of_life",
+      "issue": "#278"
     }
   ],
   "script_errors": []
