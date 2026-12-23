@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -8468,7 +8468,7 @@ func scenario_ability_rules():
 	var spot := walkable_spot(tc.global_position, 140, 300)
 	for cfg in [[Champion.ChampionClass.MAGE, "DPS", "fireblast"], [Champion.ChampionClass.ROGUE, "DPS", "phase_strike"],
 			[Champion.ChampionClass.KNIGHT, "Tank", "pummel"], [Champion.ChampionClass.PALADIN, "Tank", "hammer_of_dawn"],
-			[Champion.ChampionClass.PALADIN, "DPS", "searing_chains"], [Champion.ChampionClass.ARCHER, "DPS", "volley_thorns"],
+			[Champion.ChampionClass.PALADIN, "DPS", "sun_spear"], [Champion.ChampionClass.ARCHER, "DPS", "volley_thorns"],
 			[Champion.ChampionClass.WARLOCK, "DPS", "essence_leech"], [Champion.ChampionClass.TREANT, "DPS", "grasping_vines"],
 			[Champion.ChampionClass.TREANT, "Tank", "canopy_shield_bash"], [Champion.ChampionClass.TREANT, "DPS", "timber_fall"],
 			[Champion.ChampionClass.KNIGHT, "DPS", "whirlwind_arc"]]:
@@ -8570,10 +8570,11 @@ func scenario_dot_kill_xp():
 		await frames(2)
 		var hp0: float = g.health
 		c._use_ability(ab, g)
+		var cast_xp: float = c.role_xp["DPS"]  # Void Bolt also hits at once, which pays its XP
 		var t0: float = gm.game_time
 		await wait_game_since(t0, ab.duration + 0.5)
-		check(g.health < hp0 and c.role_xp["DPS"] == 0.0, "D-056",
-			"%s: the ticks pay nothing (%.0f damage, %.0f XP)" % [ab.display_name, hp0 - g.health, c.role_xp["DPS"]])
+		check(g.health < hp0 and c.role_xp["DPS"] == cast_xp, "D-056",
+			"%s: the ticks pay nothing (%.0f damage, %.0f XP)" % [ab.display_name, hp0 - g.health, c.role_xp["DPS"] - cast_xp])
 		g.queue_free()
 		# A rat dies on the first tick, a goblin on the second.
 		for type in [Enemy.EnemyType.GIANT_RAT, Enemy.EnemyType.GOBLIN]:
@@ -8581,9 +8582,12 @@ func scenario_dot_kill_xp():
 			var e = _qa_rat(spot + Vector2(50, 10)) if rat else _qa_dummy_goblin(spot + Vector2(50, 10))
 			e.set_process(false)  # a target dummy
 			await frames(2)
-			var xp0: float = c.role_xp["DPS"]
+			e.health = 100000.0
 			c._use_ability(ab, e)
-			if not rat:
+			var xp0: float = c.role_xp["DPS"]
+			if rat:
+				e.health = 1.0
+			else:
 				await wait_until(func(): return e.health < 100000.0, 5.0)
 				e.health = 1.0
 			var died := [false]
@@ -8889,7 +8893,7 @@ func scenario_abilities_healer_shields():
 	ally.health = 100.0
 	p._use_ability(_qa_ability(p, "halo_serenity"), ally)
 	check(absf(first - 84.7 * 1.3) < 0.2 and absf(ally.health - 100.0 - 84.7) < 0.2, "REQ-ABL-PRIEST-HEALER-L1", "the bonus goes to the next heal ability, once (%.0f, then %.0f)" % [first, ally.health - 100.0])
-	await wait(0.5)
+	await _qa_moved()
 	check(g.global_position.x > spot.x + 80.0 and far.global_position.is_equal_approx(spot + Vector2(260, 0)), "REQ-ABL-PRIEST-HEALER-L7", "Halo of Serenity pushes an enemy 60 -> %.0f px away; one out of reach stays" % (g.global_position.x - spot.x))
 	check(gm.map_generator.is_walkable(gm.map_generator.world_to_tile(g.global_position)), "REQ-ABL-PRIEST-HEALER-L7", "onto walkable ground")
 	p._use_ability(_qa_ability(p, "star_mend"), ally)
@@ -8957,6 +8961,317 @@ func scenario_abilities_heals():
 		x.queue_free()
 	gm.update_population(-3)
 	town_center().set_process(true)
+
+## Damage `c`'s ability does to each of `foes` (no misses or crits), with each foe's armor taken out of it.
+func _qa_cast(c: Node, id: String, target: Node, foes: Array) -> Array:
+	var before: Array = foes.map(func(e): return e.health)
+	c._use_ability(_qa_ability(c, id), target)
+	var out: Array = []
+	for i in foes.size():
+		out.append(snappedf((before[i] - foes[i].health) / _qa_through(c, foes[i]), 0.1))
+	return out
+
+## Share of `c`'s damage that gets through the armor of `e`.
+func _qa_through(c: Node, e: Node) -> float:
+	return gm.combat_manager._apply_armor(1.0, c, e)
+
+func _qa_foes(spot: Vector2, at: Array) -> Array:
+	return at.map(func(p): return _qa_dummy_goblin(spot + p))
+
+func _qa_done(units: Array, champions: int):
+	for x in units:
+		if is_instance_valid(x):
+			x.queue_free()
+	gm.update_population(-champions)
+	await frames(3)
+
+func _qa_near(got: Array, want: Array) -> bool:
+	return got.size() == want.size() and range(got.size()).all(func(i): return absf(got[i] - want[i]) <= 0.2)
+
+func scenario_abilities_mage_knight():
+	## The Mage's and the DPS Knight's abilities (#275, D-064). Amounts are at level 10: 1.54 times the base.
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	gm.combat_manager.even_rolls = true
+	var m = await _qa_ability_champion(spot, C.MAGE, "DPS")
+	m.max_health = 1000.0
+	var f := _qa_foes(spot, [Vector2(60, 0), Vector2(80, 10), Vector2(100, -10), Vector2(140, 20), Vector2(-60, 0)])
+	m._use_ability(_qa_ability(m, "protective_shield"), f[0])
+	check(m.shields.size() == 1 and absf(m.shields[0].amount - 300.0) < 0.01, "REQ-ABL-MAGE-DPS-L3", "Protective Shield absorbs 30% of max health")
+	var got := _qa_cast(m, "fireballs", f[0], f)
+	check(_qa_near(got, [84.7, 84.7, 84.7, 0, 0]), "REQ-ABL-MAGE-DPS-L5", "Fireballs hit the target and the 2 nearest to it (%s)" % [got])
+	got = _qa_cast(m, "icy_wind", f[0], f)
+	check(_qa_near(got, [61.6, 61.6, 61.6, 61.6, 0]) and absf(f[3].slow_mult - 0.6) < 0.001 and f[4].slow_mult == 1.0, "REQ-ABL-MAGE-DPS-L7", "Icy Wind hits and slows those in front, not behind (%s)" % [got])
+	var crowd := _qa_foes(spot, [Vector2(-125, 0), Vector2(-130, 20), Vector2(-135, -20), Vector2(-140, 0), Vector2(-120, 10), Vector2(-150, 5)])
+	f[4].global_position = spot + Vector2(-130, 0)
+	got = _qa_cast(m, "lightning_storm", f[0], crowd)
+	check(got.all(func(d): return absf(d - 92.4) < 0.2), "REQ-ABL-MAGE-DPS-L10", "Lightning Storm lands where the most enemies are (%s)" % [got])
+	await _qa_done([m] + crowd, 1)
+
+	var k = await _qa_ability_champion(spot, C.KNIGHT, "DPS")
+	for e in f:
+		e.armor_type = "Plate"; e.slow_mult = 1.0
+	var through := _qa_through(k, f[0])
+	got = _qa_cast(k, "sundering_strike", f[0], [f[0]])
+	check(absf(through - 0.7) < 0.001 and absf(_qa_through(k, f[0]) - 0.8) < 0.001, "REQ-ABL-KNIGHT-DPS-L1", "Sundering Strike: 30%% armor becomes %.0f%%" % (100.0 - _qa_through(k, f[0]) * 100.0))
+	f[0]._tick_status_effects(5.1)
+	check(absf(_qa_through(k, f[0]) - 0.7) < 0.001, "REQ-ABL-KNIGHT-DPS-L1", "for 5 s")
+	f[4].global_position = spot + Vector2(-60, 0)
+	got = _qa_cast(k, "whirlwind_arc", f[0], f)
+	check(_qa_near(got, [61.6, 61.6, 0, 0, 61.6]), "REQ-ABL-KNIGHT-DPS-L3", "Whirlwind Arc hits all around the Knight, also behind (%s)" % [got])
+	f[1].max_health = 1000.0
+	f[1].health = 310.0
+	var whole := _qa_cast(k, "cull_the_weak", f[1], [f[1]])
+	f[1].health = 290.0
+	var weak := _qa_cast(k, "cull_the_weak", f[1], [f[1]])
+	check(_qa_near(whole + weak, [107.8, 215.6]), "REQ-ABL-KNIGHT-DPS-L7", "Cull the Weak: %.0f, below 30%% health %.0f" % [whole[0], weak[0]])
+	k._use_ability(_qa_ability(k, "avatar_of_war"), f[0])
+	check(absf(k.attack_speed_mult - 1.25) < 0.001, "REQ-ABL-KNIGHT-DPS-L10", "Avatar of War: +25% attack speed at level 10")
+	# The leap: from out of reach, by itself.
+	for ab in k.abilities:
+		ab.is_ready = ab.id == "bloodlust_leap"
+		ab.current_cooldown = 0.0 if ab.is_ready else 60.0
+	await _qa_done(f.slice(1), 0)
+	f[0].global_position = spot + Vector2(150, 0)
+	check(k._pick_reach_ability(f[0], 150.0, false) == null, "REQ-ABL-KNIGHT-DPS-L5", "a Knight that may not chase doesn't leap")
+	var hp: float = f[0].health
+	k._engage(f[0], true)
+	await _qa_moved()
+	var d: float = k.global_position.distance_to(f[0].global_position)
+	check(f[0].health < hp and absf(f[0].slow_mult - 0.6) < 0.001, "REQ-ABL-KNIGHT-DPS-L5", "Bloodlust Leap hits and slows from 150 px")
+	check(d <= 45.0 or not gm.map_generator.is_walkable(gm.map_generator.world_to_tile(spot + Vector2(110, 0))), "REQ-ABL-KNIGHT-DPS-L5", "and lands beside the target (%.0f px)" % d)
+	gm.combat_manager.even_rolls = false
+	await _qa_done([k, f[0]], 1)
+	town_center().set_process(true)
+
+func scenario_abilities_paladin_priest():
+	## The DPS Paladin's and DPS Priest's abilities (#275, D-064).
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	gm.combat_manager.even_rolls = true
+	var p = await _qa_ability_champion(spot, C.PALADIN, "DPS")
+	var f := _qa_foes(spot, [Vector2(60, 0), Vector2(110, 0), Vector2(180, 10), Vector2(60, 70), Vector2(-50, 0)])
+	var got := _qa_cast(p, "solar_brand", f[0], f)
+	got += _qa_cast(p, "solar_brand", f[0], f)
+	check(got.all(func(x): return x == 0.0), "REQ-ABL-PALADIN-DPS-L1", "two Solar Brands only burn")
+	got = _qa_cast(p, "solar_brand", f[0], f)
+	check(_qa_near(got, [46.2, 46.2, 0, 46.2, 0]) and f[0].mark_value("brand") == 0.0, "REQ-ABL-PALADIN-DPS-L1", "the third one explodes (%s)" % [got])
+	got = _qa_cast(p, "sun_spear", f[0], f)
+	check(_qa_near(got, [84.7, 84.7, 84.7, 0, 0]), "REQ-ABL-PALADIN-DPS-L3", "Sun-Spear goes through a line (%s)" % [got])
+	p.max_health = 100000.0; p.health = 1000.0
+	var hp: Array = f.map(func(e): return e.health)
+	got = _qa_cast(p, "daybreak", f[0], f)
+	var dealt := 0.0
+	for i in f.size():
+		dealt += hp[i] - f[i].health
+	check(got.all(func(x): return absf(x - 138.6) < 0.2) and absf(p.health - 1000.0 - dealt * 0.20) < 0.2, "REQ-ABL-PALADIN-DPS-L10", "Daybreak: 20%% of %.0f damage heals %.0f" % [dealt, p.health - 1000.0])
+	await wait_game_since(gm.game_time, 3.5)  # the burns end
+	hp = [f[0].health]
+	p._use_ability(_qa_ability(p, "searing_chains"), f[0])
+	check(f[0].is_rooted and f[0].root_timer == 4.0, "REQ-ABL-PALADIN-DPS-L7", "Searing Chains hold the target for 4 s")
+	await wait_game_since(gm.game_time, 4.5)
+	check(absf(hp[0] - f[0].health - 123.2) < 0.5, "REQ-ABL-PALADIN-DPS-L7", "and burn it for %.0f over that time" % (hp[0] - f[0].health))
+	got = _qa_cast(p, "radiant_blast", f[0], f)
+	await _qa_moved()
+	check(_qa_near(got, [77.0, 77.0, 77.0, 77.0, 77.0]), "REQ-ABL-PALADIN-DPS-L5", "Radiant Blast hits around the target (%s)" % [got])
+	var pushed: float = f[0].global_position.distance_to(spot)
+	check(pushed > 80.0 or not gm.map_generator.is_walkable(gm.map_generator.world_to_tile(spot + Vector2(80, 0))), "REQ-ABL-PALADIN-DPS-L5", "and pushes enemies away (60 -> %.0f px)" % pushed)
+	await _qa_done([p] + f, 1)
+
+	var r = await _qa_ability_champion(spot, C.PRIEST, "DPS")
+	f = _qa_foes(spot, [Vector2(60, 0), Vector2(110, 0), Vector2(60, 100), Vector2(-120, 0)])
+	var rest := f.slice(1)
+	got = _qa_cast(r, "dark_matter", f[0], f)
+	check(got.all(func(x): return x == 0.0) and not r._worth_using(_qa_ability(r, "dark_matter"), f[0]), "REQ-ABL-PRIEST-DPS-L7", "Dark Matter waits, and isn't cast twice on one enemy")
+	hp = rest.map(func(e): return e.health)
+	f[0].health = 1.0
+	f[0].take_damage(5.0, null)
+	got = range(3).map(func(i): return snappedf((hp[i] - rest[i].health) / _qa_through(r, rest[i]), 0.1))
+	check(_qa_near(got, [100.1, 100.1, 0]), "REQ-ABL-PRIEST-DPS-L7", "it explodes when the target dies (%s)" % [got])
+	r._use_ability(_qa_ability(r, "dark_matter"), rest[0])
+	rest[0]._tick_status_effects(10.1)
+	check(rest[0].dark_matter.is_empty(), "REQ-ABL-PRIEST-DPS-L7", "it fades after 10 s")
+	var caster: Node = rest[0]
+	caster.damage_type = "Magic"
+	r.max_health = 100000.0; r.health = 100000.0
+	got = _qa_cast(r, "supernova", caster, [caster])
+	caster.current_target = r; caster.state = Enemy.State.ATTACK; caster.attack_range = 300.0
+	for i in 4:
+		caster._attack_tick(1.0)
+	check(_qa_near(got, [184.8]) and r.health == 100000.0, "REQ-ABL-PRIEST-DPS-L10", "Supernova: an enemy with magic attacks can't attack")
+	caster._tick_status_effects(5.1)
+	for i in 4:
+		caster._attack_tick(1.0)
+	check(r.health < 100000.0, "REQ-ABL-PRIEST-DPS-L10", "for 5 s")
+	gm.combat_manager.even_rolls = false
+	await _qa_done([r] + rest, 1)
+	town_center().set_process(true)
+
+func scenario_abilities_warlock_archer():
+	## The Warlock's and the Archer's abilities (#275, D-064).
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	gm.combat_manager.even_rolls = true
+	var w = await _qa_ability_champion(spot, C.WARLOCK, "DPS")
+	w.max_health = 10000.0; w.health = 1000.0
+	var f := _qa_foes(spot, [Vector2(60, 0), Vector2(130, 0), Vector2(-120, 0)])
+	var got := _qa_cast(w, "void_bolt", f[0], f)
+	check(_qa_near(got, [38.5, 0, 0]), "REQ-ABL-WARLOCK-DPS-L1", "Void Bolt hits at once (%s)" % [got])
+	var hp: float = f[0].health
+	await wait_game_since(gm.game_time, 3.5)
+	check(absf(hp - f[0].health - 115.5) < 0.5, "REQ-ABL-WARLOCK-DPS-L1", "and burns on for 3 s (%.0f)" % (hp - f[0].health))
+	var bolt = _qa_ability(w, "void_bolt")
+	w._use_ability(_qa_ability(w, "haunting_terror"), f[0])
+	check(f[0].is_fearing and bolt.is_ready, "REQ-ABL-WARLOCK-DPS-L7", "Haunting Terror makes the target flee and Void Bolt ready")
+	f[0].is_fearing = false
+	var t := _qa_through(w, f[0])
+	hp = f[0].health
+	w._use_ability(_qa_ability(w, "essence_leech"), f[0])
+	w._do_attack(f[0])
+	check(bolt.is_ready, "REQ-ABL-WARLOCK-DPS-L3", "Essence Leech: the Warlock does nothing else meanwhile")
+	for i in 45:
+		w._tick_effects(0.1)
+	check(absf(hp - f[0].health - 4 * 23.1 * t) < 0.3 and absf(w.health - 1000.0 - (hp - f[0].health) * 0.5) < 0.3, "REQ-ABL-WARLOCK-DPS-L3", "4 hits (%.0f), half of it heals (%.0f)" % [hp - f[0].health, w.health - 1000.0])
+	hp = f[0].health
+	w._use_ability(_qa_ability(w, "essence_leech"), f[0])
+	w.apply_stun(1.0)
+	for i in 45:
+		w._tick_effects(0.1)
+	check(absf(hp - f[0].health - 23.1 * t) < 0.2, "REQ-ABL-WARLOCK-DPS-L3", "a stun ends it")
+	hp = f[0].health
+	var far: float = f[2].health
+	w._use_ability(_qa_ability(w, "shadow_rift"), f[0])
+	await wait_game_since(gm.game_time, 0.2)
+	check(absf(f[1].slow_mult - 0.6) < 0.001 and f[2].slow_mult == 1.0, "REQ-ABL-WARLOCK-DPS-L5", "Shadow Rift slows those inside")
+	await wait_game_since(gm.game_time, 5.0)
+	check(absf(hp - f[0].health - 5 * 23.1 * t) < 0.5 and f[2].health == far, "REQ-ABL-WARLOCK-DPS-L5", "and hurts them for 5 s (%.0f)" % (hp - f[0].health))
+	await _qa_done([w] + f, 1)
+
+	var a = await _qa_ability_champion(spot, C.ARCHER, "DPS")
+	var b = await _qa_ability_champion(spot + Vector2(0, 40), C.ARCHER, "DPS")
+	f = _qa_foes(spot, [Vector2(150, 0), Vector2(190, 0), Vector2(-120, 60)])
+	for e in f:
+		e.armor_type = "Plate"
+	for row in [[10, 0.85], [3, 0.79]]:
+		a.role_levels["DPS"] = row[0]
+		hp = f[0].health
+		a._use_ability(_qa_ability(a, "piercing_shot"), f[0])
+		var amount: float = 40.0 * (1.0 + (row[0] - 1) * 0.06)
+		check(absf((hp - f[0].health) / amount - row[1]) < 0.001, "REQ-ABL-ARCHER-DPS-L1", "level %d: %.0f%% gets through 30%% armor" % [row[0], (hp - f[0].health) / amount * 100.0])
+	a.role_levels["DPS"] = 10
+	check(absf(_qa_through(a, f[0]) - 0.7) < 0.001, "REQ-ABL-ARCHER-DPS-L1", "other hits don't ignore armor")
+	var barb = _qa_ability(a, "barbed_arrow")
+	for i in 3:
+		[a, b][i % 2]._use_ability(barb, f[0])
+	check(f[0].barbs.size() == 3 and not a._worth_using(barb, f[0]) and a._worth_using(barb, f[1]), "REQ-ABL-ARCHER-DPS-L3", "Barbed Arrow: 3 bleeds at most, from two Archers together")
+	b._use_ability(barb, f[0])
+	hp = f[0].health
+	await wait_game_since(gm.game_time, 1.4)
+	check(absf(hp - f[0].health - 3 * 18.48) < 0.5, "REQ-ABL-ARCHER-DPS-L3", "a fourth adds nothing (%.0f a second)" % (hp - f[0].health))
+	f[0]._tick_status_effects(10.1)
+	check(f[0].barbs.is_empty(), "REQ-ABL-ARCHER-DPS-L3", "they end after 10 s")
+	got = _qa_cast(a, "volley_thorns", f[0], f)
+	check(_qa_near(got, [53.9, 53.9, 0]) and absf(f[1].slow_mult - 0.6) < 0.001, "REQ-ABL-ARCHER-DPS-L5", "Volley of Thorns hits and slows an area (%s)" % [got])
+	got = _qa_cast(a, "rain_of_fire", f[0], f)
+	b.max_health = 100000.0; b.health = 100000.0
+	f[1].current_target = b; f[1].state = Enemy.State.ATTACK; f[1].attack_range = 500.0; f[1].attack_timer = 0.0
+	f[1]._attack_tick(0.1)
+	var weak: float = 100000.0 - b.health
+	f[1]._tick_status_effects(5.1)
+	b.health = 100000.0; f[1].attack_timer = 0.0
+	f[1]._attack_tick(0.1)
+	check(_qa_near(got, [123.2, 123.2, 0]) and weak > 0.0 and absf(weak / (100000.0 - b.health) - 0.8) < 0.001, "REQ-ABL-ARCHER-DPS-L10", "Rain of Fire: enemies hit for 20%% less, for 5 s (%.1f, then %.1f)" % [weak, 100000.0 - b.health])
+	var dis = _qa_ability(a, "disengage")
+	check(not a._worth_using(dis, f[0]), "REQ-ABL-ARCHER-DPS-L7", "Disengage is kept until an enemy is near")
+	f[0].global_position = spot + Vector2(40, 0)
+	check(a._worth_using(dis, f[0]), "REQ-ABL-ARCHER-DPS-L7", "and used then")
+	got = _qa_cast(a, "disengage", f[0], [f[0]])
+	await _qa_moved()
+	_qa_check_jump(a, spot)
+	check(_qa_near(got, [46.2]) and a.is_untargetable, "REQ-ABL-ARCHER-DPS-L7", "it hits (%s) and drops aggro" % [got])
+	gm.combat_manager.even_rolls = false
+	await _qa_done([a, b] + f, 2)
+	town_center().set_process(true)
+
+func _qa_check_jump(a: Node, spot: Vector2):
+	var mg = gm.map_generator
+	var jumped: float = a.global_position.x - spot.x
+	check(mg.is_walkable(mg.world_to_tile(a.global_position)) and (jumped < -60.0 or not mg.is_walkable(mg.world_to_tile(spot - Vector2(80, 0)))), "REQ-ABL-ARCHER-DPS-L7", "the Archer jumps back %.0f px onto walkable ground" % -jumped)
+
+func scenario_abilities_rogue_treant():
+	## The Rogue's and the DPS Treant's abilities (#275, D-064).
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	gm.combat_manager.even_rolls = true
+	var r = await _qa_ability_champion(spot, C.ROGUE, "DPS")
+	var f := _qa_foes(spot, [Vector2(50, 0), Vector2(-60, 0), Vector2(150, 0)])
+	var t := _qa_through(r, f[0])
+	var crit0: float = r.crit_bonus
+	for i in 5:
+		r._use_ability(_qa_ability(r, "phase_strike"), f[0])
+	check(absf(r.crit_bonus - crit0 - 0.06) < 0.0001, "REQ-ABL-ROGUE-DPS-L1", "Phase Strike: +2%% crit, 3 times at most (+%.0f%%)" % ((r.crit_bonus - crit0) * 100.0))
+	r._tick_effects(10.1)
+	check(absf(r.crit_bonus - crit0) < 0.0001, "REQ-ABL-ROGUE-DPS-L1", "gone after 10 s")
+	# Mirror Image
+	f[0].current_target = r; f[0].state = Enemy.State.ATTACK
+	r._use_ability(_qa_ability(r, "mirror_image"), f[0])
+	var decoy = r._decoy
+	check(absf(r.damage_mult - 1.5) < 0.0001, "REQ-ABL-ROGUE-DPS-L3", "Mirror Image: +50% damage at level 10")
+	var plain := _qa_cast(r, "phase_strike", f[0], [f[0]])
+	check(_qa_near(plain, [30.0 * 1.54 * 1.5]), "REQ-ABL-ROGUE-DPS-L3", "also for abilities (%s)" % [plain])
+	check(f[0].current_target == decoy and f[0]._target_valid(), "REQ-ABL-ROGUE-DPS-L3", "the enemy goes for the decoy")
+	r.max_health = 1000.0; r.health = 1000.0
+	f[0].attack_range = 300.0; f[0].attack_timer = 0.0; f[0].state = Enemy.State.ATTACK
+	f[0]._attack_tick(0.1)
+	check(r.health == 1000.0 and is_instance_valid(decoy), "REQ-ABL-ROGUE-DPS-L3", "and hits it, not the Rogue")
+	await snap("mirror_image")
+	await wait_game_since(gm.game_time, 5.3)
+	r._tick_effects(5.1)
+	check(not is_instance_valid(decoy) and r.damage_mult == 1.0 and not f[0]._target_valid(), "REQ-ABL-ROGUE-DPS-L3", "after 5 s both are over")
+	# Smoke Weave
+	r._use_ability(_qa_ability(r, "smoke_weave"), f[0])
+	check(r.is_untargetable, "REQ-ABL-ROGUE-DPS-L5", "Smoke Weave: untargetable")
+	var one := _qa_cast(r, "phase_strike", f[0], [f[0]])
+	var two := _qa_cast(r, "phase_strike", f[0], [f[0]])
+	check(_qa_near(one + two, [92.4, 46.2]), "REQ-ABL-ROGUE-DPS-L5", "the next hit does double damage, once (%s, %s)" % [one, two])
+	# Paralytic Toxin
+	r._use_ability(_qa_ability(r, "paralytic_toxin"), f[0])
+	var speed: Array = [f[0].attack_speed_mult()]
+	for i in 4:
+		r._hit(f[0], 1.0, 0.0)
+		speed.append(snappedf(f[0].attack_speed_mult(), 0.001))
+	check(range(5).all(func(i): return absf(speed[i] - [1.0, 0.7, 0.49, 0.343, 0.343][i]) < 0.002) and f[0].slow_mult == 1.0, "REQ-ABL-ROGUE-DPS-L7", "Paralytic Toxin: 3 hits each slow its attacks by 30%% (%s)" % [speed])
+	f[0]._tick_status_effects(6.1)
+	check(f[0].attack_speed_mult() == 1.0, "REQ-ABL-ROGUE-DPS-L7", "for 6 s")
+	var got := _qa_cast(r, "thousand_cuts", f[0], f)
+	check(_qa_near(got, [154.0, 154.0, 0]) and t > 0.0, "REQ-ABL-ROGUE-DPS-L10", "Thousand Cuts hits all around the Rogue (%s)" % [got])
+	await _qa_done([r] + f, 1)
+
+	var c = await _qa_ability_champion(spot, C.TREANT, "DPS")
+	f = _qa_foes(spot, [Vector2(150, 0), Vector2(170, 30), Vector2(150, 80), Vector2(-50, 0)])
+	for ab in c.abilities:
+		ab.is_ready = ab.id == "branch_whip"
+	var hp: float = f[0].health
+	c._engage(f[0], false)
+	check(f[0].health < hp, "REQ-ABL-TREANT-DPS-L1", "Branch Whip reaches 150 px, beyond normal attacks (%.0f px)" % c.attack_range)
+	c._use_ability(_qa_ability(c, "photosynthetic_rage"), f[0])
+	check(absf(c.damage_mult - 1.25) < 0.0001 and c.attack_speed_mult > 1.3, "REQ-ABL-TREANT-DPS-L7", "Photosynthetic Rage: faster and +25% damage")
+	c._tick_effects(10.1)
+	check(c.damage_mult == 1.0 and absf(c.attack_speed_mult - 1.0) < 0.001, "REQ-ABL-TREANT-DPS-L7", "for 10 s")
+	got = _qa_cast(c, "timber_fall", f[0], f)
+	check(_qa_near(got, [138.6, 138.6, 0, 0]) and f[1].is_stunned and f[1].stun_timer == 5.0 and not f[2].is_stunned, "REQ-ABL-TREANT-DPS-L10", "Timber Fall hits and stuns a rectangle in front (%s)" % [got])
+	got = _qa_cast(c, "grasping_vines", f[0], [f[0]])
+	await _qa_moved()
+	var d: float = f[0].global_position.distance_to(spot)
+	check(f[0].is_rooted and f[0].root_timer == 2.0 and (d < 70.0 or not gm.map_generator.is_walkable(gm.map_generator.world_to_tile(spot + Vector2(100, 0)))), "REQ-ABL-TREANT-DPS-L5", "Grasping Vines pull the target closer (150 -> %.0f px) and root it" % d)
+	gm.combat_manager.even_rolls = false
+	await _qa_done([c] + f, 1)
+	town_center().set_process(true)
+
+## Waits until a jump, push or pull (0.2 s) is over, also when each frame takes long.
+func _qa_moved():
+	await wait(0.6)
+	await frames(4)
 
 func scenario_abilities_taunts():
 	## Iron Gaze, Blinding Flare, Thundering Stomp (#275, D-064).

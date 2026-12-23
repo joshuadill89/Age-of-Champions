@@ -295,6 +295,8 @@ func _attack_tick(delta: float):
 	if dist > attack_range + 20.0:
 		state = State.CHASE
 		return
+	if damage_type == "Magic" and mark_value("silence") > 0.0:  # Supernova
+		return
 	# Basic attack
 	attack_timer -= delta
 	if attack_timer <= 0:
@@ -304,7 +306,7 @@ func _attack_tick(delta: float):
 		if combat_manager and is_instance_valid(current_target):
 			Sound.play_at({"Magic": "dark", "Ranged": "arrow"}.get(damage_type, "club"), global_position)
 			var hp_b = current_target.get("health")
-			combat_manager.resolve_attack(self, current_target, base_attack_damage, 0.0)
+			combat_manager.resolve_attack(self, current_target, base_attack_damage * (1.0 - mark_value("weak")), 0.0)
 			var hp_a = current_target.get("health") if is_instance_valid(current_target) else null
 			if hp_a != null and hp_a <= 0 and hp_b != null and hp_b > 0:
 				combat_manager.resolve_kill_xp(self, current_target)
@@ -448,11 +450,57 @@ func apply_attack_slow(amount: float, duration: float):
 	_attack_slow_timer = duration
 
 func attack_speed_mult() -> float:
-	return 1.0 - _attack_slow if _attack_slow_timer > 0.0 else 1.0
+	var slow := 1.0 - _attack_slow if _attack_slow_timer > 0.0 else 1.0
+	return slow * pow(0.7, mark_value("toxin"))  # Paralytic Toxin: 30% slower for each hit
+
+## What abilities leave on this enemy for a while: "sunder" (armor points lost), "brand" (Solar Brand stacks), "toxin"
+## (hits), "weak" (share of its damage lost), "silence" (magic attacks stop).
+var _marks: Dictionary = {}
+func mark(what: String, value: float, seconds: float):
+	_marks[what] = [value, seconds]
+
+func mark_value(what: String) -> float:
+	return _marks[what][0] if _marks.has(what) else 0.0
+
+var barbs: Array = []            # Barbed Arrow: seconds left of each bleed, from all Archers together
+var dark_matter: Dictionary = {}  # Dark Matter: explodes when this enemy dies
+
+func _tick_marks(delta: float):
+	for what in _marks.keys():
+		_marks[what][1] -= delta
+		if _marks[what][1] <= 0.0:
+			_marks.erase(what)
+	for i in range(barbs.size() - 1, -1, -1):
+		barbs[i] -= delta
+		if barbs[i] <= 0.0:
+			barbs.remove_at(i)
+	if not dark_matter.is_empty():
+		dark_matter.left -= delta
+		if dark_matter.left <= 0.0:
+			dark_matter = {}
+
+func _burst_dark_matter():
+	if dark_matter.is_empty() or combat_manager == null:
+		return
+	var dm := dark_matter
+	dark_matter = {}
+	var source = instance_from_id(dm.source) if is_instance_id_valid(dm.source) else null
+	AbilityEffects.spawn_for_ability("dark_matter_burst", self, self, get_parent())
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e) and e != self and e.health > 0 and e.global_position.distance_to(global_position) <= dm.radius:
+			if source != null:
+				source._hit(e, dm.amount, source.crit_bonus)
+			else:
+				combat_manager.resolve_attack(null, e, dm.amount)
 
 ## Halo of Serenity: pushed `dist` px away from `from`, as far as the ground allows.
 func knock_back(from: Vector2, dist: float):
-	var dir := from.direction_to(global_position) if from.distance_to(global_position) > 0.01 else Vector2.RIGHT
+	shove(from.direction_to(global_position) if from.distance_to(global_position) > 0.01 else Vector2.RIGHT, dist)
+
+## Moved `dist` px along `dir` by an ability, as far as the ground allows.
+func shove(dir: Vector2, dist: float):
+	if dist <= 0.0:
+		return
 	if _map_gen == null:
 		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
 	var to := global_position
@@ -473,6 +521,7 @@ func _tick_status_effects(delta: float):
 		if root_timer <= 0: is_rooted = false
 	_blind_timer = maxf(0.0, _blind_timer - delta)
 	_attack_slow_timer = maxf(0.0, _attack_slow_timer - delta)
+	_tick_marks(delta)
 	if slow_timer > 0:
 		slow_timer -= delta
 		if slow_timer <= 0: slow_mult = 1.0
@@ -519,7 +568,8 @@ func _move_to_pos(world_pos: Vector2):
 # ─────────────────────────────────────────────────────────────────────────
 func _target_valid() -> bool:
 	return current_target != null and is_instance_valid(current_target) and \
-		   (current_target.is_in_group("player_units") or current_target.is_in_group("player_buildings")) and \
+		   (current_target.is_in_group("player_units") or current_target.is_in_group("player_buildings") or \
+		    current_target.is_in_group("decoys")) and \
 		   current_target.get("is_untargetable") != true  # Invisibility / Smoke Bomb (REQ-THIEF-02/03)
 
 ## A living Tank-Role champion of the player (D-037).
@@ -583,6 +633,7 @@ func die():
 	is_rooted = false
 	set_process(false)
 	emit_signal("died", self)
+	_burst_dark_matter()
 	Sound.play_at("roar" if is_boss() else "enemy_die", global_position)
 	_drop_loot()
 	# A boss dying may be the last thing between the player and victory (REQ-FLOW-02)

@@ -395,6 +395,10 @@ func _engage(target: Node, may_chase: bool):
 		if state != State.ATTACKING:
 			set_state(State.ATTACKING)
 		_do_attack(target)
+		return
+	var opener = _pick_reach_ability(target, dist, may_chase)
+	if opener:
+		_use_ability(opener, target)
 	elif may_chase and not is_rooted:
 		if state != State.MOVING:
 			set_state(State.MOVING)
@@ -405,7 +409,20 @@ func _engage(target: Node, may_chase: bool):
 func _is_enemy(n: Node) -> bool:
 	return n.is_in_group("enemy_units") or n.is_in_group("enemy_buildings")
 
+## Abilities that reach further than the champion's normal attacks are used on the way to the target.
+func _pick_reach_ability(target: Node, dist: float, may_chase: bool) -> Object:
+	for ab in abilities:
+		if ab.is_ready and dist <= REACH.get(ab.id, 0.0):
+			if ab.id == "bloodlust_leap" and (not may_chase or not _can_jump()):
+				continue
+			if ab.id == "grasping_vines" and not target.is_in_group("enemy_units"):
+				continue
+			return ab
+	return null
+
 func _do_attack(target: Node):
+	if _channel_left > 0:  # Essence Leech: nothing else until it ends
+		return
 	if target != null and is_instance_valid(target) and target is Node2D:
 		var to_target = (target as Node2D).global_position - global_position
 		if to_target.length() > 0.01:
@@ -421,18 +438,22 @@ func _do_attack(target: Node):
 		attack_timer = 1.0 / (base_attack_speed * attack_speed_mult)
 		if sprite_view:
 			sprite_view.play_swing(attack_timer)  # one swing per attack (#178)
+			if is_instance_valid(_decoy):
+				_decoy.swing(attack_timer, _last_move_dir)
 		if combat_manager and is_instance_valid(target):
-			var dmg = base_attack_damage * damage_mult
 			# Basic attack visual based on damage type
 			_spawn_basic_attack_visual(target)
 			Sound.play_at(_attack_sound(), global_position)
-			_hit(target, dmg, crit_bonus)
+			_hit(target, base_attack_damage, crit_bonus)
 
 ## One hit of this champion (basic attack or ability). The killing blow also pays the kill XP, once (REQ-CMB-03, #235).
 ## Returns the damage dealt (0 on a miss).
 func _hit(target: Node, damage: float, crit: float) -> float:
 	var hp_before = target.get("health")
-	var dealt: float = combat_manager.resolve_attack(self, target, damage, crit)
+	var dealt: float = combat_manager.resolve_attack(self, target, damage * damage_mult * (1.0 + _best_buff("next_hit")), crit)
+	if dealt > 0.0:
+		buffs = buffs.filter(func(b): return b.type != "next_hit")  # Smoke Weave: one hit
+		_use_toxin(target)
 	if dealt > 0.0 and has_buff("lifesteal"):
 		combat_manager.resolve_heal(null, self, dealt * _best_buff("lifesteal"))
 	var hp_after = target.get("health") if is_instance_valid(target) else null
@@ -480,6 +501,8 @@ func _pick_damage_ability(target: Node) -> Object:
 		if not ab.is_ready:
 			continue
 		var et = ab.effect_type
+		if not _worth_using(ab, target):
+			continue
 		if et == Ability.EffectType.DAMAGE or et == Ability.EffectType.STUN or \
 		   et == Ability.EffectType.SLOW or et == Ability.EffectType.ROOT or \
 		   et == Ability.EffectType.FEAR or et == Ability.EffectType.BLEED or \
@@ -495,6 +518,16 @@ func _pick_damage_ability(target: Node) -> Object:
 			# Self-buff - use it
 			return ab
 	return null
+
+## False while a damage ability would do nothing now.
+func _worth_using(ab: Object, target: Node) -> bool:
+	var unit: bool = is_instance_valid(target) and target.is_in_group("enemy_units")
+	match ab.id:
+		"haunting_terror": return unit
+		"dark_matter": return unit and target.dark_matter.is_empty()
+		"barbed_arrow": return unit and target.barbs.size() < BARB_STACKS
+		"disengage": return not _enemies_within(DISENGAGE_NEAR).is_empty()
+	return true
 
 func _pick_heal_ability(target: Node) -> Object:
 	for ab in abilities:
@@ -515,6 +548,8 @@ func _use_ability(ab: Object, primary_target: Node):
 	var val = ab.base_value * (1.0 + (lv - 1) * 0.06)
 	if combat_manager == null:
 		return
+	if ab.id == "lightning_storm":
+		primary_target = _best_storm_target(primary_target, ab.radius)
 
 	# Spawn the visual effect for this ability
 	var fx_parent = get_parent()
@@ -576,8 +611,7 @@ func _use_ability(ab: Object, primary_target: Node):
 			attack_speed_mult += val  # additive, so it stacks with Rally (REQ-BARR-03) instead of replacing it
 			buffs.append({"type": "attack_speed", "value": val, "duration": ab.duration})
 		Ability.EffectType.BUFF_DAMAGE:
-			damage_mult = 1.0 + val
-			buffs.append({"type": "damage", "value": val, "duration": ab.duration})
+			add_timed_buff("damage", val, ab.duration)
 		Ability.EffectType.BUFF_ARMOR:
 			buffs.append({"type": "armor", "value": val, "duration": ab.duration})
 		Ability.EffectType.CRIT_CHANCE_BUFF:
@@ -626,6 +660,27 @@ const STAR_TIME := 6.0           # Star-Mend's bonus is lost after this long wit
 const HALO_PUSH := 60.0          # Halo of Serenity: px
 const SEED_TIME := 30.0          # Gift of the Seed waits this long
 const POLLEN_STACKS := 3         # Soothing Pollen (from the spec)
+# Release 3: damage abilities. Shares and stacks named in the spec: 30% shield, 3 targets, 10% armor, 20% lifesteal, ...
+const REACH := {"bloodlust_leap": 180.0, "branch_whip": 160.0, "grasping_vines": 160.0}  # px
+const SHORT_SLOW := 0.40         # Icy Wind, Bloodlust Leap, Shadow Rift
+const LEAP_RADIUS := 80.0        # Bloodlust Leap: px around the landing
+const BRAND_STACKS := 3          # Solar Brand explodes at this many
+const BRAND_TIME := 6.0          # ... if they come within this long of each other
+const BRAND_RADIUS := 90.0       # ... hitting enemies this near for twice the burn's damage
+const SPEAR_LENGTH := 200.0      # Sun-Spear, 48 px wide
+const BLAST_PUSH := 60.0         # Radiant Blast: px
+const DARK_MATTER_TIME := 10.0   # how long the mark waits for the target to die
+const RIFT_SHARE := 1.0 / 3.0    # Shadow Rift: share of its damage dealt each second
+const BARB_STACKS := 3           # Barbed Arrow (from the spec)
+const DISENGAGE_HIT := 30.0      # Disengage: damage at level 1, jump in px, and how near an enemy sets it off
+const DISENGAGE_JUMP := 120.0
+const DISENGAGE_NEAR := 120.0
+const NEXT_HIT_TIME := 10.0      # Smoke Weave: the double damage waits this long for a hit
+const TOXIN_HITS := 3            # Paralytic Toxin (from the spec)
+const TOXIN_WAIT := 12.0         # ... they must land within this long
+const DECOY_RANGE := 260.0       # Mirror Image draws off enemies this near
+const RAGE_DAMAGE := 0.25        # Photosynthetic Rage
+const TIMBER_HALF_WIDTH := 45.0  # Timber Fall: 180 px long, 90 px wide
 func _use_special(ab: Object, target: Node, val: float) -> bool:
 	match ab.id:
 		"stand_ground":  # REQ-ABL-KNIGHT-TANK-L10
@@ -709,6 +764,136 @@ func _use_special(ab: Object, target: Node, val: float) -> bool:
 				tw.tween_callback(Champion._ground_pulse.bind(get_instance_id(), ground, combat_manager, ab.radius, val))
 				tw.tween_interval(1.0)
 			tw.tween_callback(ground.queue_free)
+		"protective_shield":  # REQ-ABL-MAGE-DPS-L3
+			add_shield(max_health * 0.30, SHIELD_TIME)
+		"fireballs":  # REQ-ABL-MAGE-DPS-L5: the target and the two enemies nearest to it
+			if is_instance_valid(target):
+				var foes: Array = _enemies_near(target.global_position, ab.radius).filter(func(e): return e != target)
+				foes.sort_custom(func(a, b): return a.global_position.distance_squared_to(target.global_position) < b.global_position.distance_squared_to(target.global_position))
+				_hit_all([target] + foes.slice(0, 2), val)
+		"icy_wind":  # REQ-ABL-MAGE-DPS-L7
+			_hit_all(_enemies_in_front(target, ab.radius), val, func(e): e.apply_slow(SHORT_SLOW, ab.duration))
+		"sundering_strike":  # REQ-ABL-KNIGHT-DPS-L1
+			_hit_all([target], val, func(e): e.mark("sunder", 0.10, ab.duration))
+		"whirlwind_arc", "thousand_cuts":  # REQ-ABL-KNIGHT-DPS-L3, REQ-ABL-ROGUE-DPS-L10: around the champion
+			_hit_all(_enemies_within(ab.radius), val)
+		"bloodlust_leap":  # REQ-ABL-KNIGHT-DPS-L5
+			if is_instance_valid(target):
+				_leap_to(target)
+				_hit_all(_with_building(_enemies_near(target.global_position, LEAP_RADIUS), target), val, func(e): e.apply_slow(SHORT_SLOW, ab.duration))
+		"cull_the_weak":  # REQ-ABL-KNIGHT-DPS-L7
+			if is_instance_valid(target):
+				_hit(target, val * (2.0 if target.health < target.max_health * 0.30 else 1.0), crit_bonus)
+		"avatar_of_war":  # REQ-ABL-KNIGHT-DPS-L10
+			add_timed_buff("attack_speed", ab.base_value, ab.duration)
+		"solar_brand":  # REQ-ABL-PALADIN-DPS-L1
+			if is_instance_valid(target) and target.is_in_group("enemy_units"):
+				target.apply_bleed(val, ab.duration, 1, self)
+				target.mark("brand", target.mark_value("brand") + 1.0, BRAND_TIME)
+				if target.mark_value("brand") >= BRAND_STACKS:
+					target.mark("brand", 0.0, 0.0)
+					AbilityEffects.spawn_for_ability("solar_brand_burst", self, target, get_parent())
+					_hit_all(_enemies_near(target.global_position, BRAND_RADIUS), val * 2.0)
+		"sun_spear":  # REQ-ABL-PALADIN-DPS-L3
+			_hit_all(_with_building(_enemies_in_line(target, SPEAR_LENGTH, 24.0), target), val)
+		"radiant_blast":  # REQ-ABL-PALADIN-DPS-L5
+			if is_instance_valid(target):
+				_hit_all(_enemies_near(target.global_position, ab.radius), val, func(e): e.knock_back(global_position, BLAST_PUSH))
+		"searing_chains":  # REQ-ABL-PALADIN-DPS-L7
+			if is_instance_valid(target) and target.is_in_group("enemy_units"):
+				target.apply_root(ab.duration)
+				target.apply_bleed(val, ab.duration, 1, self)
+			else:
+				_hit_all([target], val)
+		"daybreak":  # REQ-ABL-PALADIN-DPS-L10
+			if is_instance_valid(target):
+				var dealt := _hit_all(_enemies_near(target.global_position, ab.radius), val)
+				if dealt > 0.0:
+					combat_manager.resolve_heal(null, self, dealt * 0.20)
+		"dark_matter":  # REQ-ABL-PRIEST-DPS-L7
+			if is_instance_valid(target) and target.is_in_group("enemy_units"):
+				target.dark_matter = {"source": get_instance_id(), "amount": val, "radius": ab.radius, "left": DARK_MATTER_TIME}
+		"supernova":  # REQ-ABL-PRIEST-DPS-L10
+			_hit_all([target], val, func(e): e.mark("silence", 1.0, ab.duration))
+		"void_bolt":  # REQ-ABL-WARLOCK-DPS-L1
+			_hit_all([target], val)
+			if is_instance_valid(target) and target.is_in_group("enemy_units"):
+				target.apply_bleed(val, ab.duration, 1, self)
+		"essence_leech":  # REQ-ABL-WARLOCK-DPS-L3: this hit, then one more each second
+			if is_instance_valid(target):
+				_leech(_hit(target, val, 0.0))
+				_channel_target = target
+				_channel_amount = val
+				_channel_left = int(ab.duration) - 1
+				_channel_next = 1.0
+		"shadow_rift":  # REQ-ABL-WARLOCK-DPS-L5
+			if is_instance_valid(target):
+				var rift := Node2D.new()
+				get_parent().add_child(rift)
+				rift.global_position = target.global_position
+				var tw := rift.create_tween()
+				for i in int(ab.duration):
+					tw.tween_callback(Champion._rift_pulse.bind(get_instance_id(), rift, combat_manager, ab.radius, val * RIFT_SHARE))
+					tw.tween_interval(1.0)
+				tw.tween_callback(rift.queue_free)
+		"haunting_terror":  # REQ-ABL-WARLOCK-DPS-L7
+			if is_instance_valid(target) and target.has_method("apply_fear"):
+				target.apply_fear(ab.duration)
+			for other in abilities:
+				if other.id == "void_bolt":
+					other.current_cooldown = 0.0
+					other.is_ready = true
+		"piercing_shot":  # REQ-ABL-ARCHER-DPS-L1
+			armor_ignore = minf(0.10 * role_levels.get(current_role, 1), 0.50)
+			_hit_all([target], val)
+			armor_ignore = 0.0
+		"barbed_arrow":  # REQ-ABL-ARCHER-DPS-L3
+			if is_instance_valid(target) and target.is_in_group("enemy_units") and target.barbs.size() < BARB_STACKS:
+				target.barbs.append(ab.duration)
+				target.apply_bleed(val, ab.duration, 1, self)
+		"volley_thorns":  # REQ-ABL-ARCHER-DPS-L5
+			if is_instance_valid(target):
+				_hit_all(_with_building(_enemies_near(target.global_position, ab.radius), target), val, func(e): e.apply_slow(0.40, ab.duration))
+		"disengage":  # REQ-ABL-ARCHER-DPS-L7
+			_hit_all([target], DISENGAGE_HIT * _level_mult())
+			var near := _enemies_within(DISENGAGE_NEAR)
+			if not near.is_empty():
+				_jump_away(near[0].global_position, DISENGAGE_JUMP)
+			add_timed_buff("untargetable", 0.0, ab.duration)
+		"rain_of_fire":  # REQ-ABL-ARCHER-DPS-L10
+			if is_instance_valid(target):
+				_hit_all(_enemies_near(target.global_position, ab.radius), val, func(e): e.mark("weak", 0.20, ab.duration))
+		"phase_strike":  # REQ-ABL-ROGUE-DPS-L1
+			var crits: Array = buffs.filter(func(b): return b.type == "crit")
+			if crits.size() >= 3:  # full: the oldest one starts again
+				crits.reduce(func(a, b): return a if a.duration <= b.duration else b).duration = ab.duration
+			else:
+				crit_bonus += 0.02
+				buffs.append({"type": "crit", "value": 0.02, "duration": ab.duration})
+			_hit_all([target], val)
+		"mirror_image":  # REQ-ABL-ROGUE-DPS-L3
+			add_timed_buff("damage", ab.base_value, ab.duration)
+			_decoy = Decoy.spawn(self, _sprite_class_key(), _walkable_step(global_position, _last_move_dir.orthogonal(), 40.0), ab.duration)
+			for e in _enemies_within(DECOY_RANGE):
+				if e.current_target == self and e.forced_target == null:
+					e.set_forced_target(_decoy, ab.duration)
+		"smoke_weave":  # REQ-ABL-ROGUE-DPS-L5
+			add_timed_buff("untargetable", 0.0, ab.duration)
+			add_timed_buff("next_hit", ab.base_value, NEXT_HIT_TIME)
+		"paralytic_toxin":  # REQ-ABL-ROGUE-DPS-L7
+			_toxin_hits = TOXIN_HITS
+			_toxin_time = ab.duration
+			add_timed_buff("toxin", ab.base_value, TOXIN_WAIT)
+		"grasping_vines":  # REQ-ABL-TREANT-DPS-L5
+			if is_instance_valid(target) and target.is_in_group("enemy_units"):
+				target.shove(target.global_position.direction_to(global_position), target.global_position.distance_to(global_position) - 45.0)
+				target.apply_root(ab.duration)
+			_hit_all([target], val)
+		"photosynthetic_rage":  # REQ-ABL-TREANT-DPS-L7
+			add_timed_buff("attack_speed", val, ab.duration)
+			add_timed_buff("damage", RAGE_DAMAGE, ab.duration)
+		"timber_fall":  # REQ-ABL-TREANT-DPS-L10
+			_hit_all(_with_building(_enemies_in_line(target, ab.radius, TIMBER_HALF_WIDTH), target), val, func(e): e.apply_stun(ab.duration))
 		"astral_projection":  # REQ-ABL-PRIEST-HEALER-L5
 			add_timed_buff("healing", ab.base_value, ab.duration)
 		"barkskin_blessing":  # REQ-ABL-TREANT-HEALER-L7
@@ -771,8 +956,126 @@ func _check_seed():
 			return
 
 func _enemies_within(radius: float) -> Array:
+	return _enemies_near(global_position, radius)
+
+func _enemies_near(center: Vector2, radius: float) -> Array:
 	return get_tree().get_nodes_in_group("enemy_units").filter(func(e):
-		return is_instance_valid(e) and e.health > 0 and e.global_position.distance_to(global_position) <= radius)
+		return is_instance_valid(e) and e.health > 0 and e.global_position.distance_to(center) <= radius)
+
+## Enemies in a rectangle from this champion towards `target`.
+func _enemies_in_line(target: Node, length: float, half_width: float) -> Array:
+	var dir := _last_move_dir
+	if is_instance_valid(target) and target.global_position.distance_to(global_position) > 0.01:
+		dir = global_position.direction_to(target.global_position)
+	return _enemies_within(length + half_width).filter(func(e):
+		var d: Vector2 = e.global_position - global_position
+		return dir.dot(d) >= 0.0 and dir.dot(d) <= length and absf(dir.cross(d)) <= half_width)
+
+func _with_building(list: Array, target: Node) -> Array:
+	return list + [target] if is_instance_valid(target) and target.is_in_group("enemy_buildings") else list
+
+## Hits each of `list`; `then` runs on the enemy units still alive after a hit that landed. Returns the damage dealt.
+func _hit_all(list: Array, damage: float, then := Callable()) -> float:
+	var total := 0.0
+	for e in list:
+		if not is_instance_valid(e) or e.health <= 0:
+			continue
+		var dealt := _hit(e, damage, crit_bonus)
+		total += dealt
+		if dealt > 0.0 and then.is_valid() and is_instance_valid(e) and e.health > 0 and e.is_in_group("enemy_units"):
+			then.call(e)
+	return total
+
+## Lightning Storm (REQ-ABL-MAGE-DPS-L10): the enemy in reach with the most enemies around it.
+func _best_storm_target(target: Node, radius: float) -> Node:
+	var best := target
+	var most := 0
+	if is_instance_valid(target):
+		most = _enemies_near(target.global_position, radius).size()
+	for e in _enemies_within(attack_range):
+		var n := _enemies_near(e.global_position, radius).size()
+		if n > most:
+			most = n; best = e
+	return best
+
+# Essence Leech: later hits come while the Warlock stays in reach and free to act.
+var _channel_target: Node = null
+var _channel_left: int = 0
+var _channel_next: float = 0.0
+var _channel_amount: float = 0.0
+func _tick_channel(delta: float):
+	if _channel_left <= 0:
+		return
+	if not is_instance_valid(_channel_target) or _channel_target.health <= 0 or is_stunned or state == State.MOVING \
+			or PathfindingScript.distance_to_node(global_position, _channel_target) > attack_range + 40.0:
+		_channel_left = 0
+		return
+	_channel_next -= delta
+	if _channel_next <= 0.0:
+		_channel_next += 1.0
+		_channel_left -= 1
+		AbilityEffects.spawn_for_ability("essence_leech", self, _channel_target, get_parent())
+		_leech(combat_manager.resolve_tick(self, _channel_target, _channel_amount))
+
+func _leech(dealt: float):
+	if dealt > 0.0:
+		receive_heal(dealt * 0.5 * combat_manager.heal_received_mult(self))
+
+static func _rift_pulse(source_id: int, rift: Node2D, cm: Node, radius: float, amount: float):
+	if not is_instance_valid(cm):
+		return
+	var source = instance_from_id(source_id) if is_instance_id_valid(source_id) else null
+	AbilityEffects.rift(rift.get_parent(), rift.global_position)
+	for e in rift.get_tree().get_nodes_in_group("enemy_units"):
+		if is_instance_valid(e) and e.health > 0 and e.global_position.distance_to(rift.global_position) <= radius:
+			e.apply_slow(SHORT_SLOW, 1.2)
+			cm.resolve_tick(source, e, amount)
+
+var armor_ignore: float = 0.0  # Piercing Shot, during its hit
+
+# Paralytic Toxin: the next hits each slow the enemy's attacks.
+var _toxin_hits: int = 0
+var _toxin_time: float = 0.0
+func _use_toxin(target: Node):
+	if _toxin_hits <= 0 or not has_buff("toxin") or not is_instance_valid(target) or not target.is_in_group("enemy_units"):
+		return
+	_toxin_hits -= 1
+	target.mark("toxin", minf(target.mark_value("toxin") + 1.0, TOXIN_HITS), _toxin_time)
+
+var _decoy: Decoy = null
+
+func _can_jump() -> bool:
+	return not is_rooted and not is_stunned and stance != "Hold"
+
+## As far as `dist` px along `dir`, stopping before ground it can't stand on.
+func _walkable_step(from: Vector2, dir: Vector2, dist: float) -> Vector2:
+	var map_gen = _get_map_gen()
+	var to := from
+	for i in 6:
+		var next := to + dir * dist / 6.0
+		if map_gen and not map_gen.is_walkable(map_gen.world_to_tile(next)):
+			break
+		to = next
+	return to
+
+func _jump_away(from: Vector2, dist: float):
+	if _can_jump():
+		var dir := from.direction_to(global_position) if from.distance_to(global_position) > 0.01 else -_last_move_dir
+		_jump(_walkable_step(global_position, dir, dist))
+
+## Bloodlust Leap: lands beside the target, only where the Knight could also have walked.
+func _leap_to(target: Node):
+	var spot: Vector2 = target.global_position + target.global_position.direction_to(global_position) * 40.0
+	if target.is_in_group("enemy_buildings") or not _can_jump() or global_position.distance_to(target.global_position) <= 60.0:
+		return
+	var map_gen = _get_map_gen()
+	if map_gen == null or (map_gen.is_walkable(map_gen.world_to_tile(spot)) and
+			PathfindingScript.path_reaches(map_gen, PathfindingScript.find_path(map_gen, global_position, spot), spot)):
+		_jump(spot)
+
+func _jump(to: Vector2):
+	waypoints.clear(); waypoint_index = 0; is_moving_to_target = false
+	create_tween().tween_property(self, "global_position", to, 0.2)
 
 ## Heals `target` once a second, `ticks` times. It runs on the target, so it goes on if this champion dies.
 func _heal_over_time(target: Node, amount: float, ticks: int) -> Tween:
@@ -953,6 +1256,7 @@ func interrupt_cast():
 	pass  # Future: cancel mid-cast
 
 func _tick_effects(delta: float):
+	_tick_channel(delta)
 	_star_left -= delta
 	if _star_left <= 0.0:
 		_star_stacks = 0
@@ -981,7 +1285,7 @@ func _tick_effects(delta: float):
 func _remove_buff(b: Dictionary):
 	match b.type:
 		"attack_speed": attack_speed_mult = max(1.0, attack_speed_mult - b.value)
-		"damage":       damage_mult = max(1.0, damage_mult - b.value)
+		"damage":       damage_mult = 1.0 + _best_buff("damage")
 		"crit":         crit_bonus  = max(0.0, crit_bonus - b.value)
 		"reflect":      is_reflecting = _best_buff("reflect")  # another one may still run
 		"invincible":   is_invincible = false
@@ -1012,6 +1316,7 @@ func add_timed_buff(type: String, value: float, duration: float):
 	buffs.append({"type": type, "value": value, "duration": duration})
 	match type:
 		"attack_speed": attack_speed_mult += value
+		"damage":       damage_mult = 1.0 + _best_buff("damage")
 		"move_speed":   _recompute_move_speed()
 		"untargetable": _refresh_untargetable()
 		"max_health":   _refresh_max_health()

@@ -22,6 +22,8 @@ const XP_HEAL: float   = 8.0   # per point of healing done
 # Singleton-style reference stored on GameManager
 var _canvas_layer: CanvasLayer = null
 
+var even_rolls := false  # tests: no misses and no crits, so amounts can be compared
+
 func _ready():
 	# Create a dedicated CanvasLayer for floating numbers so they always draw on top
 	_canvas_layer = CanvasLayer.new()
@@ -47,12 +49,12 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 	var miss_chance = max(0.0, BASE_MISS_CHANCE - miss_reduction)
 	if attacker != null and is_instance_valid(attacker) and attacker.has_method("blind_miss"):
 		miss_chance += attacker.blind_miss()  # Blinding Flare
-	if randf() < miss_chance:
+	if not even_rolls and randf() < miss_chance:
 		if shown: _spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
 		return 0.0
 
 	# Crit check
-	var is_crit = randf() < (BASE_CRIT_CHANCE + crit_bonus)
+	var is_crit = not even_rolls and randf() < (BASE_CRIT_CHANCE + crit_bonus)
 	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0) * spell_damage_mult(attacker)
 
 	# Apply armor reduction if target has armor_type
@@ -70,6 +72,20 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 	if attacker != null and is_instance_valid(attacker) and attacker.has_method("grant_xp"):
 		attacker.grant_xp(XP_HIT)
 
+	return damage
+
+## Later damage of an ability that goes on (Essence Leech, Shadow Rift): no miss, no crit, and only the kill pays XP
+## (D-056). `source` may be null.
+func resolve_tick(source: Node, target: Node, base_damage: float) -> float:
+	if not is_instance_valid(target) or target.health <= 0:
+		return 0.0
+	var pos: Vector2 = target.global_position
+	var shown := _can_see(target)
+	var damage: float = maxf(1.0, _apply_armor(base_damage * spell_damage_mult(source), source, target))
+	target.take_damage(damage, source)
+	if shown: _spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
+	if is_instance_valid(target) and target.health <= 0:
+		resolve_kill_xp(source, target)
 	return damage
 
 ## Eclipse Flare (REQ-ABL-PRIEST-DPS-L5): takes a fixed share of the target's remaining health. It can miss like any
@@ -173,6 +189,8 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 		# Barkskin Blessing (REQ-ABL-TREANT-HEALER-L7) adds percentage points the same way.
 		reduction = max(0.0, reduction + role_armor_modifier(str(target.get("current_role"))) + target.armor_points())
 		damage *= target.damage_taken_mult()  # Stand Ground, Deep Roots, Ancient Fortitude
+	elif target.has_method("mark_value"):
+		reduction = maxf(0.0, reduction - target.mark_value("sunder"))  # Sundering Strike: percentage points
 	# Magic damage ignores armor by 30%
 	var dmg_type: String = "Melee"
 	if attacker != null and is_instance_valid(attacker):
@@ -181,6 +199,8 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 			dmg_type = str(dt)
 	if dmg_type == "Magic":
 		reduction *= 0.7
+	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("champions"):
+		reduction *= 1.0 - attacker.armor_ignore  # Piercing Shot
 	return damage * (1.0 - reduction)
 
 ## Role armor (D-037): Tank +10 points, DPS +0, Healer -5 points of armor reduction.
