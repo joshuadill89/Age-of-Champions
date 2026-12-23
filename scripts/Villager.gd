@@ -255,9 +255,11 @@ func _update_action(delta):
 				return
 			# Hunting: kill the animal first, then gather the carcass (D-019, D-022)
 			if current_resource.has_method("is_alive_animal") and current_resource.is_alive_animal():
+				_work_sound("club", delta)
 				current_resource.take_hunt_damage(HUNT_DPS * delta)
 				return
 			gather_timer += delta
+			_work_sound({"wood": "chop", "gold": "pick", "stone": "pick"}.get(current_resource.get_resource_key(), "harvest"), delta)
 			# Every resource, food included, takes one gather_duration per load (D-042, #200).
 			if gather_timer >= gather_duration:
 				gather_timer = 0.0
@@ -288,6 +290,7 @@ func _update_action(delta):
 			if dist < 70:
 				waypoints.clear()
 				is_moving_to_target = false
+				_work_sound("hammer", delta)
 				if build_target.build_state == 2:
 					# Repair (D-029): same rate as construction; stops at full HP or when unaffordable.
 					if not build_target.add_repair_progress(build_rate * delta):
@@ -314,6 +317,15 @@ func _update_action(delta):
 				visible = false
 			elif waypoints.is_empty():
 				_move_to_pos(garrison_target.global_position)
+
+## One working sound per stroke while a villager works.
+const STROKE := 0.95
+var _stroke_left := 0.3
+func _work_sound(n: String, delta: float):
+	_stroke_left -= delta
+	if _stroke_left <= 0.0:
+		_stroke_left = STROKE
+		Sound.play_at(n, global_position)
 
 func _start_returning():
 	set_state(State.RETURNING)
@@ -348,6 +360,7 @@ func _find_dropoff():
 
 func _do_dropoff():
 	if game_manager and carry_amount > 0:
+		Sound.play_at("deposit", global_position)
 		game_manager.add_resource(carry_type, carry_amount, true)
 		carry_amount = 0
 	var saved_type = carry_type
@@ -527,6 +540,7 @@ func take_damage(amount: float, _attacker = null):
 func die():
 	if is_queued_for_deletion():
 		return  # already dead: several hits in one frame must free the population slot only once
+	Sound.play_at("ally_die", global_position)
 	remove_from_group("player_units")
 	remove_from_group("villagers")
 	# Free up the population slot, as Champion.die() does (REQ-START-04, D-038: one shared cap)

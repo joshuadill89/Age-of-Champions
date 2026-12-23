@@ -69,6 +69,8 @@ func _ready():
 	game_over_screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	pause_button.pressed.connect(_on_pause_pressed)
+	_create_sound_buttons()
+	Sound.start_music()
 	_create_deselect_button()
 	$PauseMenu/PauseVBox/ResumeButton.pressed.connect(_on_resume_pressed)
 	$PauseMenu/PauseVBox/QuitButton.pressed.connect(_on_quit_pressed)
@@ -473,6 +475,7 @@ func start_champion_training(building, cenum: int, cname: String, seconds: float
 		var ul = get_node_or_null("/root/Main/MapRoot/UnitsLayer")
 		if ul:
 			ul.add_child(c)
+			Sound.play("train_ready")
 			c.global_position = game_manager.exit_spot(building.global_position, Vector2(randf_range(-45, 45), randf_range(56, 70)))
 		# Increment trained count on the building
 		var tc_count = building.get("trained_count") if building.get("trained_count") != null else 0
@@ -508,6 +511,7 @@ func start_villager_training(tc, seconds: float):
 		var ul = get_node_or_null("/root/Main/MapRoot/UnitsLayer")
 		if ul:
 			ul.add_child(v)
+			Sound.play("train_ready")
 			v.global_position = gm.exit_spot(tc.global_position, Vector2(randf_range(-80, 80), randf_range(82, 100)))
 		if is_instance_valid(t): t.queue_free()
 		# Rebuild panel to show Train button again
@@ -711,6 +715,28 @@ func update_selection_box(start: Vector2, end: Vector2):
 func hide_selection_box():
 	selection_box.visible = false
 
+## REQ-AUD-03: Music and Sound on/off, side by side in the pause menu.
+func _create_sound_buttons():
+	var row := HBoxContainer.new()
+	row.name = "SoundRow"
+	$PauseMenu/PauseVBox.add_child(row)
+	$PauseMenu/PauseVBox.move_child(row, $PauseMenu/PauseVBox/QuitButton.get_index())
+	for kind in ["Music", "Sound"]:
+		var b := Button.new()
+		b.name = kind + "Button"
+		b.custom_minimum_size = Vector2(0, 48)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+		b.pressed.connect(func():
+			if kind == "Music": Sound.set_music(not Sound.music_on)
+			else: Sound.set_effects(not Sound.effects_on)
+			_label_sound_buttons())
+	_label_sound_buttons()
+
+func _label_sound_buttons():
+	$PauseMenu/PauseVBox/SoundRow/MusicButton.text = "Music: " + ("On" if Sound.music_on else "Off")
+	$PauseMenu/PauseVBox/SoundRow/SoundButton.text = "Sound: " + ("On" if Sound.effects_on else "Off")
+
 func _is_game_over() -> bool:
 	return game_manager != null and (game_manager.game_won or game_manager.game_lost)
 
@@ -730,6 +756,7 @@ func show_game_over(won: bool):
 	if spells_button:
 		spells_button.visible = false
 	game_over_screen.visible = true
+	Sound.game_over(won)
 	if game_manager:
 		game_manager.pause_game()
 	else:
@@ -992,6 +1019,7 @@ func show_info_message(msg: String):
 
 func _show_resource_msg(msg: String, info := false):
 	if not resource_msg_panel: return
+	if not info: Sound.play("denied")
 	resource_msg_label.text = msg
 	resource_msg_panel.add_theme_stylebox_override("panel", resource_msg_style_info if info else resource_msg_style_error)
 	resource_msg_label.add_theme_color_override("font_color", MSG_INFO_TEXT if info else MSG_ERROR_TEXT)

@@ -78,6 +78,7 @@ func _destroy():
 	remove_from_group("goblin_huts")
 	remove_from_group("outpost_huts")
 	destroyed.emit(self)
+	Sound.play_at("crumble", global_position)
 	var gm = get_node_or_null("/root/Main/GameManager")
 	if gm and gm.has_method("check_win_condition"):
 		gm.check_win_condition()

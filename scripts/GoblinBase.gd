@@ -65,6 +65,7 @@ func _spawn_wave():
 		return
 
 	wave_number += 1
+	Sound.play("horn")  # a wave is on its way
 	var spawn_count = min(3 + wave_number, 8)
 
 	# Find player's Town Center to set as march target
@@ -135,6 +136,7 @@ func _destroy():
 	remove_from_group("enemy_buildings")
 	remove_from_group("enemy_base")
 	emit_signal("base_destroyed")
+	Sound.play_at("crumble", global_position)
 	# Notify game manager to check win condition
 	if game_manager and game_manager.has_method("check_win_condition"):
 		game_manager.check_win_condition()

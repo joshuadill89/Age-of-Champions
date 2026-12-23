@@ -83,6 +83,7 @@ func try_place_building(world_pos: Vector2) -> bool:
 	main_scene.get_buildings_layer().add_child(building)
 
 	emit_signal("building_placed", building)
+	Sound.play("place")
 	exit_build_mode()
 	# Auto-assign nearest idle villager to construct the building
 	_assign_builder(building)

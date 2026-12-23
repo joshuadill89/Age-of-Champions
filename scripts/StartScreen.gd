@@ -6,6 +6,7 @@ const GAME_SCENE := "res://scenes/Main.tscn"
 
 func _ready():
 	add_to_group("start_screen")
+	Sound.start_music()
 	get_tree().paused = false  # coming back from a paused game must not leave the tree paused
 	$Center/VBox/MenuScroll/Buttons/NewGameButton.pressed.connect(_on_new_game_pressed)
 	$Center/VBox/MenuScroll/Buttons/LoadButton.pressed.connect(_on_load_pressed)

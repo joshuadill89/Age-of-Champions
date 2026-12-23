@@ -415,6 +415,7 @@ func _do_attack(target: Node):
 			var dmg = base_attack_damage * damage_mult
 			# Basic attack visual based on damage type
 			_spawn_basic_attack_visual(target)
+			Sound.play_at(_attack_sound(), global_position)
 			_hit(target, dmg, crit_bonus)
 
 ## One hit of this champion (basic attack or ability). The killing blow also pays the kill XP, once (REQ-CMB-03, #235).
@@ -426,6 +427,12 @@ func _hit(target: Node, damage: float, crit: float) -> float:
 	if hp_after != null and hp_before != null and hp_after <= 0 and hp_before > 0:
 		combat_manager.resolve_kill_xp(self, target)
 	return dealt
+
+func _attack_sound() -> String:
+	match damage_type:
+		"Ranged": return "arrow"
+		"Magic": return "fire" if champion_class == ChampionClass.MAGE else "dark"
+	return "club" if champion_class == ChampionClass.TREANT else "sword"
 
 func _spawn_basic_attack_visual(target: Node):
 	var fx_parent = get_parent()
@@ -490,6 +497,7 @@ func _use_ability(ab: Object, primary_target: Node):
 	if fx_parent != null:
 		AbilityEffects.spawn_for_ability(ab.id, self, primary_target, fx_parent)
 
+	Sound.play_at("heal" if ab.effect_type in [Ability.EffectType.HEAL, Ability.EffectType.SHIELD, Ability.EffectType.REVIVE] else _attack_sound(), global_position)
 	match ab.effect_type:
 		Ability.EffectType.DAMAGE:
 			if ab.is_percent:
@@ -818,6 +826,7 @@ func grant_xp(amount: float):
 		# Give bonus healing on level up - keep proportional health and add back any missing
 		health = max_health  # Full heal on level up - feels great as a reward
 		emit_signal("level_up", current_role, lv)
+		Sound.play("level_up")
 		_refresh_abilities()
 		needed = CombatManager.xp_needed_for_level(lv)
 
@@ -996,6 +1005,7 @@ func die():
 	if state == State.DEAD:
 		return
 	set_state(State.DEAD)
+	Sound.play_at("ally_die", global_position)
 	# Remove from groups synchronously so iterations elsewhere don't see us
 	remove_from_group("player_units")
 	remove_from_group("champions")
