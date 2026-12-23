@@ -8791,11 +8791,14 @@ func scenario_abilities_taunts():
 				if gm.combat_manager.resolve_attack(gs[0], c, 1.0) == 0.0: missed += 1
 			check(missed > 120 and missed < 240, row[2], "a blinded goblin misses about 30%% (%d of 600)" % missed)
 		# Let the goblin act: it attacks the Tank, not its old target.
+		var blind: float = gs[0]._blind_timer
+		gs[0]._blind_timer = 0.0  # a blinded goblin may miss for longer than this waits
 		gs[0].set_process(true)
 		var hp0: float = c.health
 		var hit := await wait_until(func(): return c.health < hp0, 2.8)
 		check(hit and victim.health == 100000.0, row[2], "%s: the goblin attacks the Tank" % row[1])
 		gs[0].set_process(false)
+		gs[0]._blind_timer = blind
 		for i in int(row[3] / 0.25) + 1:
 			gs[0]._tick_status_effects(0.25)
 		check(gs[0].blind_miss() == 0.0, row[2], "%s: accuracy is back to normal afterwards" % row[1])
@@ -8833,6 +8836,8 @@ func scenario_abilities_support():
 	var healed: float = ally.health - hp0
 	check(healed > 40.0 and healed < 60.0, "REQ-ABL-TREANT-HEALER-L7", "heals the ally over 8 s (+%.0f)" % healed)
 	var shielded: float = cm.resolve_attack(g, ally, 100.0, -2.0, 1.0)
+	ally.add_timed_buff("armor", 0.25, 4.0)  # a second Treant's
+	check(absf(cm.resolve_attack(g, ally, 100.0, -2.0, 1.0) - shielded) < 0.1, "REQ-ABL-TREANT-HEALER-L7", "two blessings don't add up")
 	check(absf(before - shielded - 25.0) < 0.1, "REQ-ABL-TREANT-HEALER-L7", "+25 points of armor for the ally (a 100 damage hit: %.0f -> %.0f)" % [before, shielded])
 	for i in 17:
 		ally._tick_effects(0.5)
@@ -8858,6 +8863,13 @@ func scenario_abilities_support():
 		await wait_until(func(): return not is_instance_valid(lord), 25.0)
 		var lived: float = gm.game_time - start
 		check(not is_instance_valid(lord) and lived > 19.0 and lived < 21.5, "REQ-ABL-WARLOCK-DPS-L10", "it stays 20 s (%.1f s)" % lived)
+	var w2 = await _qa_ability_champion(spot, C.WARLOCK, "DPS")
+	for ab in w2.abilities:
+		ab.is_ready = ab.id == "apocalypse"
+	var hut: Node = get_tree().get_nodes_in_group("enemy_buildings")[0]
+	check(w2._pick_damage_ability(hut) == null and w2._pick_damage_ability(foe) != null, "D-064", "Apocalypse is kept for enemy units, not spent on a building")
+	w2.queue_free()
+	gm.update_population(-1)
 	for x in [t, ally, foe]:
 		x.queue_free()
 	gm.update_population(-2)

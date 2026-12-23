@@ -53,7 +53,6 @@ var is_rooted: bool       = false
 var crit_bonus: float         = 0.0
 var attack_speed_mult: float  = 1.0
 var damage_mult: float        = 1.0
-var armor_bonus: float        = 0.0
 var is_reflecting: float      = 0.0
 
 # ── Movement ───────────────────────────────────────────────────────────────
@@ -481,9 +480,7 @@ func _pick_damage_ability(target: Node) -> Object:
 		   et == Ability.EffectType.BURN or et == Ability.EffectType.STEAL_HEALTH or \
 		   et == Ability.EffectType.INTERRUPT:
 			return ab
-		if et == Ability.EffectType.SUMMON:  # Apocalypse
-			return ab
-		if et == Ability.EffectType.TAUNT and is_instance_valid(target) and target.is_in_group("enemy_units"):
+		if et in [Ability.EffectType.TAUNT, Ability.EffectType.SUMMON] and is_instance_valid(target) and target.is_in_group("enemy_units"):
 			return ab
 		if et == Ability.EffectType.BUFF_ARMOR or et == Ability.EffectType.BUFF_ATTACK_SPEED or \
 		   et == Ability.EffectType.BUFF_DAMAGE or et == Ability.EffectType.SHIELD or \
@@ -573,7 +570,6 @@ func _use_ability(ab: Object, primary_target: Node):
 			damage_mult = 1.0 + val
 			buffs.append({"type": "damage", "value": val, "duration": ab.duration})
 		Ability.EffectType.BUFF_ARMOR:
-			armor_bonus += val
 			buffs.append({"type": "armor", "value": val, "duration": ab.duration})
 		Ability.EffectType.CRIT_CHANCE_BUFF:
 			crit_bonus += 0.02
@@ -675,6 +671,10 @@ func has_buff(type: String) -> bool:
 ## Share of damage that gets through Stand Ground, Deep Roots and Ancient Fortitude.
 func damage_taken_mult() -> float:
 	return 1.0 - _best_buff("reduce")
+
+## Barkskin Blessing: extra armor in percentage points (0.25 = 25). Two of them don't add up.
+func armor_points() -> float:
+	return _best_buff("armor")
 
 ## Astral Projection: this champion's heals are stronger.
 func healing_done_mult() -> float:
@@ -847,7 +847,6 @@ func _remove_buff(b: Dictionary):
 	match b.type:
 		"attack_speed": attack_speed_mult = max(1.0, attack_speed_mult - b.value)
 		"damage":       damage_mult = max(1.0, damage_mult - b.value)
-		"armor":        armor_bonus = max(0.0, armor_bonus - b.value)
 		"crit":         crit_bonus  = max(0.0, crit_bonus - b.value)
 		"reflect":      is_reflecting = 0.0
 		"invincible":   is_invincible = false
@@ -880,7 +879,6 @@ func add_timed_buff(type: String, value: float, duration: float):
 		"attack_speed": attack_speed_mult += value
 		"move_speed":   _recompute_move_speed()
 		"untargetable": _refresh_untargetable()
-		"armor":        armor_bonus += value
 		"max_health":   _refresh_max_health()
 		"immovable":  # Stand Ground also frees the champion from what already holds it
 			for i in range(debuffs.size() - 1, -1, -1):

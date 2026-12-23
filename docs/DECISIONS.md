@@ -293,9 +293,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Ancient Fortitude heals the Treant for 20% of the damage it deals.
   - Blinding Flare: taunts for 4 s within 140 px; blinded enemies miss 25% more often.
   - Thundering Stomp: taunts for 3 s within 140 px.
-  - Inspiring Warcry: champions within 180 px; two Warcries don't add up. The extra health comes filled.
-  - Barkskin Blessing: +25 percentage points of armor; heals 4 health a second plus 6% per level (about 49 in all at level 10).
-  - Apocalypse: the Void Lord walks to enemies within 260 px and hits everything within 110 px once a second, for 40% of the Warlock's base damage per level (32 at level 10, as the game already had it).
+  - Inspiring Warcry: champions within 180 px; two Warcries don't add up. The extra health comes filled, and a hurt champion keeps it when the Warcry ends.
+  - Barkskin Blessing: +25 percentage points of armor, which two Treants can't add up; villagers get only the healing; heals 4 health a second plus 6% per level (about 49 in all at level 10).
+  - Apocalypse: the Void Lord walks to enemies within 260 px and hits everything within 110 px once a second, for 40% of the Warlock's base damage per level (32 at level 10, as the game already had it). It is cast at enemy units, not buildings, which it can't hit.
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.

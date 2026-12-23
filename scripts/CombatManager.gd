@@ -171,7 +171,7 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 	# Role armor (REQ-ROLE-*, D-037): a flat modifier in percentage points, never below 0.
 	if target.is_in_group("champions"):
 		# Barkskin Blessing (REQ-ABL-TREANT-HEALER-L7) adds percentage points the same way.
-		reduction = max(0.0, reduction + role_armor_modifier(str(target.get("current_role"))) + target.armor_bonus)
+		reduction = max(0.0, reduction + role_armor_modifier(str(target.get("current_role"))) + target.armor_points())
 		damage *= target.damage_taken_mult()  # Stand Ground, Deep Roots, Ancient Fortitude
 	# Magic damage ignores armor by 30%
 	var dmg_type: String = "Melee"
