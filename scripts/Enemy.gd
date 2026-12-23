@@ -56,6 +56,8 @@ var forced_target: Node  = null
 var forced_target_timer: float = 0.0
 var _blind: float = 0.0
 var _blind_timer: float = 0.0
+var _attack_slow: float = 0.0
+var _attack_slow_timer: float = 0.0
 
 # ── Status effects ─────────────────────────────────────────────────────────
 var is_stunned: bool   = false
@@ -296,7 +298,7 @@ func _attack_tick(delta: float):
 	# Basic attack
 	attack_timer -= delta
 	if attack_timer <= 0:
-		attack_timer = 1.0 / base_attack_speed
+		attack_timer = 1.0 / (base_attack_speed * attack_speed_mult())
 		if sprite_view:
 			sprite_view.play_swing(attack_timer)  # one swing per attack (#192, as #178 for champions)
 		if combat_manager and is_instance_valid(current_target):
@@ -435,8 +437,32 @@ func set_forced_target(attacker: Node, duration: float):
 	current_target = attacker
 	state = State.CHASE
 
+## Pummel (REQ-ABL-KNIGHT-TANK-L5): a caster has to start its spell again. Other enemies have nothing to interrupt.
 func interrupt_cast():
-	pass
+	if damage_type == "Magic":
+		attack_timer = 1.0 / (base_attack_speed * attack_speed_mult())
+
+## Sapping Thorns: attacks more slowly for a while.
+func apply_attack_slow(amount: float, duration: float):
+	_attack_slow = amount
+	_attack_slow_timer = duration
+
+func attack_speed_mult() -> float:
+	return 1.0 - _attack_slow if _attack_slow_timer > 0.0 else 1.0
+
+## Halo of Serenity: pushed `dist` px away from `from`, as far as the ground allows.
+func knock_back(from: Vector2, dist: float):
+	var dir := from.direction_to(global_position) if from.distance_to(global_position) > 0.01 else Vector2.RIGHT
+	if _map_gen == null:
+		_map_gen = get_node_or_null("/root/Main/GameManager/MapGenerator")
+	var to := global_position
+	for i in 6:
+		var next := to + dir * dist / 6.0
+		if _map_gen and not _map_gen.is_walkable(_map_gen.world_to_tile(next)):
+			break
+		to = next
+	waypoints.clear()
+	create_tween().tween_property(self, "global_position", to, 0.2)
 
 func _tick_status_effects(delta: float):
 	if is_stunned:
@@ -446,6 +472,7 @@ func _tick_status_effects(delta: float):
 		root_timer -= delta
 		if root_timer <= 0: is_rooted = false
 	_blind_timer = maxf(0.0, _blind_timer - delta)
+	_attack_slow_timer = maxf(0.0, _attack_slow_timer - delta)
 	if slow_timer > 0:
 		slow_timer -= delta
 		if slow_timer <= 0: slow_mult = 1.0

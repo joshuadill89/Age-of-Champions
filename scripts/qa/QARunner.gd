@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -8689,6 +8689,11 @@ func scenario_abilities_all_cast():
 		var ally = await _qa_ability_champion(spot + Vector2(-50, 0), C.KNIGHT, "DPS")
 		ally.max_health = 100000.0; ally.health = 30000.0
 		var g = _qa_dummy_goblin(spot + Vector2(50, 0))
+		var grave: Node = null
+		if cr[0] == C.PRIEST and cr[1] == "Healer":  # Cosmic Rebirth needs someone to revive
+			grave = Champion.make_grave(C.ROGUE, "QA Fallen")
+			main.get_units_layer().add_child(grave)
+			grave.global_position = spot + Vector2(0, 80)
 		if cr[1] != "Healer":
 			c.set_attack_target(g)
 		c.set_process(true)
@@ -8702,6 +8707,11 @@ func scenario_abilities_all_cast():
 		for x in [c, ally, g] + get_tree().get_nodes_in_group("saplings"):
 			x.queue_free()
 		gm.update_population(-2)
+		if grave != null:
+			for r in get_tree().get_nodes_in_group("champions"):
+				if r.unit_name == "QA Fallen":
+					r.queue_free()
+					gm.update_population(-1)
 		await frames(3)
 	town_center().set_process(true)
 
@@ -8761,6 +8771,189 @@ func scenario_abilities_defensive():
 		k._tick_effects(0.5); near._tick_effects(0.5)
 	check(absf(k.max_health - k0) < 0.1 and absf(k.health - k0) < 0.1 and absf(near.max_health - n0) < 0.1 and near.health > n0 * 0.5, "REQ-ABL-KNIGHT-TANK-L7", "after 10 s max health is back to normal")
 	for x in [k, near, far, g]:
+		x.queue_free()
+	gm.update_population(-3)
+	town_center().set_process(true)
+
+func scenario_abilities_tank_shields():
+	## Kinetic Redirection, Pummel, Solar Aegis, Aura of Retribution, Beacon of Immortality, Sapping Thorns, Canopy Shield Bash (#275, D-064).
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	var g = _qa_dummy_goblin(spot + Vector2(50, 0))
+	var sum := func(c) -> float: return c.shields.reduce(func(a, x): return a + x.amount, 0.0)
+	var k = await _qa_ability_champion(spot, C.KNIGHT, "Tank")
+	k.max_health = 1000.0; k.health = 1000.0
+	k._use_ability(_qa_ability(k, "kinetic_redirect"), g)
+	check(sum.call(k) == 0.0, "REQ-ABL-KNIGHT-TANK-L3", "no shield before a hit")
+	k.take_damage(100.0, g)
+	check(k.health == 900.0 and absf(sum.call(k) - 30.0) < 0.01, "REQ-ABL-KNIGHT-TANK-L3", "100 damage gives a shield of %.0f" % sum.call(k))
+	k.take_damage(20.0, g)
+	check(k.health == 900.0, "REQ-ABL-KNIGHT-TANK-L3", "which absorbs the next 20 damage")
+	g.damage_type = "Magic"; g.attack_timer = 0.1
+	k._use_ability(_qa_ability(k, "pummel"), g)
+	check(g.attack_timer > 0.5, "REQ-ABL-KNIGHT-TANK-L5", "Pummel makes a caster start again (%.1f s)" % g.attack_timer)
+	g.damage_type = "Melee"; g.attack_timer = 0.1
+	k._use_ability(_qa_ability(k, "pummel"), g)
+	check(g.attack_timer == 0.1, "REQ-ABL-KNIGHT-TANK-L5", "but not a club swinger")
+	k.queue_free()
+
+	var p = await _qa_ability_champion(spot, C.PALADIN, "Tank")
+	p.max_health = 1000.0; p.health = 1000.0
+	g.health = 100000.0
+	p._use_ability(_qa_ability(p, "aura_retribution"), g)
+	p.take_damage(100.0, g)
+	check(absf(100000.0 - g.health - 20.0) < 0.05, "REQ-ABL-PALADIN-TANK-L7", "the aura reflects %.0f of 100 damage at level 10" % (100000.0 - g.health))
+	p.health = 1000.0; g.health = 100000.0
+	p._use_ability(_qa_ability(p, "solar_aegis"), g)
+	p.take_damage(100.0, g)
+	check(p.health == 1000.0 and absf(sum.call(p) - 100.0) < 0.01 and absf(100000.0 - g.health - 20.0) < 0.05, "REQ-ABL-PALADIN-TANK-L3", "the Aegis absorbs 200 and still reflects (%.0f left)" % sum.call(p))
+	var gh: float = g.health
+	await wait_game_since(gm.game_time, 3.4)
+	check(absf(gh - g.health - 23.1) < 0.2, "REQ-ABL-PALADIN-TANK-L3", "the attacker burns (-%.0f in 3 s)" % (gh - g.health))
+	for i in 7:
+		p._tick_effects(0.5)
+	check(p.shields.is_empty() and absf(p.is_reflecting - 0.2) < 0.001 and not p.has_buff("burn_attackers"), "REQ-ABL-PALADIN-TANK-L3", "after 3 s the shield is gone; the aura still reflects")
+	for i in 14:
+		p._tick_effects(0.5)
+	check(p.is_reflecting == 0.0, "REQ-ABL-PALADIN-TANK-L7", "after 10 s the aura is over")
+	p._use_ability(_qa_ability(p, "beacon_immortality"), g)
+	p.health = 500.0
+	p.take_damage(200.0, g)
+	check(p.health == 300.0, "REQ-ABL-PALADIN-TANK-L10", "Beacon: damage still counts (500 -> %.0f)" % p.health)
+	p.take_damage(5000.0, g)
+	check(p.health == 1.0 and p.state != Champion.State.DEAD, "REQ-ABL-PALADIN-TANK-L10", "but it stops at %.0f health" % p.health)
+	p.queue_free()
+
+	var t = await _qa_ability_champion(spot, C.TREANT, "Tank")
+	t.max_health = 1000.0; t.health = 1000.0
+	t._use_ability(_qa_ability(t, "sapping_thorns"), g)
+	g.health = 100000.0
+	t.take_damage(100.0, g)
+	check(absf(g.slow_mult - 0.7) < 0.001 and absf(g.attack_speed_mult() - 0.7) < 0.001 and absf(100000.0 - g.health - 20.0) < 0.05, "REQ-ABL-TREANT-TANK-L5",
+		"Sapping Thorns: the attacker moves and attacks 30%% slower and takes %.0f" % (100000.0 - g.health))
+	for i in 13:
+		g._tick_status_effects(0.25)
+	check(g.slow_mult == 1.0 and g.attack_speed_mult() == 1.0, "REQ-ABL-TREANT-TANK-L5", "for 3 s")
+	var row := {"ahead": Vector2(120, 0), "ahead, to the side": Vector2(90, 60), "beside": Vector2(0, 80), "behind": Vector2(-60, 0), "too far": Vector2(200, 0)}
+	var foes := {}
+	for w in row:
+		foes[w] = _qa_dummy_goblin(spot + row[w])
+	t._use_ability(_qa_ability(t, "canopy_shield_bash"), g)
+	var stunned: Array = foes.keys().filter(func(w): return foes[w].is_stunned)
+	check(g.is_stunned and stunned == ["ahead", "ahead, to the side"] and foes["ahead"].stun_timer == 4.0, "REQ-ABL-TREANT-TANK-L7", "Canopy Shield Bash stuns the target and those %s" % [stunned])
+	for x in [t, g] + foes.values():
+		x.queue_free()
+	gm.update_population(-3)
+	town_center().set_process(true)
+
+func scenario_abilities_healer_shields():
+	## Shield of Grace, Celestial Barrier, Purify Soul, Star-Mend, Halo of Serenity, Cosmic Rebirth (#275, D-064).
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	var ally = await _qa_ability_champion(spot + Vector2(-50, 0), C.KNIGHT, "Tank")
+	ally.max_health = 1000.0; ally.health = 500.0
+	for row in [[C.PALADIN, "shield_of_grace", 123.2, "REQ-ABL-PALADIN-HEALER-L7"], [C.PRIEST, "celestial_barrier", 138.6, "REQ-ABL-PRIEST-HEALER-L3"]]:
+		var c = await _qa_ability_champion(spot, row[0], "Healer")
+		ally.health = 500.0
+		c._use_ability(_qa_ability(c, row[1]), ally)
+		check(c.shields.is_empty() and ally.shields.size() == 1 and absf(ally.shields[0].amount - row[2]) < 0.1, row[3], "%s shields the ally, not the healer" % row[1])
+		ally.take_damage(row[2] - 1.0, null)
+		check(ally.health == 500.0, row[3], "it absorbs %.0f damage" % (row[2] - 1.0))
+		ally.take_damage(11.0, null)
+		check(ally.shields.is_empty() and absf(ally.health - (490.0 + row[2] * 0.5)) < 0.2, row[3], "when it breaks it heals (500 - 10 -> %.0f)" % ally.health)
+		ally.add_shield(50.0, 1.0, 100.0)
+		ally.health = 500.0
+		for i in 3:
+			ally._tick_effects(0.5)
+		check(ally.shields.is_empty() and ally.health == 500.0, row[3], "a shield that runs out doesn't heal")
+		if row[1] == "shield_of_grace":
+			ally.apply_slow(0.5, 30.0); ally.apply_stun(30.0); ally.apply_root(30.0)
+			c._use_ability(_qa_ability(c, "purify_soul"), ally)
+			check(ally.debuffs.is_empty() and not ally.is_stunned and not ally.is_rooted and ally.move_speed == ally.base_move_speed and ally.health > 500.0, "REQ-ABL-PALADIN-HEALER-L3", "Purify Soul removes slow, stun and root, and heals")
+		c.queue_free()
+		gm.update_population(-1)
+		await frames(2)
+	var p = await _qa_ability_champion(spot, C.PRIEST, "Healer")
+	p._star_stacks = 0  # it may have cast one while it was placed
+	var got: Array = []
+	for i in 5:
+		ally.health = 100.0
+		p._use_ability(_qa_ability(p, "star_mend"), ally)
+		got.append(snappedf((ally.health - 100.0) / 46.2, 0.01))
+	check(got == [1.0, 1.1, 1.2, 1.3, 1.3], "REQ-ABL-PRIEST-HEALER-L1", "Star-Mend grows by 10%% a cast, 3 times at most (%s)" % [got])
+	var g = _qa_dummy_goblin(spot + Vector2(60, 0))
+	var far = _qa_dummy_goblin(spot + Vector2(260, 0))
+	ally.health = 100.0
+	p._use_ability(_qa_ability(p, "halo_serenity"), ally)
+	var first: float = ally.health - 100.0
+	ally.health = 100.0
+	p._use_ability(_qa_ability(p, "halo_serenity"), ally)
+	check(absf(first - 84.7 * 1.3) < 0.2 and absf(ally.health - 100.0 - 84.7) < 0.2, "REQ-ABL-PRIEST-HEALER-L1", "the bonus goes to the next heal ability, once (%.0f, then %.0f)" % [first, ally.health - 100.0])
+	await wait(0.5)
+	check(g.global_position.x > spot.x + 80.0 and far.global_position.is_equal_approx(spot + Vector2(260, 0)), "REQ-ABL-PRIEST-HEALER-L7", "Halo of Serenity pushes an enemy 60 -> %.0f px away; one out of reach stays" % (g.global_position.x - spot.x))
+	check(gm.map_generator.is_walkable(gm.map_generator.world_to_tile(g.global_position)), "REQ-ABL-PRIEST-HEALER-L7", "onto walkable ground")
+	p._use_ability(_qa_ability(p, "star_mend"), ally)
+	for i in 13:
+		p._tick_effects(0.5)
+	check(p._star_bonus() == 1.0, "REQ-ABL-PRIEST-HEALER-L1", "the bonus is lost after 6 s")
+	# Cosmic Rebirth: kept while nobody is dead, cast when somebody is, even if nobody is hurt.
+	g.queue_free(); far.queue_free()
+	var reb = _qa_ability(p, "cosmic_rebirth")
+	reb.is_ready = true; reb.current_cooldown = 0.0
+	ally.health = 100.0
+	p.set_process(true)
+	await wait(1.5)
+	check(reb.is_ready, "REQ-ABL-PRIEST-HEALER-L10", "Cosmic Rebirth is kept while nobody is dead")
+	ally.health = ally.max_health
+	var grave := Champion.make_grave(C.ROGUE, "QA Fallen")
+	main.get_units_layer().add_child(grave)
+	grave.global_position = spot + Vector2(0, 80)
+	var back := await wait_until(func(): return get_tree().get_nodes_in_group("champions").any(func(c): return c.unit_name == "QA Fallen"), 3.0)
+	check(back and not reb.is_ready, "REQ-ABL-PRIEST-HEALER-L10", "and cast when a champion is dead, with nobody hurt")
+	p.set_process(false)
+	for c in get_tree().get_nodes_in_group("champions"):
+		c.queue_free()
+		gm.update_population(-1)
+	town_center().set_process(true)
+
+func scenario_abilities_heals():
+	## Soothing Pollen, Gift of the Seed, Earth's Respiration (#275, D-064).
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	var t = await _qa_ability_champion(spot, C.TREANT, "Healer")
+	var a = await _qa_ability_champion(spot + Vector2(-50, 0), C.KNIGHT, "Tank")
+	var b = await _qa_ability_champion(spot + Vector2(50, 0), C.KNIGHT, "Tank")
+	for x in [a, b]:
+		x.max_health = 10000.0; x.health = 1000.0
+	var pollen = _qa_ability(t, "soothing_pollen")
+	t._use_ability(pollen, a)
+	check(a.health == 1000.0, "REQ-ABL-TREANT-HEALER-L1", "Soothing Pollen doesn't heal at once")
+	for i in 5:
+		t._use_ability(pollen, b)
+	var t0: float = gm.game_time
+	await wait_game_since(t0, 6.6)
+	check(absf(a.health - 1000.0 - 92.4) < 0.5, "REQ-ABL-TREANT-HEALER-L1", "one: +%.0f over 6 s" % (a.health - 1000.0))
+	check(absf(b.health - 1000.0 - 277.2) < 1.0, "REQ-ABL-TREANT-HEALER-L1", "five casts count as 3: +%.0f" % (b.health - 1000.0))
+	b.health = 1000.0
+	t._use_ability(pollen, b)
+	check(b.get_meta("pollen") == 1, "REQ-ABL-TREANT-HEALER-L1", "and it can be cast again afterwards")
+	# Gift of the Seed
+	a.health = 6000.0
+	t._use_ability(_qa_ability(t, "gift_seed"), a)
+	a.take_damage(900.0, null)
+	check(a.health == 5100.0 and t._pick_heal_ability(a) != _qa_ability(t, "gift_seed"), "REQ-ABL-TREANT-HEALER-L3", "the Seed waits above half health")
+	a.take_damage(200.0, null)
+	check(absf(a.health - 4992.4) < 0.1, "REQ-ABL-TREANT-HEALER-L3", "and heals once below it (4900 -> %.0f)" % a.health)
+	a.take_damage(100.0, null)
+	check(absf(a.health - 4892.4) < 0.1, "REQ-ABL-TREANT-HEALER-L3", "only once")
+	# Earth's Respiration
+	await wait_game_since(gm.game_time, 6.5)  # the last Pollen ends
+	a.health = 1000.0; b.health = 1000.0
+	b.global_position = spot + Vector2(300, 0)
+	t._use_ability(_qa_ability(t, "earths_respiration"), a)
+	await wait_game_since(gm.game_time, 4.5)
+	check(absf(a.health - 1000.0 - 123.2) < 0.5 and b.health == 1000.0, "REQ-ABL-TREANT-HEALER-L5", "Earth's Respiration: 4 pulses, +%.0f within reach, +%.0f outside" % [a.health - 1000.0, b.health - 1000.0])
+	for x in [t, a, b]:
 		x.queue_free()
 	gm.update_population(-3)
 	town_center().set_process(true)
