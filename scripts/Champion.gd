@@ -53,7 +53,6 @@ var is_rooted: bool       = false
 var crit_bonus: float         = 0.0
 var attack_speed_mult: float  = 1.0
 var damage_mult: float        = 1.0
-var armor_bonus: float        = 0.0
 var is_reflecting: float      = 0.0
 
 # ── Movement ───────────────────────────────────────────────────────────────
@@ -428,6 +427,8 @@ func _do_attack(target: Node):
 func _hit(target: Node, damage: float, crit: float) -> float:
 	var hp_before = target.get("health")
 	var dealt: float = combat_manager.resolve_attack(self, target, damage, crit)
+	if dealt > 0.0 and has_buff("lifesteal"):
+		combat_manager.resolve_heal(null, self, dealt * _best_buff("lifesteal"))
 	var hp_after = target.get("health") if is_instance_valid(target) else null
 	if hp_after != null and hp_before != null and hp_after <= 0 and hp_before > 0:
 		combat_manager.resolve_kill_xp(self, target)
@@ -479,6 +480,8 @@ func _pick_damage_ability(target: Node) -> Object:
 		   et == Ability.EffectType.BURN or et == Ability.EffectType.STEAL_HEALTH or \
 		   et == Ability.EffectType.INTERRUPT:
 			return ab
+		if et in [Ability.EffectType.TAUNT, Ability.EffectType.SUMMON] and is_instance_valid(target) and target.is_in_group("enemy_units"):
+			return ab
 		if et == Ability.EffectType.BUFF_ARMOR or et == Ability.EffectType.BUFF_ATTACK_SPEED or \
 		   et == Ability.EffectType.BUFF_DAMAGE or et == Ability.EffectType.SHIELD or \
 		   et == Ability.EffectType.INVINCIBLE or et == Ability.EffectType.DAMAGE_REFLECT or \
@@ -492,7 +495,8 @@ func _pick_heal_ability() -> Object:
 		if ab.is_ready and (ab.effect_type == Ability.EffectType.HEAL or
 							ab.effect_type == Ability.EffectType.SHIELD or
 							ab.effect_type == Ability.EffectType.REVIVE or
-							ab.effect_type == Ability.EffectType.SUMMON):  # Great Awakening
+							ab.effect_type == Ability.EffectType.SUMMON or  # Great Awakening
+							ab.id in ["astral_projection", "barkskin_blessing"]):
 			return ab
 	return null
 
@@ -509,6 +513,8 @@ func _use_ability(ab: Object, primary_target: Node):
 		AbilityEffects.spawn_for_ability(ab.id, self, primary_target, fx_parent)
 
 	Sound.play_at("heal" if ab.effect_type in [Ability.EffectType.HEAL, Ability.EffectType.SHIELD, Ability.EffectType.REVIVE] else _attack_sound(), global_position)
+	if _use_special(ab, primary_target, val):
+		return
 	match ab.effect_type:
 		Ability.EffectType.DAMAGE:
 			if ab.is_percent:
@@ -564,7 +570,6 @@ func _use_ability(ab: Object, primary_target: Node):
 			damage_mult = 1.0 + val
 			buffs.append({"type": "damage", "value": val, "duration": ab.duration})
 		Ability.EffectType.BUFF_ARMOR:
-			armor_bonus += val
 			buffs.append({"type": "armor", "value": val, "duration": ab.duration})
 		Ability.EffectType.CRIT_CHANCE_BUFF:
 			crit_bonus += 0.02
@@ -593,7 +598,87 @@ func _use_ability(ab: Object, primary_target: Node):
 			if ab.id == "great_awakening":
 				_spawn_saplings(val, ab.duration)
 			else:
-				_spawn_minion(ab)
+				_spawn_void_lord(ab.duration)
+
+## Abilities whose effect doesn't fit the general types below. `val` is the ability's amount at this Role level; shares
+## the spec names (50%, 15%, ...) use base_value, which doesn't grow. Returns false if `ab` isn't one of them.
+## Values the spec doesn't give are starting values for the owner to tune (D-064).
+const LIFESTEAL_SHARE := 0.20    # Ancient Fortitude
+const BLIND_MISS := 0.25         # Blinding Flare: extra chance to miss
+const STOMP_TAUNT_TIME := 3.0    # Thundering Stomp
+const BARKSKIN_HEAL := 4.0       # Barkskin Blessing: health per second at level 1
+func _use_special(ab: Object, target: Node, val: float) -> bool:
+	match ab.id:
+		"stand_ground":  # REQ-ABL-KNIGHT-TANK-L10
+			add_timed_buff("reduce", ab.base_value, ab.duration)
+			add_timed_buff("immovable", 0.0, ab.duration)
+		"deep_roots":  # REQ-ABL-TREANT-TANK-L1
+			add_timed_buff("reduce", ab.base_value, ab.duration)
+			add_timed_buff("unmovable", 0.0, ab.duration)
+		"ancient_fortitude":  # REQ-ABL-TREANT-TANK-L10
+			add_timed_buff("reduce", ab.base_value, ab.duration)
+			add_timed_buff("lifesteal", LIFESTEAL_SHARE, ab.duration)
+		"inspiring_warcry":  # REQ-ABL-KNIGHT-TANK-L7
+			for c in get_tree().get_nodes_in_group("champions"):
+				if is_instance_valid(c) and c.state != State.DEAD and c.global_position.distance_to(global_position) <= ab.radius:
+					c.add_timed_buff("max_health", ab.base_value, ab.duration)
+		"iron_gaze":  # REQ-ABL-KNIGHT-TANK-L1
+			if is_instance_valid(target) and target.has_method("set_forced_target"):
+				target.set_forced_target(self, ab.duration)
+		"blinding_flare":  # REQ-ABL-PALADIN-TANK-L1
+			for e in _enemies_within(ab.radius):
+				e.set_forced_target(self, ab.duration)
+				e.apply_blind(BLIND_MISS, ab.duration)
+		"thundering_stomp":  # REQ-ABL-TREANT-TANK-L3
+			for e in _enemies_within(ab.radius):
+				_hit(e, val, crit_bonus)
+				if is_instance_valid(e) and e.health > 0:
+					e.set_forced_target(self, STOMP_TAUNT_TIME)
+		"astral_projection":  # REQ-ABL-PRIEST-HEALER-L5
+			add_timed_buff("healing", ab.base_value, ab.duration)
+		"barkskin_blessing":  # REQ-ABL-TREANT-HEALER-L7
+			if is_instance_valid(target):
+				if target.has_method("add_timed_buff"):
+					target.add_timed_buff("armor", ab.base_value, ab.duration)
+				_heal_over_time(target, BARKSKIN_HEAL * val / ab.base_value, int(ab.duration))
+		_:
+			return false
+	return true
+
+func _enemies_within(radius: float) -> Array:
+	return get_tree().get_nodes_in_group("enemy_units").filter(func(e):
+		return is_instance_valid(e) and e.health > 0 and e.global_position.distance_to(global_position) <= radius)
+
+## Heals `target` once a second, `ticks` times. It runs on the target, so it goes on if this champion dies.
+func _heal_over_time(target: Node, amount: float, ticks: int):
+	var healer := get_instance_id()
+	var tw := target.create_tween()
+	for i in ticks:
+		tw.tween_interval(1.0)
+		tw.tween_callback(Champion._heal_tick.bind(healer, target, combat_manager, amount))
+
+static func _heal_tick(healer_id: int, target: Node, cm: Node, amount: float):
+	if is_instance_valid(cm) and float(target.get("health")) > 0.0:
+		cm.resolve_heal(instance_from_id(healer_id) if is_instance_id_valid(healer_id) else null, target, amount)
+
+## The largest running buff of this type (two of the same don't add up), or 0.
+func _best_buff(type: String) -> float:
+	return buffs.reduce(func(best, b): return maxf(best, float(b.value)) if b.type == type else best, 0.0)
+
+func has_buff(type: String) -> bool:
+	return buffs.any(func(b): return b.type == type)
+
+## Share of damage that gets through Stand Ground, Deep Roots and Ancient Fortitude.
+func damage_taken_mult() -> float:
+	return 1.0 - _best_buff("reduce")
+
+## Barkskin Blessing: extra armor in percentage points (0.25 = 25). Two of them don't add up.
+func armor_points() -> float:
+	return _best_buff("armor")
+
+## Astral Projection: this champion's heals are stronger.
+func healing_done_mult() -> float:
+	return 1.0 + _best_buff("healing")
 
 func _aoe_damage(center: Vector2, radius: float, damage: float):
 	for enemy in get_tree().get_nodes_in_group("enemy_units"):
@@ -679,39 +764,29 @@ static func _sapling_heal(sapling: Node2D, cm: Node, heal: float):
 			cm.resolve_heal(null, best, heal)
 			return
 
-func _spawn_minion(ab: Object):
-	var minion = Node2D.new()
+## Apocalypse (REQ-ABL-WARLOCK-DPS-L10): damage grows with the Warlock's level.
+func _spawn_void_lord(seconds: float):
+	var v := VoidLord.new()
+	v.caster = self
+	v.combat_manager = combat_manager
+	v.damage = base_attack_damage * role_levels.get(current_role, 1) * 0.4
+	v.time_left = seconds
+	get_parent().add_child(v)
 	# Beside and a little in front of its champion, so both can be seen.
-	var spawn_pos = global_position + Vector2(randf_range(28, 40) * (1.0 if randf() < 0.5 else -1.0), randf_range(4, 20))
-	minion.add_child(AbilityEffects.creature_sprite("void_lord", 112.0))
-	get_parent().add_child(minion)
-	minion.global_position = spawn_pos
-	minion.z_index = int(spawn_pos.y / 10) + 50  # layered like the champions
-	var lv = role_levels.get(current_role, 1)
-	var tick_dmg = base_attack_damage * lv * 0.4
-	var cm = combat_manager
-	for i in range(int(ab.duration)):
-		get_tree().create_timer(float(i) + 0.8, false).timeout.connect(func():
-			if not is_instance_valid(minion): return
-			for e in get_tree().get_nodes_in_group("enemy_units"):
-				if is_instance_valid(e) and e.global_position.distance_to(minion.global_position) < 110:
-					if cm:
-						var alive: bool = e.health > 0
-						cm.resolve_attack(minion, e, tick_dmg, 0.0)
-						_indirect_kill_xp(e, alive)
-		)
-	get_tree().create_timer(ab.duration + 0.1, false).timeout.connect(func():
-		if is_instance_valid(minion): minion.queue_free()
-	)
+	v.global_position = global_position + Vector2(randf_range(28, 40) * (1.0 if randf() < 0.5 else -1.0), randf_range(4, 20))
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Status effects
 # ─────────────────────────────────────────────────────────────────────────
 func apply_stun(duration: float):
+	if has_buff("immovable"):
+		return
 	is_stunned = true
 	debuffs.append({"type": "stun", "value": 0.0, "duration": duration})
 
 func apply_root(duration: float):
+	if has_buff("immovable") or has_buff("unmovable"):  # Stand Ground, Deep Roots
+		return
 	is_rooted = true
 	debuffs.append({"type": "root", "value": 0.0, "duration": duration})
 
@@ -722,6 +797,8 @@ func apply_slow(amount: float, duration: float):
 	_recompute_move_speed()
 
 func apply_fear(duration: float):
+	if has_buff("immovable") or has_buff("unmovable"):  # Stand Ground, Deep Roots
+		return
 	is_rooted = true
 	current_target = null
 	debuffs.append({"type": "fear", "value": 0.0, "duration": duration})
@@ -770,12 +847,12 @@ func _remove_buff(b: Dictionary):
 	match b.type:
 		"attack_speed": attack_speed_mult = max(1.0, attack_speed_mult - b.value)
 		"damage":       damage_mult = max(1.0, damage_mult - b.value)
-		"armor":        armor_bonus = max(0.0, armor_bonus - b.value)
 		"crit":         crit_bonus  = max(0.0, crit_bonus - b.value)
 		"reflect":      is_reflecting = 0.0
 		"invincible":   is_invincible = false
 		"untargetable": _refresh_untargetable()  # another untargetable buff may still run
 		"move_speed":   _recompute_move_speed()
+		"max_health":   _refresh_max_health()
 
 func _remove_debuff(d: Dictionary):
 	match d.type:
@@ -802,6 +879,19 @@ func add_timed_buff(type: String, value: float, duration: float):
 		"attack_speed": attack_speed_mult += value
 		"move_speed":   _recompute_move_speed()
 		"untargetable": _refresh_untargetable()
+		"max_health":   _refresh_max_health()
+		"immovable":  # Stand Ground also frees the champion from what already holds it
+			for i in range(debuffs.size() - 1, -1, -1):
+				if debuffs[i].type in ["stun", "root", "fear"]:
+					var d: Dictionary = debuffs[i]
+					debuffs.remove_at(i)
+					_remove_debuff(d)
+
+## Inspiring Warcry: extra max health comes with the health to fill it, and takes only what is above the old max away.
+func _refresh_max_health():
+	var old := max_health
+	max_health = _get_max_health_for_role(current_role)
+	health = clampf(health + maxf(0.0, max_health - old), minf(health, 1.0), max_health)
 
 ## Untargetable while any untargetable buff runs (Smoke Weave, Invisibility, Smoke Bomb); drawn see-through.
 func _refresh_untargetable():
@@ -1231,7 +1321,7 @@ func _get_max_health_for_role(role: String) -> float:
 	# Health scales with level: +8% per level (level 10 = +72% over level 1)
 	var lv = role_levels.get(role, 1) if role_levels.has(role) else 1
 	var level_mult = 1.0 + (lv - 1) * 0.08
-	return base * role_mult * level_mult
+	return base * role_mult * level_mult * (1.0 + _best_buff("max_health"))
 
 static func class_name_from_enum(c: int) -> String:
 	match c:

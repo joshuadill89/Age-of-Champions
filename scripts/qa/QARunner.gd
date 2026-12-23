@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "new_maps_session", "sound_flow", "spell_areas_drawn", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -8669,6 +8669,211 @@ func scenario_great_awakening():
 	for x in [probe, v, k, g]:
 		x.queue_free()
 	tc.set_process(true)
+
+## A quiet, walkable place for ability tests: nothing else there acts.
+func _qa_ability_spot() -> Vector2:
+	var tc := town_center()
+	tc.set_process(false)
+	for u in get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("villagers"):
+		u.set_process(false)
+	return walkable_spot(tc.global_position, 350, 700)
+
+func scenario_abilities_all_cast():
+	## D-064 (#275): in a fight (or with a hurt ally) each champion casts every ability it has, without help.
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	for cr in [[C.MAGE, "DPS"], [C.KNIGHT, "Tank"], [C.KNIGHT, "DPS"], [C.PALADIN, "Tank"], [C.PALADIN, "DPS"], [C.PALADIN, "Healer"],
+			[C.PRIEST, "Healer"], [C.PRIEST, "DPS"], [C.WARLOCK, "DPS"], [C.ARCHER, "DPS"], [C.ROGUE, "DPS"], [C.TREANT, "Tank"],
+			[C.TREANT, "DPS"], [C.TREANT, "Healer"]]:
+		var c = await _qa_ability_champion(spot, cr[0], cr[1])
+		var ally = await _qa_ability_champion(spot + Vector2(-50, 0), C.KNIGHT, "DPS")
+		ally.max_health = 100000.0; ally.health = 30000.0
+		var g = _qa_dummy_goblin(spot + Vector2(50, 0))
+		if cr[1] != "Healer":
+			c.set_attack_target(g)
+		c.set_process(true)
+		var used := {}
+		await wait_until(func():
+			for ab in c.abilities:
+				if not ab.is_ready: used[ab.id] = true
+			return used.size() == c.abilities.size(), 8.0)
+		var missing: Array = c.abilities.map(func(ab): return ab.id).filter(func(id): return not used.has(id))
+		check(c.abilities.size() == 5 and missing.is_empty(), "REQ-ABL", "%s %s casts all 5 abilities (never: %s)" % [c.unit_name, cr[1], ", ".join(missing)])
+		for x in [c, ally, g] + get_tree().get_nodes_in_group("saplings"):
+			x.queue_free()
+		gm.update_population(-2)
+		await frames(3)
+	town_center().set_process(true)
+
+func scenario_abilities_defensive():
+	## Stand Ground, Deep Roots, Ancient Fortitude, Inspiring Warcry (#275, D-064).
+	var C := Champion.ChampionClass
+	var cm = gm.combat_manager
+	var spot := _qa_ability_spot()
+	var g = _qa_dummy_goblin(spot + Vector2(50, 0))
+	# Damage of one goblin hit that neither misses nor crits.
+	var hit := func(c) -> float: return cm.resolve_attack(g, c, 20.0, -2.0, 1.0)
+	for row in [[C.KNIGHT, "stand_ground", 0.5, 6.0, "REQ-ABL-KNIGHT-TANK-L10"], [C.TREANT, "deep_roots", 0.2, 4.0, "REQ-ABL-TREANT-TANK-L1"],
+			[C.TREANT, "ancient_fortitude", 0.9, 8.0, "REQ-ABL-TREANT-TANK-L10"]]:
+		var c = await _qa_ability_champion(spot, row[0], "Tank")
+		c.max_health = 1000.0; c.health = 500.0
+		var plain: float = hit.call(c)
+		c._use_ability(_qa_ability(c, row[1]), g)
+		var hp0: float = c.health
+		var less: float = hit.call(c)
+		check(absf(less - maxf(1.0, plain * (1.0 - row[2]))) < 0.05 and absf(hp0 - c.health - less) < 0.05, row[4],
+			"%s: a hit does %.1f instead of %.1f (%d%% less)" % [row[1], less, plain, int(row[2] * 100)])
+		if row[1] != "ancient_fortitude":
+			c.apply_root(2.0)
+			check(not c.is_rooted, row[4], "%s: can't be held in place" % row[1])
+		if row[1] == "stand_ground":
+			c.apply_stun(2.0)
+			check(not c.is_stunned, row[4], "stand_ground: can't be stunned")
+		if row[1] == "ancient_fortitude":
+			hp0 = c.health
+			var dealt := 0.0
+			while dealt <= 0.0:  # 5% of hits miss
+				dealt = c._hit(g, 50.0, -1.0)
+			check(absf(c.health - hp0 - dealt * 0.2) < 0.05, row[4], "ancient_fortitude: %.0f damage heals %.1f" % [dealt, c.health - hp0])
+		for i in int(row[3] / 0.5) + 1:
+			c._tick_effects(0.5)
+		var after: float = hit.call(c)
+		check(absf(after - plain) < 0.05 and not c.has_buff("lifesteal"), row[4], "%s is over after %d s" % [row[1], int(row[3])])
+		c.queue_free()
+		gm.update_population(-1)
+		await frames(2)
+	# Inspiring Warcry
+	var k = await _qa_ability_champion(spot, C.KNIGHT, "Tank")
+	var near = await _qa_ability_champion(spot + Vector2(100, 0), C.MAGE, "DPS")
+	var far = await _qa_ability_champion(spot + Vector2(260, 0), C.MAGE, "DPS")
+	for x in [k, near, far]:
+		x.set_role(x.current_role)  # the helper sets the level without its health
+		x.health = x.max_health
+	var k0: float = k.max_health; var n0: float = near.max_health; var f0: float = far.max_health
+	near.health = n0 * 0.5
+	k._use_ability(_qa_ability(k, "inspiring_warcry"), g)
+	check(absf(k.max_health - k0 * 1.15) < 0.1 and absf(near.max_health - n0 * 1.15) < 0.1 and far.max_health == f0, "REQ-ABL-KNIGHT-TANK-L7",
+		"Knight %.0f -> %.0f, nearby Mage %.0f -> %.0f, far Mage %.0f" % [k0, k.max_health, n0, near.max_health, far.max_health])
+	check(absf(near.health - n0 * 0.65) < 0.1 and absf(k.health - k.max_health) < 0.1, "REQ-ABL-KNIGHT-TANK-L7", "the extra health comes filled")
+	near.set_role("DPS")
+	check(absf(near.max_health - n0 * 1.15) < 0.1, "REQ-ABL-KNIGHT-TANK-L7", "choosing a Role doesn't change the bonus")
+	for i in 21:
+		k._tick_effects(0.5); near._tick_effects(0.5)
+	check(absf(k.max_health - k0) < 0.1 and absf(k.health - k0) < 0.1 and absf(near.max_health - n0) < 0.1 and near.health > n0 * 0.5, "REQ-ABL-KNIGHT-TANK-L7", "after 10 s max health is back to normal")
+	for x in [k, near, far, g]:
+		x.queue_free()
+	gm.update_population(-3)
+	town_center().set_process(true)
+
+func scenario_abilities_taunts():
+	## Iron Gaze, Blinding Flare, Thundering Stomp (#275, D-064).
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	for row in [[C.KNIGHT, "iron_gaze", "REQ-ABL-KNIGHT-TANK-L1", 3.0], [C.PALADIN, "blinding_flare", "REQ-ABL-PALADIN-TANK-L1", 4.0], [C.TREANT, "thundering_stomp", "REQ-ABL-TREANT-TANK-L3", 3.0]]:
+		var c = await _qa_ability_champion(spot, row[0], "Tank")
+		var victim = await _qa_ability_champion(spot + Vector2(0, 60), C.MAGE, "DPS")
+		victim.max_health = 100000.0; victim.health = 100000.0
+		c.max_health = 100000.0; c.health = 100000.0
+		var gs := [_qa_dummy_goblin(spot + Vector2(60, 0)), _qa_dummy_goblin(spot + Vector2(-90, 0)), _qa_dummy_goblin(spot + Vector2(220, 0))]
+		for g in gs:
+			g.current_target = victim
+		var ab = _qa_ability(c, row[1])
+		c._use_ability(ab, gs[0])
+		var held: Array = gs.map(func(g): return g.forced_target == c)
+		check(held == ([true, false, false] if row[1] == "iron_gaze" else [true, true, false]), row[2], "%s forces %s (60 px, 90 px behind, 220 px away)" % [row[1], held])
+		if row[1] == "thundering_stomp":
+			var hurt: Array = gs.map(func(g): return g.health < 100000.0)
+			check((hurt[0] or hurt[1]) and not hurt[2], row[2], "the stomp damages those around the Treant (%s)" % [hurt])
+		if row[1] == "blinding_flare":
+			check(gs[0].blind_miss() == 0.25 and gs[1].blind_miss() == 0.25 and gs[2].blind_miss() == 0.0, row[2], "those around the Paladin are blinded")
+			var missed := 0
+			for i in 600:
+				if gm.combat_manager.resolve_attack(gs[0], c, 1.0) == 0.0: missed += 1
+			check(missed > 120 and missed < 240, row[2], "a blinded goblin misses about 30%% (%d of 600)" % missed)
+		# Let the goblin act: it attacks the Tank, not its old target.
+		var blind: float = gs[0]._blind_timer
+		gs[0]._blind_timer = 0.0  # a blinded goblin may miss for longer than this waits
+		gs[0].set_process(true)
+		var hp0: float = c.health
+		var hit := await wait_until(func(): return c.health < hp0, 2.8)
+		check(hit and victim.health == 100000.0, row[2], "%s: the goblin attacks the Tank" % row[1])
+		gs[0].set_process(false)
+		gs[0]._blind_timer = blind
+		for i in int(row[3] / 0.25) + 1:
+			gs[0]._tick_status_effects(0.25)
+		check(gs[0].blind_miss() == 0.0, row[2], "%s: accuracy is back to normal afterwards" % row[1])
+		for x in [c, victim] + gs:
+			x.queue_free()
+		gm.update_population(-2)
+		await frames(3)
+	town_center().set_process(true)
+
+func scenario_abilities_support():
+	## Astral Projection, Barkskin Blessing, Apocalypse (#275, D-064).
+	var C := Champion.ChampionClass
+	var cm = gm.combat_manager
+	var spot := _qa_ability_spot()
+	var ally = await _qa_ability_champion(spot + Vector2(-50, 0), C.KNIGHT, "Tank")
+	ally.max_health = 10000.0; ally.health = 1000.0
+	var p = await _qa_ability_champion(spot, C.PRIEST, "Healer")
+	var plain: float = cm.resolve_heal(p, ally, 40.0)
+	p._use_ability(_qa_ability(p, "astral_projection"), ally)
+	var more: float = cm.resolve_heal(p, ally, 40.0)
+	check(absf(more - plain * 1.5) < 0.05 and p.damage_mult == 1.0, "REQ-ABL-PRIEST-HEALER-L5", "heals do %.0f instead of %.0f" % [more, plain])
+	for i in 11:
+		p._tick_effects(0.5)
+	check(absf(cm.resolve_heal(p, ally, 40.0) - plain) < 0.05, "REQ-ABL-PRIEST-HEALER-L5", "over after 5 s")
+	p.queue_free()
+	gm.update_population(-1)
+
+	var t = await _qa_ability_champion(spot, C.TREANT, "Healer")
+	var g = _qa_dummy_goblin(spot + Vector2(40, 40))
+	var before: float = cm.resolve_attack(g, ally, 100.0, -2.0, 1.0)
+	var hp0: float = ally.health
+	t._use_ability(_qa_ability(t, "barkskin_blessing"), ally)
+	hp0 = ally.health
+	await wait_game_since(gm.game_time, 8.6)
+	var healed: float = ally.health - hp0
+	check(healed > 40.0 and healed < 60.0, "REQ-ABL-TREANT-HEALER-L7", "heals the ally over 8 s (+%.0f)" % healed)
+	var shielded: float = cm.resolve_attack(g, ally, 100.0, -2.0, 1.0)
+	ally.add_timed_buff("armor", 0.25, 4.0)  # a second Treant's
+	check(absf(cm.resolve_attack(g, ally, 100.0, -2.0, 1.0) - shielded) < 0.1, "REQ-ABL-TREANT-HEALER-L7", "two blessings don't add up")
+	check(absf(before - shielded - 25.0) < 0.1, "REQ-ABL-TREANT-HEALER-L7", "+25 points of armor for the ally (a 100 damage hit: %.0f -> %.0f)" % [before, shielded])
+	for i in 17:
+		ally._tick_effects(0.5)
+	check(absf(cm.resolve_attack(g, ally, 100.0, -2.0, 1.0) - before) < 0.1, "REQ-ABL-TREANT-HEALER-L7", "the armor is back to normal afterwards")
+	g.queue_free()
+
+	var w = await _qa_ability_champion(spot, C.WARLOCK, "DPS")
+	var foe = _qa_dummy_goblin(spot + Vector2(190, 10))  # out of the Void Lord's reach at first
+	var start: float = gm.game_time
+	w._use_ability(_qa_ability(w, "apocalypse"), foe)
+	await frames(2)
+	var lords: Array = main.get_units_layer().get_children().filter(func(n): return n is VoidLord)
+	if check(lords.size() == 1, "REQ-ABL-WARLOCK-DPS-L10", "one Void Lord appears"):
+		var lord = lords[0]
+		check(absf(lord.damage - w.base_attack_damage * 10 * 0.4) < 0.01, "REQ-ABL-WARLOCK-DPS-L10", "its damage follows the Warlock's level (%.0f a hit)" % lord.damage)
+		await wait_until(func(): return foe.health < 100000.0, 6.0)
+		check(foe.health < 100000.0, "REQ-ABL-WARLOCK-DPS-L10", "it walks to an enemy and hits it")
+		await snap("void_lord")
+		w.die()
+		var hp1: float = foe.health
+		await wait_game_since(gm.game_time, 3.0)
+		check(foe.health < hp1, "D-064", "it goes on after the Warlock died")
+		await wait_until(func(): return not is_instance_valid(lord), 25.0)
+		var lived: float = gm.game_time - start
+		check(not is_instance_valid(lord) and lived > 19.0 and lived < 21.5, "REQ-ABL-WARLOCK-DPS-L10", "it stays 20 s (%.1f s)" % lived)
+	var w2 = await _qa_ability_champion(spot, C.WARLOCK, "DPS")
+	for ab in w2.abilities:
+		ab.is_ready = ab.id == "apocalypse"
+	var hut: Node = get_tree().get_nodes_in_group("enemy_buildings")[0]
+	check(w2._pick_damage_ability(hut) == null and w2._pick_damage_ability(foe) != null, "D-064", "Apocalypse is kept for enemy units, not spent on a building")
+	w2.queue_free()
+	gm.update_population(-1)
+	for x in [t, ally, foe]:
+		x.queue_free()
+	gm.update_population(-2)
+	town_center().set_process(true)
 
 func scenario_indirect_kill_xp():
 	## D-059, REQ-CMB-03: a kill by reflected damage or by a summoned minion pays its kill XP, once, to the champion. The
