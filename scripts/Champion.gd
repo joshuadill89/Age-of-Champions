@@ -638,13 +638,13 @@ func _revive_spot() -> Vector2:
 
 func _spawn_minion(ab: Object):
 	var minion = Node2D.new()
-	var spawn_pos = global_position + Vector2(randf_range(-40, 40), randf_range(-20, 20))
-	var body = Polygon2D.new()
-	body.polygon = PackedVector2Array([Vector2(-8,-12),Vector2(8,-12),Vector2(8,4),Vector2(-8,4)])
-	body.color = Color(0.4,0.1,0.6,0.9)
-	minion.add_child(body)
+	# Beside and a little in front of its champion, so both can be seen.
+	var spawn_pos = global_position + Vector2(randf_range(28, 40) * (1.0 if randf() < 0.5 else -1.0), randf_range(4, 20))
+	var treant := champion_class == ChampionClass.TREANT
+	minion.add_child(AbilityEffects.creature_sprite("sapling" if treant else "void_lord", 58.0 if treant else 112.0))
 	get_parent().add_child(minion)
 	minion.global_position = spawn_pos
+	minion.z_index = int(spawn_pos.y / 10) + 50  # layered like the champions
 	var lv = role_levels.get(current_role, 1)
 	var tick_dmg = base_attack_damage * lv * 0.4
 	var cm = combat_manager
@@ -1059,6 +1059,8 @@ class Grave extends Node2D:
 		if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
 			z_index = Building.ground_depth(position.y) - 1  # just under a unit standing on it
 
+const GRAVE_PX := 60.0  # width of the gravestone's picture in the world
+
 ## A grave for a dead champion (also used to restore graves from a save, REQ-FLOW-09).
 ## It keeps the champion's Role, Role levels and XP for Cosmic Rebirth (D-038).
 static func make_grave(class_enum: int, saved_name: String, role: String = "",
@@ -1071,14 +1073,11 @@ static func make_grave(class_enum: int, saved_name: String, role: String = "",
 	grave.set_meta("role", role)
 	grave.set_meta("role_levels", levels.duplicate())
 	grave.set_meta("role_xp", xp.duplicate())
-	var stone = Polygon2D.new()
-	stone.polygon = PackedVector2Array([Vector2(-6,0),Vector2(6,0),Vector2(6,-14),Vector2(3,-18),Vector2(0,-20),Vector2(-3,-18),Vector2(-6,-14)])
-	stone.color = Color(0.5,0.5,0.55)
+	var stone := Sprite2D.new()
+	stone.texture = AbilityEffects.tex("grave")
+	stone.scale = Vector2.ONE * GRAVE_PX / stone.texture.get_width()
+	stone.position = Vector2(0, -GRAVE_PX * 0.20)
 	grave.add_child(stone)
-	var cv = ColorRect.new(); cv.color = Color(0.3,0.3,0.35); cv.size = Vector2(2,8); cv.position = Vector2(-1,-18); grave.add_child(cv)
-	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
-	var ch = ColorRect.new(); ch.color = Color(0.3,0.3,0.35); ch.size = Vector2(6,2); ch.position = Vector2(-3,-15); grave.add_child(ch)
-	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE  # taps go to the game (#150)
 	return grave
 
 # ─────────────────────────────────────────────────────────────────────────

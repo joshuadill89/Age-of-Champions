@@ -271,6 +271,10 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-059: Reflected damage and summoned minions earn kill XP only (owner, 2026-12-22, in chat, follow-up to D-056)
 - **Decision:** (REQ-CMB-03) a kill by damage a champion reflects, or by the Warlock's summoned minion, pays its kill XP to that champion. The hits themselves pay nothing.
 
+### D-060: Spell icons and effects in the new look (owner, 2026-12-22, in chat)
+- The owner asked for the new art to continue with spell icons and effects. The icons keep the pictures approved in D-033, remodelled in the new style. Abilities, building spells, tower arrows, summoned creatures and graves get new effects and models.
+- Area effects are still drawn at the real radius of what they hit. No gameplay numbers change.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

@@ -670,21 +670,7 @@ func _fire_arrow(target: Node2D):
 	var dmg := arrow_damage()
 	var start := global_position + Vector2(0, -_get_sprite_height() * 0.6)
 	var end := target.global_position + Vector2(0, -12)
-	var arrow := Node2D.new()
-	arrow.z_index = 800
-	arrow.scale = Vector2(2.0, 2.0)
-	var shaft := Polygon2D.new()
-	shaft.polygon = PackedVector2Array([Vector2(-12, -1), Vector2(8, -1), Vector2(8, 1), Vector2(-12, 1)])
-	shaft.color = Color(0.22, 0.13, 0.06)
-	arrow.add_child(shaft)
-	var head := Polygon2D.new()
-	head.polygon = PackedVector2Array([Vector2(8, -3), Vector2(13, 0), Vector2(8, 3)])
-	head.color = Color(0.75, 0.75, 0.8)
-	arrow.add_child(head)
-	var fletch := Polygon2D.new()
-	fletch.polygon = PackedVector2Array([Vector2(-12, -3), Vector2(-15, 0), Vector2(-12, 3)])
-	fletch.color = Color(0.95, 0.95, 0.95)
-	arrow.add_child(fletch)
+	var arrow := AbilityEffects.arrow_sprite()
 	var layer: Node = get_parent() if get_parent() else self
 	layer.add_child(arrow)
 	arrow.global_position = start
