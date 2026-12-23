@@ -91,13 +91,22 @@ def alarm(): return play([(14, 0, 120, 64, seq(0, 'A4:.75 A4:.75 A4:1.5', 112))]
 def victory(): return play([(56, 0, 105, 58, seq(0, 'G4:.33 G4:.33 G4:.34 C5:1 G4:.5 C5:.5 E5:1 D5:.5 E5:.5 G5:3', 100)), (60, 1, 105, 74, [(b, n, d, 92) for b, d, c in ((1, 2, 'C4 E4 G4'), (3, 1, 'F4 A4 C4'), (4, 1, 'G4 B4 D4'), (5, 3, 'C4 E4 G4 C5')) for n in c.split()]), (48, 2, 90, 64, [(b, n, d, 80) for b, d, c in ((1, 2, 'C3 G3 E4'), (3, 1, 'F3 A3'), (4, 1, 'G3 B3'), (5, 3, 'C3 G3 C4 E4')) for n in c.split()]), (47, 3, 115, 64, seq(1, 'C3:2 F2:1 G2:1 C3:3', 108))], 120, 5.2)
 def defeat(): return play([(48, 0, 115, 64, [(b, n, d, 82) for b, d, c in ((0, 2, 'D3 A3 F4'), (2, 2, 'C3 G3 E4'), (4, 5, 'A2 E3 C4')) for n in c.split()]), (42, 1, 120, 60, seq(0, 'A4:1.5 G4:.5 G4:1.5 F4:.5 E4:4', 92)), (47, 2, 105, 64, seq(0, 'D2:4 A2:4', 90))], 84, 6.2)
 def roar(): return room(mix(1.5, (0, _voice(70, 1.2, 1.4), 1.2), (.02, _voice(104, 1.1, 1.1), .6), (0, filt(noise(1.2), 60, 400)*np.hanning(int(1.2*SR)), .8)), .7, .3)
+def whistle(notes, d):
+    """Someone whistling: [(start, note, length)] -> a nearly pure tone that scoops into each note, with breath and a little vibrato."""
+    n = int(d*SR); t = np.arange(n)/SR; f = np.zeros(n); a = np.zeros(n); drift = filt(rng.standard_normal(n), hi=6)*60
+    for k, (at, note, ln) in enumerate(notes):
+        i, e = int(at*SR), min(n, int((at+ln)*SR)); u = t[i:e]-at; hz = 440*2**((p(note)-69)/12)
+        end = i if k+1 == len(notes) else int(notes[k+1][0]*SR)
+        vib = 1+.011*np.sin(2*np.pi*5.8*u)*np.clip((u-.16)/.15, 0, 1); f[i:] = hz; f[i:e] = hz*vib*(1-.07*np.exp(-u/.018))
+        a[i:e] = np.maximum(a[i:e], np.minimum(u/.018, 1)*np.clip((ln-u)/.035, 0, 1)*(.85+.15*np.exp(-u/.08)))
+    f[:int(notes[0][0]*SR)] = f[int(notes[0][0]*SR)]; f *= 1+.0025*drift; ph = 2*np.pi*np.cumsum(f)/SR
+    breath = filt(rng.standard_normal(n), 900, 5000); return a*(np.sin(ph)+.06*np.sin(2*ph)+.015*np.sin(3*ph)+.05*breath*(1+np.sin(ph)))
 def jingle():
-    """2.7 s, in step with BootScreen.gd: drop, splat 0.30, hop 0.42-0.78, thumbs up 1.18, wink 1.46."""
-    boing = lambda d, a, b: sweep(d, a, b, .6)*(1+.4*np.sin(2*np.pi*22*T(d)))*dec(d, d/2.6, .005)
-    fx = mix(2.75, (0, sweep(.30, 1500, 420)*np.minimum(T(.3)/.05, 1), .16), (.30, boing(.16, 190, 85), .9), (.30, filt(noise(.12), 250, 2200)*dec(.12, .025), .8), (.42, boing(.34, 210, 560), .38), (.78, boing(.14, 230, 110), .6), (.78, filt(noise(.06), 300, 2000)*dec(.06, .015), .4), (1.10, filt(noise(.16), 900, 5000)*np.hanning(int(.16*SR)), .35), (1.46, bell(2093, .9, .3), .16), (1.53, bell(3136, .8, .25), .12))
-    b = 2.0  # beats per second at 120
-    m = play([(45, 0, 118, 56, seq(.86*b, 'G4:.16 A4:.16 B4:.16 ', 100)+seq(1.18*b, 'C5:.28 E5:.28 G5:.28 C6:.5', 108)), (61, 1, 100, 72, [(1.18*b, n, .4, 100) for n in ('C4', 'E4', 'G4')]+[(1.62*b, n, 1.7, 108) for n in ('C4', 'G4', 'C5', 'E5')]), (56, 2, 88, 60, [(1.18*b, 'G4', .4, 95), (1.62*b, 'G5', 1.7, 104)]), (47, 3, 112, 64, [(1.18*b, 'C3', .5, 105), (1.62*b, 'C3', 1.5, 112)]), (13, 4, 100, 70, seq(1.62*b, 'C6:.25 E6:.25 G6:1', 90))], 120, 2.75)
-    m *= .8/np.abs(m).max(); fx *= .75/np.abs(fx).max(); y = m+fx[:, None]; f = np.ones(len(y)); k = int(.35*SR); f[-k:] = np.linspace(1, 0, k); return y*f[:, None]
+    """3.3 s, in step with BootScreen.gd: he lands at 0.30, the tune skips along, its high point is the thumbs up at 1.18.
+    An original melody, whistled, in the spirit of early sound cartoons."""
+    tune = [(.34, 'G5', .10), (.45, 'C6', .18), (.65, 'D6', .10), (.76, 'E6', .17), (.96, 'D6', .09), (1.07, 'E6', .09), (1.18, 'G6', .30), (1.52, 'F6', .10), (1.63, 'D6', .18), (1.83, 'B5', .10), (1.94, 'C6', .18), (2.14, 'E6', .10), (2.25, 'G6', .10), (2.36, 'C7', .62)]
+    w = room(whistle(tune, 3.1), .5, .22, 5000)[:int(3.3*SR)]; w = np.pad(w, (0, int(3.3*SR)-len(w))); w /= np.abs(w).max()
+    b = mix(3.3, (.30, sweep(.2, 170, 70, .5)*dec(.2, .05), .8), (.30, filt(noise(.1), 250, 2000)*dec(.1, .02), .5), (.78, sweep(.15, 190, 90, .5)*dec(.15, .04), .55)); return w+.45*b/np.abs(b).max()
 def music():
     """The background track: a calm medieval dance in D dorian, 60 bars of 3/4, loops without a seam."""
     A = 'D5:1.5 E5:.5 F5:1  E5:1.5 D5:.5 C5:1  D5:1 A4:2  A4:1 C5:1 E5:1  F5:1.5 E5:.5 D5:1  E5:1 C5:1 G4:1  A4:1.5 B4:.5 C5:1  D5:3'
@@ -130,7 +139,7 @@ FX = {'click': click, 'denied': denied, 'place': place, 'hammer1': hammer(420), 
       'enemy_die1': grunt(165, .38, 1.), 'enemy_die2': grunt(135, .45, 1.2), 'ally_die': grunt(120, .5, .4), 'roar': roar, 'crumble': crumble, 'level_up': level_up, 'build_done': build_done, 'upgrade_done': upgrade_done, 'train_ready': train_ready,
       'horn': horn, 'alarm': alarm, 'victory': victory, 'defeat': defeat, 'jingle': jingle, 'music': music}
 # Peak level of each file: frequent sounds are quieter than rare ones.
-PEAK = dict(click=.30, denied=.40, place=.65, harvest=.28, deposit=.28, horn=.75, alarm=.6, victory=.8, defeat=.75, jingle=.85, music=.6, crumble=.8, roar=.8, spell=.7, heal=.4, level_up=.6, build_done=.6, upgrade_done=.65, train_ready=.5)
+PEAK = dict(click=.30, denied=.40, place=.65, harvest=.28, deposit=.28, horn=.75, alarm=.6, victory=.8, defeat=.75, jingle=.6, music=.6, crumble=.8, roar=.8, spell=.7, heal=.4, level_up=.6, build_done=.6, upgrade_done=.65, train_ready=.5)
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for n in sys.argv[2:] or FX:
