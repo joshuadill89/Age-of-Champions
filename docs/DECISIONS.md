@@ -308,6 +308,17 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Halo of Serenity pushes enemies within 200 px away by 60 px.
   - Gift of the Seed waits up to 30 s for the champion to drop below half health.
   - Soothing Pollen now heals its old amount (10, plus 6% per level) every second for 6 s, and Earth's Respiration its old amount in each of 4 pulses.
+- **Release 3:** the 34 damage abilities that partly worked. Open: whether the player aims Lightning Storm; until then it lands where it hits the most enemies in reach.
+- **Release 3, not specified by the owner, starting values to tune** (damage at level 1, plus 6% per level):
+  - Area attacks also damage the building they are used on; before, most did nothing to buildings. Solar Brand, Shadow Rift, Barbed Arrow, Dark Matter, Paralytic Toxin and Haunting Terror are kept for enemy units.
+  - Mage: Protective Shield lasts 8 s. Icy Wind reaches 150 px in a quarter circle and slows by 40% for 3 s.
+  - Knight: Sundering Strike takes 10 percentage points of armor, not adding up. Bloodlust Leap starts from up to 180 px, hits within 80 px and slows by 40% for 2 s; a Knight on Hold doesn't leap, and it isn't used from afar where a leap can't land.
+  - Paladin: the third Solar Brand within 6 s explodes for twice its burn (30) within 90 px. Sun-Spear is 200 px long and 48 px wide. Radiant Blast pushes 60 px. Searing Chains burn for 20 a second and no longer hit at once.
+  - Priest: Dark Matter waits up to 10 s for the target to die. Supernova stops magic attacks of the target for 5 s; enemies without magic only take the damage.
+  - Warlock: Void Bolt hits for 25 and then burns for 25 a second as before. Essence Leech hits for 15 a second, 4 times, and half of it heals; moving, a stun, losing the target or an order to attack something else ends it. Shadow Rift does 15 a second for 5 s and slows by 40%.
+  - Archer: Disengage hits for 30, jumps back 120 px, and is used when an enemy is within 120 px.
+  - Rogue: Mirror Image's extra damage also counts for abilities, not only normal attacks. It draws enemies within 260 px that were after the Rogue to the decoy. Smoke Weave's double damage waits up to 10 s. Paralytic Toxin's slows multiply (to 34% speed after 3 hits) and last 6 s.
+  - Treant: Branch Whip and Grasping Vines reach 160 px. Photosynthetic Rage adds 25% damage, also to abilities. Timber Fall is 180 px long and 90 px wide.
 
 ### D-065: New Game after a win or loss asks for a map (owner, 2026-12-23, in chat, [#279](https://github.com/joshuadill89/Age-of-Champions/issues/279))
 - **Decision:** New Game on the end screen opens the same map choice as on the start screen, with the map just played picked. Back returns to the end screen. Extends D-051.

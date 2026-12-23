@@ -71,7 +71,8 @@ static func spawn_for_ability(ab_id: String, caster: Node, target: Node, parent:
 		"kinetic_redirect": _bubble(parent, chest, "steel")
 		# ─── PALADIN ───
 		"solar_brand": _bolt(parent, hand, body, "light", 18)
-		"sun_spear": _spear(parent, hand, body, "light")
+		"sun_spear": _spear(parent, hand, hand + hand.direction_to(body) * 160.0, "light")
+		"solar_brand_burst": _nova(parent, t, 90.0, "fire")
 		"radiant_blast", "daybreak":
 			var big := ab_id == "daybreak"
 			_nova(parent, t, 200.0 if big else 130.0, "light")
@@ -110,7 +111,8 @@ static func spawn_for_ability(ab_id: String, caster: Node, target: Node, parent:
 			_beam(parent, hand, body, "void", 26)
 			_swirl(parent, body, 70.0, "void")
 		"eclipse_flare": _bolt(parent, hand, body, "void", 30, 0.0, 0.0, "swirl")
-		"dark_matter":
+		"dark_matter": _swirl(parent, body, 70.0, "void")
+		"dark_matter_burst":
 			_nova(parent, t, 150.0, "void")
 			_swirl(parent, t, 200.0, "void")
 		"supernova":
@@ -123,7 +125,6 @@ static func spawn_for_ability(ab_id: String, caster: Node, target: Node, parent:
 			_flow(parent, body, chest, "blood")
 		"shadow_rift":
 			_nova(parent, t, 150.0, "void")
-			_swirl(parent, t, 250.0, "void")
 		"haunting_terror": _haunt(parent, hand, t)
 		"apocalypse":
 			_nova(parent, c, 110.0, "void")
@@ -132,8 +133,9 @@ static func spawn_for_ability(ab_id: String, caster: Node, target: Node, parent:
 		"piercing_shot": _arrow(parent, hand, body)
 		"barbed_arrow": _arrow(parent, hand, body, "blood")
 		"volley_thorns":
-			for i in 7:
-				var p := t + Vector2(randf_range(-55, 55), randf_range(-40, 40))
+			_nova(parent, t, 160.0, "nature", false)
+			for i in 14:  # spread over the whole circle
+				var p := t + Vector2.from_angle(i * 2.4) * 145.0 * sqrt((i + 0.5) / 14.0)
 				_arrow(parent, hand + Vector2(0, -24), p, "nature", i * 0.03)
 		"disengage", "smoke_weave": _smoke(parent, chest, 34.0, 9)
 		"rain_of_fire":
@@ -169,9 +171,10 @@ static func spawn_for_ability(ab_id: String, caster: Node, target: Node, parent:
 		"canopy_shield_bash":  # a quarter circle of 160 px in front
 			for i in 5:
 				_rubble(parent, c + c.direction_to(t).rotated((i - 2) * PI / 9.0) * 105.0, 5, 40.0)
-		"timber_fall":
-			_nova(parent, t, 180.0, "earth")
-			_rubble(parent, t, 16, 180.0)
+		"timber_fall":  # 180 x 90 px in front
+			for i in 3:
+				_after(parent, i * 0.06, _nova.bind(parent, c + c.direction_to(t) * (30.0 + 60.0 * i), 45.0, "earth"))
+				_rubble(parent, c + c.direction_to(t) * (30.0 + 60.0 * i), 6, 45.0)
 		"deep_roots":
 			_sprout(parent, c, "roots", 80.0, 1.0)
 			_aura(parent, c, "nature")
@@ -731,6 +734,10 @@ static func _swirl(parent: Node, pos: Vector2, px: float, kind: String) -> void:
 		s.create_tween().tween_property(s, "scale", full, 0.25).set_ease(Tween.EASE_OUT)
 		s.create_tween().tween_property(s, "rotation", -5.0 - i * 2.0, 0.95)
 		_fade(s, 0.5, 0.4)
+
+## Shadow Rift: shown again each second while it lasts.
+static func rift(parent: Node, pos: Vector2) -> void:
+	_swirl(parent, pos, 300.0, "void")
 
 static func _haunt(parent: Node, from: Vector2, to: Vector2) -> void:
 	_bolt(parent, from, to + Vector2(0, -18), "void", 18)

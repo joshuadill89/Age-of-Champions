@@ -12,38 +12,38 @@ damage abilities. The table shows the current state.
 
 | Result | Abilities |
 |---|---|
-| ✅ matches | 36 |
-| 🟡 partly: something the spec asks for is missing or different | 34 |
+| ✅ matches | 69 |
+| 🟡 partly: something the spec asks for is missing or different | 1 |
 | ❌ cast, but has no effect | 0 (was 4) |
 | ❌ never cast | 0 (was 6) |
 
 | ID | Ability | Result | Difference |
 |---|---|---|---|
 | REQ-ABL-MAGE-DPS-L1 | Fireblast | ✅ matches |  |
-| REQ-ABL-MAGE-DPS-L3 | Protective Shield | 🟡 partly | Always absorbs 30 damage, not 30% of max health. |
-| REQ-ABL-MAGE-DPS-L5 | Fireballs | 🟡 partly | Hits every enemy in the circle, not up to 3. |
-| REQ-ABL-MAGE-DPS-L7 | Icy Wind | 🟡 partly | Hits a circle around the target, not a cone; no slow. |
-| REQ-ABL-MAGE-DPS-L10 | Lightning Storm | 🟡 partly | Always lands on the current target; the player can't choose where. |
+| REQ-ABL-MAGE-DPS-L3 | Protective Shield | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-MAGE-DPS-L5 | Fireballs | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-MAGE-DPS-L7 | Icy Wind | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-MAGE-DPS-L10 | Lightning Storm | 🟡 partly | Cast by itself where it hits the most enemies in reach; the player can't choose the place yet (owner decision). |
 | REQ-ABL-KNIGHT-TANK-L1 | Iron Gaze | ✅ matches | Fixed in release 1 (D-064). |
 | REQ-ABL-KNIGHT-TANK-L3 | Kinetic Redirection | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-KNIGHT-TANK-L5 | Pummel | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-KNIGHT-TANK-L7 | Inspiring Warcry | ✅ matches | Fixed in release 1 (D-064). |
 | REQ-ABL-KNIGHT-TANK-L10 | Stand Ground | ✅ matches | Fixed in release 1 (D-064). |
-| REQ-ABL-KNIGHT-DPS-L1 | Sundering Strike | 🟡 partly | No armor reduction. |
-| REQ-ABL-KNIGHT-DPS-L3 | Whirlwind Arc | 🟡 partly | The circle is centred on the target, not the Knight, so enemies behind the Knight are missed. |
-| REQ-ABL-KNIGHT-DPS-L5 | Bloodlust Leap | 🟡 partly | No leap and no slow. |
-| REQ-ABL-KNIGHT-DPS-L7 | Cull the Weak | 🟡 partly | No double damage below 30% health. |
-| REQ-ABL-KNIGHT-DPS-L10 | Avatar of War | 🟡 partly | Works, but the 25% grows to 39% at level 10. |
+| REQ-ABL-KNIGHT-DPS-L1 | Sundering Strike | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-KNIGHT-DPS-L3 | Whirlwind Arc | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-KNIGHT-DPS-L5 | Bloodlust Leap | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-KNIGHT-DPS-L7 | Cull the Weak | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-KNIGHT-DPS-L10 | Avatar of War | ✅ matches | Fixed in release 3 (D-064). |
 | REQ-ABL-PALADIN-TANK-L1 | Blinding Flare | ✅ matches | Fixed in release 1 (D-064). |
 | REQ-ABL-PALADIN-TANK-L3 | Solar Aegis | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-PALADIN-TANK-L5 | Hammer of Dawn | ✅ matches |  |
 | REQ-ABL-PALADIN-TANK-L7 | Aura of Retribution | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-PALADIN-TANK-L10 | Beacon of Immortality | ✅ matches | Fixed in release 2 (D-064). |
-| REQ-ABL-PALADIN-DPS-L1 | Solar Brand | 🟡 partly | Burns; no stacking explosion. |
-| REQ-ABL-PALADIN-DPS-L3 | Sun-Spear | 🟡 partly | Hits one enemy, not a line. |
-| REQ-ABL-PALADIN-DPS-L5 | Radiant Blast | 🟡 partly | No knockback. |
-| REQ-ABL-PALADIN-DPS-L7 | Searing Chains | 🟡 partly | Roots and hits once; no damage over time. |
-| REQ-ABL-PALADIN-DPS-L10 | Daybreak | 🟡 partly | No lifesteal. |
+| REQ-ABL-PALADIN-DPS-L1 | Solar Brand | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-PALADIN-DPS-L3 | Sun-Spear | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-PALADIN-DPS-L5 | Radiant Blast | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-PALADIN-DPS-L7 | Searing Chains | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-PALADIN-DPS-L10 | Daybreak | ✅ matches | Fixed in release 3 (D-064). |
 | REQ-ABL-PALADIN-HEALER-L1 | Ray of Mending | ✅ matches |  |
 | REQ-ABL-PALADIN-HEALER-L3 | Purify Soul | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-PALADIN-HEALER-L5 | Solar Burst | ✅ matches |  |
@@ -57,33 +57,33 @@ damage abilities. The table shows the current state.
 | REQ-ABL-PRIEST-DPS-L1 | Void Singularity | ✅ matches |  |
 | REQ-ABL-PRIEST-DPS-L3 | Gaze of the Abyss | ✅ matches |  |
 | REQ-ABL-PRIEST-DPS-L5 | Eclipse Flare | ✅ matches |  |
-| REQ-ABL-PRIEST-DPS-L7 | Dark Matter | 🟡 partly | Explodes at once, not when the target dies. |
-| REQ-ABL-PRIEST-DPS-L10 | Supernova | 🟡 partly | Massive damage; the "5 seconds no spellcasting" part is missing. |
-| REQ-ABL-WARLOCK-DPS-L1 | Void Bolt | 🟡 partly | Damage over time only; no hit on impact. |
-| REQ-ABL-WARLOCK-DPS-L3 | Essence Leech | 🟡 partly | One hit and one heal, not a 4 second channel. |
-| REQ-ABL-WARLOCK-DPS-L5 | Shadow Rift | 🟡 partly | One hit; no lasting zone and no slow. |
-| REQ-ABL-WARLOCK-DPS-L7 | Haunting Terror | 🟡 partly | Fears the target; doesn't reset Void Bolt. |
+| REQ-ABL-PRIEST-DPS-L7 | Dark Matter | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-PRIEST-DPS-L10 | Supernova | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-WARLOCK-DPS-L1 | Void Bolt | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-WARLOCK-DPS-L3 | Essence Leech | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-WARLOCK-DPS-L5 | Shadow Rift | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-WARLOCK-DPS-L7 | Haunting Terror | ✅ matches | Fixed in release 3 (D-064). |
 | REQ-ABL-WARLOCK-DPS-L10 | Apocalypse | ✅ matches | Fixed in release 1 (D-064). |
-| REQ-ABL-ARCHER-DPS-L1 | Piercing Shot | 🟡 partly | Doesn't ignore armor. |
-| REQ-ABL-ARCHER-DPS-L3 | Barbed Arrow | 🟡 partly | Bleeds and stacks, but several Archers together can go past 3 stacks. |
-| REQ-ABL-ARCHER-DPS-L5 | Volley of Thorns | 🟡 partly | Hits and slows one enemy, not an area. |
-| REQ-ABL-ARCHER-DPS-L7 | Disengage | 🟡 partly | Drops aggro; no jump back and no attack. |
-| REQ-ABL-ARCHER-DPS-L10 | Rain of Fire | 🟡 partly | Damage only; no 20% damage debuff. |
-| REQ-ABL-ROGUE-DPS-L1 | Phase Strike | 🟡 partly | Works, but the crit bonus isn't capped at 3 stacks. |
-| REQ-ABL-ROGUE-DPS-L3 | Mirror Image | 🟡 partly | No decoy; the 50% damage bonus grows to 77% at level 10 and also shows no aggro drop. |
-| REQ-ABL-ROGUE-DPS-L5 | Smoke Weave | 🟡 partly | Untargetable; no double damage on the next hit. |
-| REQ-ABL-ROGUE-DPS-L7 | Paralytic Toxin | 🟡 partly | Slows movement by 40% once, instead of attack speed by 30% on each of 3 hits. |
-| REQ-ABL-ROGUE-DPS-L10 | Thousand Cuts | 🟡 partly | The circle is centred on the target, not the Rogue, so enemies behind the Rogue are missed. |
+| REQ-ABL-ARCHER-DPS-L1 | Piercing Shot | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ARCHER-DPS-L3 | Barbed Arrow | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ARCHER-DPS-L5 | Volley of Thorns | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ARCHER-DPS-L7 | Disengage | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ARCHER-DPS-L10 | Rain of Fire | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ROGUE-DPS-L1 | Phase Strike | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ROGUE-DPS-L3 | Mirror Image | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ROGUE-DPS-L5 | Smoke Weave | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ROGUE-DPS-L7 | Paralytic Toxin | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-ROGUE-DPS-L10 | Thousand Cuts | ✅ matches | Fixed in release 3 (D-064). |
 | REQ-ABL-TREANT-TANK-L1 | Deep Roots | ✅ matches | Fixed in release 1 (D-064). |
 | REQ-ABL-TREANT-TANK-L3 | Thundering Stomp | ✅ matches | Fixed in release 1 (D-064). |
 | REQ-ABL-TREANT-TANK-L5 | Sapping Thorns | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-TREANT-TANK-L7 | Canopy Shield Bash | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-TREANT-TANK-L10 | Ancient Fortitude | ✅ matches | Fixed in release 1 (D-064). |
-| REQ-ABL-TREANT-DPS-L1 | Branch Whip | 🟡 partly | Damage at normal reach, not long range. |
+| REQ-ABL-TREANT-DPS-L1 | Branch Whip | ✅ matches | Fixed in release 3 (D-064). |
 | REQ-ABL-TREANT-DPS-L3 | Splinter Burst | ✅ matches |  |
-| REQ-ABL-TREANT-DPS-L5 | Grasping Vines | 🟡 partly | Roots; doesn't pull. |
-| REQ-ABL-TREANT-DPS-L7 | Photosynthetic Rage | 🟡 partly | Attack speed only; no damage bonus. |
-| REQ-ABL-TREANT-DPS-L10 | Timber Fall | 🟡 partly | Hits and stuns one enemy, not a rectangle. |
+| REQ-ABL-TREANT-DPS-L5 | Grasping Vines | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-TREANT-DPS-L7 | Photosynthetic Rage | ✅ matches | Fixed in release 3 (D-064). |
+| REQ-ABL-TREANT-DPS-L10 | Timber Fall | ✅ matches | Fixed in release 3 (D-064). |
 | REQ-ABL-TREANT-HEALER-L1 | Soothing Pollen | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-TREANT-HEALER-L3 | Gift of the Seed | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-TREANT-HEALER-L5 | Earth's Respiration | ✅ matches | Fixed in release 2 (D-064). |
