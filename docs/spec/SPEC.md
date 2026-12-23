@@ -23,7 +23,7 @@ Status column (full re-audit 2026-12-16, refreshed 2026-12-20 for merged fixes; 
 | REQ-FLOW-01 | Player **loses** if their Town Center is destroyed. | ✅ |
 | REQ-FLOW-02 | Player **wins** when all of the goblin base's buildings **and** bosses are destroyed; leftover regular goblins *(D-007)* and goblin outposts *(D-050)* don't matter. | ✅ |
 | REQ-FLOW-03 | Map starts blacked out beyond the starting area; must be explored to become visible. | ✅ |
-| REQ-FLOW-04 | Fog of war: explored areas with no player unit in vision are grayed: terrain visible, enemy activity hidden. A discovered goblin base stays drawn, greyed out (last-seen memory); enemy units there are hidden *(D-021)*. | ✅ |
+| REQ-FLOW-04 | Fog of war: explored areas with no player unit in vision are grayed: terrain visible, enemy activity hidden. A discovered goblin base stays drawn, greyed out (last-seen memory); enemy units there are hidden *(D-021)*. Ranged champions see their whole attack range *(D-062)*. | ✅ |
 | REQ-FLOW-05 | Minimap in the upper-left corner shows player units and buildings, plus enemy units/buildings not hidden by fog. A discovered goblin base stays shown, greyed out, in explored fog *(D-026)*. | ✅ |
 | REQ-FLOW-06 | Player can pause the game. | ✅ |
 | REQ-FLOW-07 | Player can quit the game. | ✅ |

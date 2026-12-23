@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -2833,6 +2833,68 @@ func scenario_damage_numbers_fog():
 		gm.update_population(-1)
 		await frames(3)
 	check(tried > 0, "REQ-CMB-04", "found a spot above or below the hut")
+
+func scenario_ranged_vision():
+	## D-062 (#272), REQ-FLOW-04: a ranged champion on its own sees everything within its attack range, in every
+	## direction. Champions that fight up close see what they saw before.
+	var fog = gm.fog_of_war
+	var tc := town_center()
+	for u in get_tree().get_nodes_in_group("enemy_units"):
+		u.set_process(false)
+	var spot := Vector2.INF
+	for r in range(900, 2000, 60):  # a place nobody has seen, away from the map edge
+		for a in range(0, 360, 20):
+			var p: Vector2 = tc.global_position + Vector2(r, 0).rotated(deg_to_rad(a))
+			var t: Vector2i = fog._world_to_tile(p)
+			if mini(t.x, t.y) > 14 and maxi(t.x, t.y) < fog.map_width - 14 and gm.map_generator.is_walkable(t) \
+					and not fog.is_explored_at(p):
+				spot = p
+				break
+		if spot.is_finite():
+			break
+	if not check(spot.is_finite(), "REQ-FLOW-03", "found an unexplored spot"):
+		return
+	var plain: int = fog._disk(int(180.0 / 32.0)).size() / 2
+	for cls in Champion.ChampionClass.values():
+		var c = await _qa_ability_champion(spot, cls, _qa_first_role(cls), 1)
+		var ranged: bool = cls in [Champion.ChampionClass.MAGE, Champion.ChampionClass.PRIEST, Champion.ChampionClass.WARLOCK, Champion.ChampionClass.ARCHER]
+		check((c.vision_reach() == c.attack_range) == ranged, "D-062", "%s: extra reach %d px (range %d)" % [c.unit_name, int(c.vision_reach()), int(c.attack_range)])
+		if ranged:
+			var unseen := 0
+			for off in [Vector2.ZERO, Vector2(15, 0), Vector2(-15, 0), Vector2(0, 8), Vector2(0, -8), Vector2(9, 4), Vector2(-20, 5)]:
+				c.global_position = spot + off
+				gm._update_fog_of_war()
+				for a in range(0, 360, 5):
+					if not fog.is_visible_at(c.global_position + Vector2(c.attack_range - 0.5, 0).rotated(deg_to_rad(a))):
+						unseen += 1
+			var tiles: int = fog._disk(int(180.0 / 32.0) + int(c.vision_reach()) * fog.REACH_KEY).size() / 2
+			check(unseen == 0, "D-062", "%s sees its whole attack range (%d of 504 points unseen; %d tiles in view, %d before)" % [c.unit_name, unseen, tiles, plain])
+		c.queue_free()
+		gm.update_population(-1)
+		await frames(2)
+	# In play: a lone Archer shoots a goblin straight above or below it from full range. The goblin and the number show.
+	var archer = await _qa_ability_champion(spot, Champion.ChampionClass.ARCHER, "DPS", 1)
+	var layer: CanvasLayer = gm.combat_manager._canvas_layer
+	for side in [-1.0, 1.0]:
+		var g = _qa_dummy_goblin(archer.global_position + Vector2(0, side * (archer.attack_range - 5.0)))
+		var at: Vector2 = archer.global_position
+		var shown := [0]
+		var count := func(_n): shown[0] += 1
+		layer.child_entered_tree.connect(count)
+		archer.set_process(true)
+		archer.set_attack_target(g)
+		var hp: float = g.health
+		await wait_until(func(): return g.health < hp and shown[0] > 0, 12.0)
+		layer.child_entered_tree.disconnect(count)
+		archer.set_process(false)
+		check(g.health < hp and g.visible and shown[0] > 0, "D-062", "goblin %s the Archer at %d px: visible %s, %.0f damage, %d numbers (Archer moved %d px)" % ["above" if side < 0 else "below", int(archer.attack_range - 5.0), g.visible, hp - g.health, shown[0], int(archer.global_position.distance_to(at))])
+		if side < 0:
+			await snap("ranged_vision_above")
+		g.queue_free()
+		await frames(3)
+
+func _qa_first_role(cls: int) -> String:
+	return "DPS" if cls in [Champion.ChampionClass.MAGE, Champion.ChampionClass.WARLOCK, Champion.ChampionClass.ARCHER, Champion.ChampionClass.ROGUE] else "Healer" if cls == Champion.ChampionClass.PRIEST else "Tank"
 
 func scenario_game_over_pause():
 	## After the game ends only the game-over screen takes input: Pause is hidden and can't open
@@ -7036,9 +7098,11 @@ func scenario_perf_guard():
 	for src in gm.vision_sources():
 		var c: Vector2i = fog._world_to_tile(src.pos)
 		var r := int(src.radius / (fog.TILE_WIDTH / 2.0))
-		for dx in range(-r, r + 1):
-			for dy in range(-r, r + 1):
-				if dx * dx + dy * dy <= r * r:
+		var reach: float = src.get("reach", 0.0)
+		var m2 := maxi(r, 14)
+		for dx in range(-m2, m2 + 1):
+			for dy in range(-m2, m2 + 1):
+				if dx * dx + dy * dy <= r * r or (reach > 0.0 and fog._tile_gap(dx, dy) <= reach):
 					expect[Vector2i(c.x + dx, c.y + dy)] = true
 	var bad := 0; var bad_px := 0; var first := ""
 	for x in w:
