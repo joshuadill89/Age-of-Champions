@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey", "new_maps_session", "sound_flow", "spell_areas_drawn"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -9781,3 +9781,336 @@ func _check_map(id: String):
 			e.die()
 	await wait(0.3)
 	check(gm.game_won, "REQ-FLOW-02", "victory once the base, its huts and the boss are gone")
+
+
+# ── Sound through a whole session, spell areas, and the newer maps (exploratory session 2026-12-23) ──────────
+func scenario_sound_flow():
+	## REQ-AUD-01..03 / D-058: one unbroken track from the start screen into the game, through pause and loading a save; it stops
+	## for the end of the game and starts again with New Game. Loading makes no burst of world sounds. Settings
+	## survive leaving the game.
+	Engine.time_scale = 1.0
+	var real_path: String = Sound.settings_path
+	Sound.settings_path = "user://qa_settings.cfg"  # never touch the player's own settings
+	DirAccess.remove_absolute(Sound.settings_path)
+	Sound.load_settings()
+	Sound.stop_music()
+	get_tree().change_scene_to_file(START_SCENE)
+	if check(await _await_start_screen(), "REQ-FLOW-10", "start screen loads"):
+		await _sound_flow_checks()
+	DirAccess.remove_absolute(Sound.settings_path)
+	Sound.settings_path = real_path
+	Sound.load_settings()
+
+func _sound_flow_checks():
+	var m: AudioStreamPlayer = Sound._music
+	check(Sound.is_music_playing(), "REQ-AUD-01", "the track plays on the start screen")
+	# Loops: near its end it goes back to the beginning instead of stopping.
+	var length := m.stream.get_length()
+	m.seek(length - 1.0)
+	await get_tree().create_timer(2.5, true, false, true).timeout
+	check(m.playing and m.get_playback_position() < length - 1.0, "REQ-AUD-01", "the track starts over at its end (%.1f of %.1f s)" % [m.get_playback_position(), length])
+	var restarts := [0]  # finished or started again = a break the player hears
+	var at := [m.get_playback_position()]
+	var watch := func():
+		var pos := m.get_playback_position()
+		if not m.playing or pos < at[0] - 0.5:
+			restarts[0] += 1
+		at[0] = pos
+	get_tree().process_frame.connect(watch)
+	var old_scene = get_tree().current_scene
+	check(await tap_button("New Game") and await tap_button("Start Game"), "REQ-FLOW-10", "start a game")
+	if not check(await _await_game(old_scene), "REQ-FLOW-10", "New Game starts a game"):
+		get_tree().process_frame.disconnect(watch)
+		return
+	await wait(1.0)
+	check(Sound.is_music_playing() and restarts[0] == 0, "REQ-AUD-01", "the track keeps going from the start screen into the game (%d breaks)" % restarts[0])
+
+	# Pause: the track goes on, the world is silent.
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 150, 320, true)
+	var k := _qa_champion(spot)
+	var g := _qa_dummy_goblin(spot + Vector2(40, 0))
+	camera.position = spot
+	settle_camera()
+	k.set_attack_target(g)
+	var swings := func() -> int: return ["sword", "club", "fire", "arrow", "dark"].reduce(func(a, n): return a + int(Sound.played.get(n, 0)), 0)
+	var s0: int = swings.call()
+	check(await wait_until(func(): return swings.call() > s0, 20.0), "REQ-AUD-02", "setup: a fight is heard")
+	check(await tap_button("Pause"), "REQ-FLOW-06", "pause")
+	s0 = swings.call()
+	await get_tree().create_timer(3.0, true, false, true).timeout
+	check(swings.call() == s0, "REQ-FLOW-06", "the fight makes no sound while paused")
+	check(Sound.is_music_playing() and restarts[0] == 0, "REQ-AUD-01", "the track goes on while paused")
+
+	# Turn the music off, leave to the menu, start again: still off.
+	check(await tap_button("Music: On") and await tap_button("Resume"), "REQ-AUD-03", "music off")
+	g.queue_free()
+	var sname := "qa_save_sound"
+	SaveGame.remove(sname)
+	var b = await _qa_building(1, 200)
+	check(b != null and gm.save_game(sname) == "", "REQ-FLOW-08", "saved")
+	var before: Dictionary = Sound.played.duplicate()
+	old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "loaded"):
+		get_tree().process_frame.disconnect(watch)
+		return
+	SaveGame.remove(sname)
+	await frames(10)
+	var burst: Array = Sound.played.keys().filter(func(n): return n in ["build_done", "upgrade_done", "train_ready", "level_up", "horn", "alarm", "ally_die", "enemy_die", "crumble", "place", "victory", "defeat"] \
+		and int(Sound.played[n]) > int(before.get(n, 0)))
+	check(burst.is_empty(), "REQ-AUD-02", "loading a save replays no old events (%s)" % ", ".join(burst))
+	check(not Sound.music_on and Sound.effects_on and AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), "REQ-AUD-03", "the music stays off after a load, the effects stay on")
+	check(await tap_button("Pause") and find_button("Music: Off") != null and find_button("Sound: On") != null, "REQ-AUD-03", "the pause menu still shows Music: Off, Sound: On")
+	check(await tap_button("Music: Off") and await tap_button("Resume"), "REQ-AUD-03", "music on again")
+	check(Sound.is_music_playing() and restarts[0] == 0, "REQ-AUD-01", "the track went on through the load (%d breaks)" % restarts[0])
+	get_tree().process_frame.disconnect(watch)
+
+	# A raid sets off: a horn, wherever the camera is.
+	var horns := int(Sound.played.get("horn", 0))
+	Sound._last.erase("horn")
+	get_tree().get_nodes_in_group("enemy_base")[0]._spawn_wave()
+	check(int(Sound.played.get("horn", 0)) == horns + 1, "REQ-AUD-02", "a raid sets off with a horn")
+
+	# Defeat, then New Game.
+	var losses := int(Sound.played.get("defeat", 0))
+	town_center().take_damage(1.0e9, null)
+	await frames(3)
+	check(gm.game_lost and not m.playing and int(Sound.played.get("defeat", 0)) == losses + 1, "REQ-AUD-02", "defeat stops the track and plays its own music once")
+	old_scene = get_tree().current_scene
+	check(await tap_button("New Game"), "REQ-FLOW-07", "New Game after defeat")
+	if check(await _await_game(old_scene), "REQ-FLOW-07", "a new game starts"):
+		check(Sound.is_music_playing(), "REQ-AUD-01", "the track plays again in the next game")
+
+func scenario_spell_areas_drawn():
+	## D-060: area effects are drawn at the real radius of what they hit. Shape differences (cones, up to 3 targets) are
+	## ability behaviour (#275) and not checked here. D-030: the aiming circles can be seen, also over fog.
+	Engine.time_scale = 1.0
+	var tc := town_center()
+	tc.set_process(false)
+	var spot := walkable_spot(tc.global_position, 140, 300)
+	var c = await _qa_ability_champion(spot, Champion.ChampionClass.MAGE, "DPS")
+	var g = _qa_dummy_goblin(spot + Vector2(110, 30))
+	camera.position = spot
+	settle_camera()
+	await wait(1.0)
+	var by_id := {}
+	for cls in 8:
+		for role in ["Tank", "DPS", "Healer"]:
+			for ab in Ability.get_abilities_for(cls, role, 10):
+				by_id[ab.id] = ab
+	for id in by_id:
+		var ab = by_id[id]
+		if ab.radius <= 0.0 or not ab.effect_type in [Ability.EffectType.DAMAGE, Ability.EffectType.HEAL] or id in ["fireballs", "icy_wind"]:
+			continue
+		var host := Node2D.new()
+		main.get_units_layer().add_child(host)
+		AbilityEffects.spawn_for_ability(id, c, g, host)
+		var r := await _drawn_radius(host)
+		check(absf(r - ab.radius) <= ab.radius * 0.05, "D-060", "%s: drawn with a radius of %d px, hits %d px" % [id, int(r), int(ab.radius)])
+		host.queue_free()
+	for id in SpellManager.ORDER:
+		var want := float(SpellManager.SPELLS[id].get("radius", 0.0))
+		if want <= 0.0:
+			continue
+		var host := Node2D.new()
+		main.add_child(host)
+		if id == "suffocating_roots":
+			AbilityEffects.thorn_field(host, spot, want)
+		else:
+			AbilityEffects.spawn_for_spell(id, host, spot, want)
+		var r := await _drawn_radius(host)
+		check(absf(r - want) <= want * 0.05, "D-060", "%s: drawn with a radius of %d px, covers %d px" % [id, int(r), int(want)])
+		host.queue_free()
+
+	# Aiming Far Sight: its reach and the circle under the finger lie mostly over unexplored ground.
+	var sm = gm.spell_manager
+	var arch = await _qa_building_at_level(8, 300, 2)
+	if arch != null:
+		sm.begin_aim("far_sight")
+		var fog = gm.fog_of_war
+		var fog_z: int = fog.above_fog_z() - 16
+		check(is_instance_valid(sm.limit_circle) and fog.absolute_z(sm.limit_circle) > fog_z, "REQ-ARCH-02",
+			"the circle showing Far Sight's reach is drawn over the fog (z %d, fog %d)" % [fog.absolute_z(sm.limit_circle), fog_z])
+		var dark := _hidden_spot(tc.global_position, 450.0, SpellManager.FAR_SIGHT_LIMIT - 120.0)
+		if check(dark.is_finite(), "REQ-ARCH-02", "setup: unexplored ground within reach"):
+			sm.set_aim_point(dark)
+			camera.position = dark
+			settle_camera()
+			await frames(3)
+			check(fog.absolute_z(sm.aim_circle) > fog_z, "REQ-ARCH-02",
+				"the circle under the finger is drawn over the fog (z %d, fog %d)" % [fog.absolute_z(sm.aim_circle), fog_z])
+			await snap("aim_far_sight_over_fog")
+		sm.cancel_aim()
+		arch.queue_free()
+	g.queue_free()
+	c.queue_free()
+	gm.update_population(-1)
+	tc.set_process(true)
+
+## The radius an effect's ring reaches, in world px (the ring's picture is 95% of its texture).
+func _drawn_radius(host: Node) -> float:
+	var best := 0.0
+	var ring := AbilityEffects.tex("ring")
+	for i in 60:
+		for s in host.find_children("*", "Sprite2D", true, false):
+			if s.texture == ring:
+				best = maxf(best, s.global_scale.x * ring.get_width() * 0.95 * 0.5)
+		if i > 5 and host.get_child_count() == 0:
+			break
+		await get_tree().create_timer(0.02, true, false, true).timeout
+	return best
+
+
+func scenario_new_maps_session():
+	## D-051: each newer map plays by the same rules as the green one, on the run's own map seed: the start (REQ-START,
+	## REQ-RES-04..06), effects, graves and summons (D-060), saving in the middle of a raid (REQ-FLOW-08/09), outpost loot
+	## (D-049) and defeat (REQ-FLOW-01).
+	for id in Faction.ORDER.slice(1):
+		await _new_map_session(id)
+
+func _new_map_session(id: String):
+	var d := Faction.data(id)
+	var who: String = d["map"]
+	Engine.time_scale = 1.0
+	seed(rng.seed)
+	Faction.select(id)
+	var old_scene = get_tree().current_scene
+	get_tree().change_scene_to_file(GAME_SCENE)
+	if not check(await _await_game(old_scene), "D-051", "%s starts" % who):
+		return
+	await wait_until(func(): return gm.setup_done, 5.0)
+	await frames(2)
+	_set_rats(false)
+	_check_fresh_game(who)
+	var mg = gm.map_generator
+	var tc := town_center()
+	tc.arrow_cooldown = 1e9
+	tc.set_process(false)
+	var tcp: Vector2 = tc.global_position
+	var region: Dictionary = gm.walk_region_from(tcp + Vector2(0, 80))
+	var beside := func(p: Vector2, r: int) -> bool:
+		var t: Vector2i = mg.world_to_tile(p)
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				if region.has(t + Vector2i(dx, dy)):
+					return true
+		return false
+	var near := {"gold": 0, "stone": 0, "wood": 0}
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if not n.is_animal and not n.has_meta("is_farm") and near.has(n.get_resource_key()) and fog_explored(n.global_position) and beside.call(n.global_position, 1):
+			near[n.get_resource_key()] += 1
+	check(near["gold"] >= 1 and near["stone"] >= 1 and near["wood"] >= 3, "REQ-RES-05", "%s: gold, stone and a forest in the starting area, within reach (%s)" % [who, near])
+	var hall = get_tree().get_nodes_in_group("enemy_base")[0]
+	check(beside.call(hall.global_position, 2) and get_tree().get_nodes_in_group("goblin_huts").all(func(h): return beside.call(h.global_position, 1)), "D-051", "%s: the base and its huts can be reached" % who)
+	check(_outposts().size() == 3 and _outposts().all(func(o): return o.alive_huts().all(func(h): return beside.call(h.global_position, 1))), "D-049", "%s: every outpost hut can be reached" % who)
+
+	# Effects, a grave and a summoned creature on this map's ground.
+	var spot := walkable_spot(tcp, 180, 340)
+	camera.position = spot
+	settle_camera()
+	var lock = await _qa_ability_champion(spot, Champion.ChampionClass.WARLOCK, "DPS")
+	var g = _demo_unit("res://scripts/Enemy.gd", "enemy_type", d["second"], spot + Vector2(110, 20))
+	g.set_process(false)
+	g.max_health = 1e5
+	g.health = 1e5
+	await wait(1.0)
+	var live0: int = AbilityEffects._live
+	var kids: int = main.get_units_layer().get_child_count()
+	lock._use_ability(_qa_ability(lock, "apocalypse"), g)
+	lock._use_ability(_qa_ability(lock, "shadow_rift"), g)
+	gm.spell_manager._cast_tangling_roots(g.global_position)
+	check(g.is_rooted and g.has_node("RootsFx"), "REQ-GROVE-02", "%s: %s is held by roots, and shows them" % [who, g.unit_name])
+	await wait(0.35)
+	await snap("%s_effects" % id)
+	var fallen = await _qa_ability_champion(_spot_apart(spot, 90, 260, [lock, g, tc], 80.0), Champion.ChampionClass.KNIGHT, "Tank", 7)
+	var grave_pos: Vector2 = fallen.global_position
+	fallen.die()
+	await wait(1.0)
+	var graves := get_tree().get_nodes_in_group("graves")
+	check(graves.size() == 1 and graves[0].global_position.distance_to(grave_pos) < 1.0, "REQ-CMB-08", "%s: a grave stands where the Knight fell" % who)
+	await snap("%s_grave_summon" % id)
+	Engine.time_scale = speed
+	g.set_process(false)
+	await wait(22.0)
+	check(not g.has_node("RootsFx") and AbilityEffects._live <= live0, "D-060", "%s: roots and effects are gone (%d now, %d before)" % [who, AbilityEffects._live, live0])
+	check(main.get_units_layer().get_child_count() == kids + 1, "D-060", "%s: the Void Lord is gone after its time; only the grave is new (%d nodes, %d before)" % [who, main.get_units_layer().get_child_count(), kids])
+	# An enemy that dies while rooted takes the roots with it.
+	gm.spell_manager._cast_tangling_roots(g.global_position)
+	g.die()
+	await wait(3.0)
+	check(main.get_units_layer().find_children("RootsFx*", "", true, false).is_empty(), "D-060", "%s: roots go when the enemy dies" % who)
+	lock.queue_free()
+	gm.update_population(-1)
+
+	# Save during a raid, with one outpost damaged and one cleared.
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)
+	hall.wave_number = 5
+	hall._spawn_wave()
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)
+	var ops := _outposts()
+	ops[0].alive_huts()[0].take_damage(150.0, null)
+	var r0: Dictionary = gm.get_resources().duplicate()
+	for x in ops[1].alive_guards():
+		x.die()
+	for h in ops[1].alive_huts():
+		h.take_damage(1.0e9, null)
+	await frames(3)
+	var r1: Dictionary = gm.get_resources()
+	check(ops[1].cleared and r1["food"] - r0["food"] == 75 and r1["wood"] - r0["wood"] == 75, "D-049", "%s: clearing an outpost pays its loot" % who)
+	check(ui.resource_msg_label.text.begins_with(d["one"] + " outpost cleared"), "D-051", "%s: the message names this map's enemy (%s)" % [who, ui.resource_msg_label.text])
+	hall.take_damage(100.0, null)
+	Engine.time_scale = 1.0
+	var a := _map_state()
+	var sname := "qa_save_session_" + id
+	SaveGame.remove(sname)
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "%s: saved during a raid" % who)
+	Faction.select(Faction.DEFAULT)
+	old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene, true), "REQ-FLOW-09", "%s: loaded" % who):
+		return
+	SaveGame.remove(sname)
+	var b := _map_state()
+	for k in a:
+		check(str(a[k]) == str(b[k]), "REQ-FLOW-09", "%s: %s as saved (%s, was %s)" % [who, k, str(b[k]).left(160), str(a[k]).left(160)])
+	get_tree().paused = false
+	await wait(0.5)
+	camera.position = town_center().global_position
+	await snap("%s_loaded" % id)
+
+	# Defeat.
+	town_center().take_damage(1.0e9, null)
+	await frames(3)
+	check(gm.game_lost and ui.game_over_screen.visible and get_tree().paused, "REQ-FLOW-01", "%s: losing the Town Center is a defeat" % who)
+	await snap("%s_defeat" % id)
+	get_tree().paused = false
+
+## What a save must bring back about the map and its enemies.
+func _map_state() -> Dictionary:
+	var kinds := {}
+	var raiders := 0
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if e.state != Enemy.State.DEAD:
+			kinds[e.unit_name] = int(kinds.get(e.unit_name, 0)) + 1
+			raiders += 0 if e.is_guard else 1
+	var names := kinds.keys()
+	names.sort()
+	var hall = get_tree().get_nodes_in_group("enemy_base")[0]
+	var ruins: Array = _outposts().filter(func(o): return o.cleared).map(func(o): return gm.map_generator.world_to_tile(o.center))
+	var ground := 0
+	for x in gm.MAP_WIDTH:
+		for y in gm.MAP_HEIGHT:
+			# a destroyed hut's tile stays blocked until a load, so what can be walked on is left out around cleared outposts
+			var t := Vector2i(x, y)
+			var open: bool = gm.map_generator.walkable[x][y] or ruins.any(func(c): return maxi(absi(c.x - t.x), absi(c.y - t.y)) <= 3)
+			ground = hash([ground, gm.map_generator.map_data[x][y], open])
+	return {
+		"enemies": names.map(func(n): return "%s %d" % [n, kinds[n]]),
+		"raiders": raiders,
+		"base": [hall.unit_name, int(hall.health), hall.wave_number, hall.global_position.round()],
+		"huts": get_tree().get_nodes_in_group("goblin_huts").map(func(h): return [int(h.health), h.global_position.round()]),
+		"outposts": _outposts().map(func(o): return [o.cleared, o.alive_huts().map(func(h): return int(h.health)), o.alive_guards().size()]),
+		"graves": get_tree().get_nodes_in_group("graves").map(func(n): return [n.get_meta("saved_name"), n.global_position.round()]),
+		"ground": ground,
+	}
