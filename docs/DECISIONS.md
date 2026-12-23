@@ -308,3 +308,9 @@ Until decided, agents must not change these behaviors.
 | ID | Question | Issue |
 |---|---|---|
 | | *(none open)* | |
+
+### D-065: New Game after a win or loss asks for a map (owner, 2026-12-23, in chat, [#279](https://github.com/joshuadill89/Age-of-Champions/issues/279))
+- **Decision:** New Game on the end screen opens the same map choice as on the start screen, with the map just played picked. Back returns to the end screen. Extends D-051.
+
+### D-066: Short tunes fade out when the background music starts (owner, 2026-12-23, in chat, [#280](https://github.com/joshuadill89/Age-of-Champions/issues/280))
+- **Decision:** the studio logo's jingle and the victory and defeat music fade out (0.4 s) when the background track starts, instead of playing over it.

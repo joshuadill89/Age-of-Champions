@@ -1,6 +1,6 @@
 extends Control
 class_name MapPicker
-## Map choice for a new game (#228, D-051), shown by the start screen's New Game. One card per map; each map comes
+## Map choice for a new game (#228, D-051), shown by New Game on the start screen and the end screen. One card per map; each map comes
 ## with its own enemy, so picking a card picks both. Touch only: the whole card is the button.
 
 const CARD := Vector2(228, 380)
@@ -10,7 +10,7 @@ var cards: Dictionary = {}  # faction id -> Button
 var _start_cb: Callable
 var _summary: Label = null
 
-func open(on_start: Callable) -> void:
+func open(on_start: Callable, on_back := Callable()) -> void:
 	_start_cb = on_start
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
@@ -46,7 +46,10 @@ func open(on_start: Callable) -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 24)
 	col.add_child(buttons)
-	_add_button(buttons, "Back", queue_free)
+	_add_button(buttons, "Back", func():
+		if on_back.is_valid():
+			on_back.call()
+		queue_free())
 	_add_button(buttons, "Start Game", func(): _start_cb.call())
 	_pick(Faction.current)
 

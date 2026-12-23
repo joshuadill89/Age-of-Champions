@@ -799,9 +799,15 @@ func _on_load_pressed():
 		if not SaveGame.load_game(get_tree(), save_name):
 			_show_resource_msg("Could not load %s" % save_name))
 
+## New Game on the end screen asks for a map too, starting from the one just played (D-065). Back returns here.
 func _on_new_game_pressed():
-	get_tree().paused = false  # the finished game was paused (#215); the new one must run
-	get_tree().reload_current_scene()
+	var played: String = Faction.current
+	var picker := MapPicker.new()
+	picker.process_mode = Node.PROCESS_MODE_ALWAYS  # the finished game is paused (#215)
+	add_child(picker)
+	picker.open(func():
+		get_tree().paused = false  # the new game must run
+		get_tree().reload_current_scene(), func(): Faction.select(played))
 func _on_exit_pressed():
 	if QA.exit_requested("game-over Exit", true):
 		return

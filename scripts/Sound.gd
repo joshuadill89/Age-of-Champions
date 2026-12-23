@@ -7,6 +7,8 @@ extends Node
 const DIR := "res://assets/audio/"
 const SETTINGS := "user://settings.cfg"
 const MUSIC_DB := -6.0
+const TUNES := ["jingle", "victory", "defeat"]  # short tunes that make way for the track (D-066)
+const TUNE_FADE := 0.4      # s
 const VOICES := 12          # most effects at once; when all are busy a new one is skipped
 const HEARING := 1100.0     # px from the middle of the screen where a world sound has faded out
 # Variants of one sound, picked at random.
@@ -103,8 +105,19 @@ func _start(p: Node, n: String):
 
 ## The background track: starts on the start screen and keeps going into the game.
 func start_music():
+	_fade_tunes()
 	if not _music.playing:
 		_music.play()
+
+## A logo or victory tune still playing fades out, so it isn't heard over the track.
+func _fade_tunes():
+	for p in _flat:
+		if p.playing and TUNES.any(func(n): return p.stream in _streams[n]):
+			var tw := create_tween()
+			tw.tween_property(p, "volume_db", -50.0, TUNE_FADE)
+			tw.tween_callback(func():
+				p.stop()
+				p.volume_db = 0.0)
 
 func stop_music():
 	_music.stop()
