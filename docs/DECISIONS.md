@@ -275,6 +275,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - The owner asked for the new art to continue with spell icons and effects. The icons keep the pictures approved in D-033, remodelled in the new style. Abilities, building spells, tower arrows, summoned creatures and graves get new effects and models.
 - Area effects are still drawn at the real radius of what they hit. No gameplay numbers change.
 
+### D-061: No damage numbers over enemies in fog (owner, 2026-12-22, in chat, [#270](https://github.com/joshuadill89/Age-of-Champions/issues/270))
+- **Decision:** option 1 (REQ-FLOW-04, REQ-CMB-04). Damage, miss and heal numbers show only over what the player can see: units in vision, and enemy buildings once discovered (they stay drawn in fog, D-021). An attack or spell that lands on something hidden still works, but shows no numbers.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

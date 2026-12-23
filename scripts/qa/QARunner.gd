@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -2719,7 +2719,8 @@ func scenario_damage_numbers():
 	g.enemy_type = 0
 	main.get_units_layer().add_child(g)
 	g.global_position = walkable_spot(tc.global_position, 300, 500)
-	await frames(5)
+	gm.spell_manager.reveals.append({"pos": g.global_position, "radius": 200.0, "left": 60.0})  # numbers need vision (D-061)
+	await wait_until(func(): return gm.fog_of_war.is_visible_at(g.global_position), 5.0)
 	var red := Color(1.0, 0.25, 0.15)
 	var sizes := {}
 	for crit in [false, true]:
@@ -2748,6 +2749,90 @@ func scenario_damage_numbers():
 	await snap("damage_numbers")
 	if is_instance_valid(g):
 		g.queue_free()
+
+func scenario_damage_numbers_fog():
+	## D-061 (#270), REQ-FLOW-04, REQ-CMB-04: hits on an enemy in fog do their damage but show no number.
+	var cm = gm.combat_manager
+	var layer: CanvasLayer = cm._canvas_layer
+	var fog = gm.fog_of_war
+	var tc := town_center()
+	var spot := Vector2.INF
+	for r in range(900, 2400, 60):  # a place nobody has seen
+		for a in range(0, 360, 20):
+			var p: Vector2 = tc.global_position + Vector2(r, 0).rotated(deg_to_rad(a))
+			if gm.map_generator.is_walkable(gm.map_generator.world_to_tile(p)) and not fog.is_explored_at(p):
+				spot = p
+				break
+		if spot.is_finite():
+			break
+	if not check(spot.is_finite(), "REQ-FLOW-04", "found an unexplored spot"):
+		return
+	var g = _qa_dummy_goblin(spot)
+	var hits := func():
+		cm.resolve_attack(null, g, 5.0, -2.0, 1.0)
+		cm.spell_damage(g, 5.0)
+		cm.building_arrow_hit(g, 5.0, weakref(tc))
+		cm.resolve_heal(null, g, 5.0)
+	await frames(3)
+	for state in ["black fog", "grey fog", "vision"]:
+		if state != "black fog":
+			gm.spell_manager.reveals.append({"pos": spot, "radius": 200.0, "left": 60.0})
+			await wait_until(func(): return fog.is_visible_at(spot), 5.0)
+		if state == "grey fog":
+			gm.spell_manager.reveals.clear()
+			await wait_until(func(): return not fog.is_visible_at(spot), 5.0)
+			check(fog.is_explored_at(spot), "REQ-FLOW-04", "the spot is explored but out of vision")
+		var hp: float = g.health
+		var before := layer.get_child_count()
+		hits.call()
+		var shown := layer.get_child_count() - before
+		check(g.health < hp, "D-061", "%s: the hits do damage (%.0f)" % [state, hp - g.health])
+		check(shown == (4 if state == "vision" else 0), "D-061", "%s: %d numbers shown (expected %d)" % [state, shown, 4 if state == "vision" else 0])
+	g.queue_free()
+	# A discovered hut stays drawn in the fog, so hits on it show, even when its middle is out of the attacker's vision.
+	var hut: Node2D = get_tree().get_nodes_in_group("enemy_buildings").filter(func(b): return b is GoblinHut)[0]
+	var hp0: float = hut.health
+	var n0 := layer.get_child_count()
+	if not fog.is_explored_at(hut.global_position):
+		cm.resolve_attack(null, hut, 5.0, -2.0, 1.0)
+		check(layer.get_child_count() == n0 and hut.health < hp0, "D-061", "an undiscovered hut shows no number")
+	fog.reveal_starting_area(hut.global_position, 3)
+	gm.spell_manager.reveals.clear()
+	await wait_until(func(): return not fog.is_visible_at(hut.global_position), 5.0)
+	check(fog.is_explored_at(hut.global_position) and not fog.is_visible_at(hut.global_position), "REQ-FLOW-04", "the hut is discovered but out of vision")
+	n0 = layer.get_child_count()
+	cm.resolve_attack(null, hut, 5.0, -2.0, 1.0)
+	check(layer.get_child_count() == n0 + 1, "REQ-CMB-04", "a discovered hut out of vision shows its number")
+	# In play: a lone Archer shoots the hut from below and from above.
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)
+	hut.max_health = 100000.0
+	hut.health = 100000.0
+	var tried := 0
+	for side in [1.0, -1.0]:
+		var at := Vector2.INF
+		for d in range(195, 120, -5):
+			var p: Vector2 = hut.global_position + Vector2(0, side * d)
+			if gm.map_generator.is_walkable(gm.map_generator.world_to_tile(p)):
+				at = p
+				break
+		if not at.is_finite():
+			continue
+		tried += 1
+		var c = await _qa_ability_champion(at, Champion.ChampionClass.ARCHER, "DPS", 1)
+		c.set_process(true)
+		c.set_attack_target(hut)
+		var seen := [0]
+		var count := func(_n): seen[0] += 1
+		layer.child_entered_tree.connect(count)
+		var h0: float = hut.health
+		await wait_until(func(): return hut.health < h0 - 20.0, 12.0)
+		layer.child_entered_tree.disconnect(count)
+		check(hut.health < h0 and seen[0] > 0, "REQ-CMB-04", "an Archer %s the hut: %.0f damage, %d numbers (middle in vision: %s)" % ["below" if side > 0 else "above", h0 - hut.health, seen[0], fog.is_visible_at(hut.global_position)])
+		c.queue_free()
+		gm.update_population(-1)
+		await frames(3)
+	check(tried > 0, "REQ-CMB-04", "found a spot above or below the hut")
 
 func scenario_game_over_pause():
 	## After the game ends only the game-over screen takes input: Pause is hidden and can't open
