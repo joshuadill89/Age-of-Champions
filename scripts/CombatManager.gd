@@ -41,11 +41,12 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 
 	# Snapshot the world position before damage in case target is freed
 	var target_pos: Vector2 = target.global_position
+	var shown := _can_see(target)
 
 	# Miss check
 	var miss_chance = max(0.0, BASE_MISS_CHANCE - miss_reduction)
 	if randf() < miss_chance:
-		_spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
+		if shown: _spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
 		return 0.0
 
 	# Crit check
@@ -61,7 +62,7 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 		target.take_damage(damage, attacker)
 
 	# Floating number - use snapshot position so it works even if target died
-	_spawn_floating_text(target_pos, str(int(damage)), DAMAGE_COLOR, is_crit)
+	if shown: _spawn_floating_text(target_pos, str(int(damage)), DAMAGE_COLOR, is_crit)
 
 	# Grant XP to attacker if it's a champion
 	if attacker != null and is_instance_valid(attacker) and attacker.has_method("grant_xp"):
@@ -75,12 +76,13 @@ func resolve_percent_attack(attacker: Node, target: Node, fraction: float) -> fl
 	if not is_instance_valid(target):
 		return 0.0
 	var target_pos: Vector2 = target.global_position
+	var shown := _can_see(target)
 	if randf() < BASE_MISS_CHANCE:
-		_spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
+		if shown: _spawn_floating_text(target_pos, "Miss", Color(0.8, 0.8, 0.8), false)
 		return 0.0
 	var damage: float = target.health * fraction
 	target.take_damage(damage, attacker)
-	_spawn_floating_text(target_pos, str(int(damage)), DAMAGE_COLOR, false)
+	if shown: _spawn_floating_text(target_pos, str(int(damage)), DAMAGE_COLOR, false)
 	if attacker != null and is_instance_valid(attacker) and attacker.has_method("grant_xp"):
 		attacker.grant_xp(XP_HIT)
 	return damage
@@ -129,7 +131,7 @@ func resolve_heal(healer: Node, target: Node, base_heal: float) -> float:
 	elif target.get("health") != null:
 		target.health = min(max_hp, cur_hp + actual)
 
-	_spawn_floating_text(target.global_position, "+%d" % int(actual), Color(0.25, 1.0, 0.45), false)
+	if _can_see(target): _spawn_floating_text(target.global_position, "+%d" % int(actual), Color(0.25, 1.0, 0.45), false)
 
 	if healer != null and healer.has_method("grant_xp"):
 		healer.grant_xp(actual * XP_HEAL / 10.0)
@@ -188,8 +190,9 @@ func spell_damage(target: Node, damage: float):
 	if not is_instance_valid(target) or target.is_queued_for_deletion() or not target.is_in_group("enemy_units"):
 		return
 	var pos: Vector2 = target.global_position
+	var shown := _can_see(target)
 	target.take_damage(damage, null)
-	_spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
+	if shown: _spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
 
 ## REQ-TC-05, REQ-TOWER-01 (D-023): a Town Center / Guard Tower arrow lands. Fixed damage (no miss, crit
 ## or armor), enemies only; the damage number shows as usual (D-009).
@@ -197,14 +200,22 @@ func building_arrow_hit(target: Variant, damage: float, attacker_ref: WeakRef):
 	if not is_instance_valid(target) or target.is_queued_for_deletion() or not target.is_in_group("enemy_units"):
 		return
 	var pos: Vector2 = target.global_position
+	var shown := _can_see(target)
 	target.take_damage(damage, attacker_ref.get_ref())
-	_spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
+	if shown: _spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
 
-## Numbers show only where the player has vision: a spell cast into fog must not give hidden enemies away (D-061).
-func _spawn_floating_text(world_pos: Vector2, text: String, color: Color, bold: bool):
+## D-061: numbers show only over what the player can see, so a spell cast into fog doesn't give hidden enemies away.
+## Units need vision. A discovered enemy building stays drawn in the fog (D-021), so its numbers show too: champions
+## attack it from its edge, and its middle can be out of their vision.
+func _can_see(target: Node) -> bool:
 	var fog = get_parent().get("fog_of_war") if get_parent() else null
-	if fog != null and is_instance_valid(fog) and not fog.is_visible_at(world_pos):
-		return
+	if fog == null or not is_instance_valid(fog):
+		return true
+	if target.is_in_group("enemy_buildings"):
+		return fog.is_explored_at(target.global_position)
+	return fog.is_visible_at(target.global_position)
+
+func _spawn_floating_text(world_pos: Vector2, text: String, color: Color, bold: bool):
 	var lbl = Label.new()
 	lbl.text = text
 	lbl.add_theme_color_override("font_color", color)

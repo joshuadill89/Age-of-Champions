@@ -2789,6 +2789,50 @@ func scenario_damage_numbers_fog():
 		check(g.health < hp, "D-061", "%s: the hits do damage (%.0f)" % [state, hp - g.health])
 		check(shown == (4 if state == "vision" else 0), "D-061", "%s: %d numbers shown (expected %d)" % [state, shown, 4 if state == "vision" else 0])
 	g.queue_free()
+	# A discovered hut stays drawn in the fog, so hits on it show, even when its middle is out of the attacker's vision.
+	var hut: Node2D = get_tree().get_nodes_in_group("enemy_buildings").filter(func(b): return b is GoblinHut)[0]
+	var hp0: float = hut.health
+	var n0 := layer.get_child_count()
+	if not fog.is_explored_at(hut.global_position):
+		cm.resolve_attack(null, hut, 5.0, -2.0, 1.0)
+		check(layer.get_child_count() == n0 and hut.health < hp0, "D-061", "an undiscovered hut shows no number")
+	fog.reveal_starting_area(hut.global_position, 3)
+	gm.spell_manager.reveals.clear()
+	await wait_until(func(): return not fog.is_visible_at(hut.global_position), 5.0)
+	check(fog.is_explored_at(hut.global_position) and not fog.is_visible_at(hut.global_position), "REQ-FLOW-04", "the hut is discovered but out of vision")
+	n0 = layer.get_child_count()
+	cm.resolve_attack(null, hut, 5.0, -2.0, 1.0)
+	check(layer.get_child_count() == n0 + 1, "REQ-CMB-04", "a discovered hut out of vision shows its number")
+	# In play: a lone Archer shoots the hut from below and from above.
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.set_process(false)
+	hut.max_health = 100000.0
+	hut.health = 100000.0
+	var tried := 0
+	for side in [1.0, -1.0]:
+		var at := Vector2.INF
+		for d in range(195, 120, -5):
+			var p: Vector2 = hut.global_position + Vector2(0, side * d)
+			if gm.map_generator.is_walkable(gm.map_generator.world_to_tile(p)):
+				at = p
+				break
+		if not at.is_finite():
+			continue
+		tried += 1
+		var c = await _qa_ability_champion(at, Champion.ChampionClass.ARCHER, "DPS", 1)
+		c.set_process(true)
+		c.set_attack_target(hut)
+		var seen := [0]
+		var count := func(_n): seen[0] += 1
+		layer.child_entered_tree.connect(count)
+		var h0: float = hut.health
+		await wait_until(func(): return hut.health < h0 - 20.0, 12.0)
+		layer.child_entered_tree.disconnect(count)
+		check(hut.health < h0 and seen[0] > 0, "REQ-CMB-04", "an Archer %s the hut: %.0f damage, %d numbers (middle in vision: %s)" % ["below" if side > 0 else "above", h0 - hut.health, seen[0], fog.is_visible_at(hut.global_position)])
+		c.queue_free()
+		gm.update_population(-1)
+		await frames(3)
+	check(tried > 0, "REQ-CMB-04", "found a spot above or below the hut")
 
 func scenario_game_over_pause():
 	## After the game ends only the game-over screen takes input: Pause is hidden and can't open

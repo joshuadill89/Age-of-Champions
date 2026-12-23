@@ -276,7 +276,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - Area effects are still drawn at the real radius of what they hit. No gameplay numbers change.
 
 ### D-061: No damage numbers over enemies in fog (owner, 2026-12-22, in chat, [#270](https://github.com/joshuadill89/Age-of-Champions/issues/270))
-- **Decision:** option 1 (REQ-FLOW-04, REQ-CMB-04). Damage, miss and heal numbers show only where the player has vision. An attack or spell that lands in fog still works, but shows no numbers.
+- **Decision:** option 1 (REQ-FLOW-04, REQ-CMB-04). Damage, miss and heal numbers show only over what the player can see: units in vision, and enemy buildings once discovered (they stay drawn in fog, D-021). An attack or spell that lands on something hidden still works, but shows no numbers.
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
