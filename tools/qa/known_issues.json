@@ -6,18 +6,6 @@
       "req": "REQ-ENEMY-02",
       "msg_contains": "is free once it is destroyed",
       "issue": "#294"
-    },
-    {
-      "scenario": "ability_cooldowns_kept",
-      "req": "REQ-ABL-KNIGHT-TANK-L10",
-      "msg_contains": "changing the Role and back",
-      "issue": "#298"
-    },
-    {
-      "scenario": "ability_cooldowns_kept",
-      "req": "REQ-FLOW-09",
-      "msg_contains": "nor does loading a save",
-      "issue": "#298"
     }
   ],
   "script_errors": []
