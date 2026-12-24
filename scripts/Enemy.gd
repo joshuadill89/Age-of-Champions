@@ -64,8 +64,8 @@ var is_stunned: bool   = false
 var is_rooted: bool    = false
 var stun_timer: float  = 0.0
 var root_timer: float  = 0.0
-var slow_mult: float   = 1.0
-var slow_timer: float  = 0.0
+var slow_mult: float   = 1.0  # the strongest slow in _slows
+var _slows: Dictionary = {}   # speed multiplier -> seconds left; slows run side by side and don't add up (#297)
 var fear_timer: float  = 0.0
 var is_fearing: bool   = false
 
@@ -337,6 +337,9 @@ func make_guard(post: Vector2):
 	_pick_patrol_target()
 
 func _flee_from_nearest_enemy():
+	# Run each path to its end: a new one every frame starts at the same waypoint again (#296, like #11).
+	if not waypoints.is_empty():
+		return
 	var player = _find_nearest_player(500.0, false)
 	if player and not is_rooted:
 		var away = (global_position - player.global_position).normalized() * 100.0
@@ -396,7 +399,7 @@ func receive_heal(amount: float):
 
 func apply_stun(duration: float):
 	is_stunned = true
-	stun_timer = duration
+	stun_timer = maxf(stun_timer, duration)  # a shorter stun doesn't cut a longer one (#297)
 	waypoints.clear()
 
 func apply_root(duration: float):
@@ -405,8 +408,9 @@ func apply_root(duration: float):
 	waypoints.clear()
 
 func apply_slow(amount: float, duration: float):
-	slow_mult = 1.0 - amount
-	slow_timer = duration
+	var mult := 1.0 - amount
+	_slows[mult] = maxf(_slows.get(mult, 0.0), duration)
+	slow_mult = _slows.keys().min()
 
 ## Blinding Flare (REQ-ABL-PALADIN-TANK-L1): misses more often for a while.
 func apply_blind(extra_miss: float, duration: float):
@@ -556,14 +560,18 @@ func _tick_status_effects(delta: float):
 	_attack_slow_timer = maxf(0.0, _attack_slow_timer - delta)
 	_tick_burn(delta)
 	_tick_marks(delta)
-	if slow_timer > 0:
-		slow_timer -= delta
-		if slow_timer <= 0: slow_mult = 1.0
+	if not _slows.is_empty():
+		for mult in _slows.keys():
+			_slows[mult] -= delta
+			if _slows[mult] <= 0.0:
+				_slows.erase(mult)
+		slow_mult = 1.0 if _slows.is_empty() else _slows.keys().min()
 	if is_fearing:
 		fear_timer -= delta
 		if fear_timer <= 0:
 			is_fearing = false
-			state = State.PATROL
+			state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL  # a raider goes on with its raid (#295)
+			waypoints.clear()
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Movement
