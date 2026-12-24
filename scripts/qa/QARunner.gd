@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -1027,11 +1027,14 @@ func _check_not_enough_resources_msg():
 	give_resources(0)
 	var v = get_tree().get_nodes_in_group("villagers")[0]
 	await tap_world(v.global_position)
+	var p: Control = ui.resource_msg_panel
+	var times := {}
+	if p != null:
+		p.visibility_changed.connect(func(): times["shown" if p.visible else "hidden"] = Time.get_ticks_msec())
 	if not check(await tap_button("Lumber"), "REQ-CORE-02", "Lumber Mill button visible with a villager selected"):
 		return
 	await frames(3)
 	await snap("not_enough_resources")
-	var p: Control = ui.resource_msg_panel
 	var l: Label = ui.resource_msg_label
 	if not check(p != null and p.is_visible_in_tree(), "REQ-CORE-02", "not-enough-resources message shown after tapping an unaffordable building"):
 		return
@@ -1053,10 +1056,13 @@ func _check_not_enough_resources_msg():
 	check(ratio >= 4.5, "REQ-CORE-02", "message contrast >= 4.5:1 (%.1f)" % ratio)
 	check("Wood" in l.text and "30" in l.text, "REQ-CORE-02", "message says what is missing ('%s')" % l.text)
 	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "no build mode for an unaffordable building")
-	await get_tree().create_timer(2.0, true, false, true).timeout
-	check(p.is_visible_in_tree(), "REQ-CORE-02", "message still readable after 2 s")
-	await get_tree().create_timer(1.5, true, false, true).timeout
-	check(not p.visible, "REQ-CORE-02", "message hides itself after about 3 s")
+	# Real time between showing and hiding, from the panel itself: the screenshot and slow frames take time too.
+	var limit := Time.get_ticks_msec() + 6000  # wait_until counts game seconds; the message uses real ones
+	while not times.has("hidden") and Time.get_ticks_msec() < limit:
+		await frames(1)
+	check(times.has("hidden") and not p.visible, "REQ-CORE-02", "message hides itself")
+	var shown: float = (times.get("hidden", Time.get_ticks_msec()) - times.get("shown", 0)) / 1000.0
+	check(shown >= 2.5 and shown <= 4.5, "REQ-CORE-02", "message stays about 3 s, long enough to read (%.1f s)" % shown)
 
 func scenario_build_house():
 	await _check_not_enough_resources_msg()
@@ -6687,6 +6693,7 @@ func scenario_spell_save_load():
 	await _qa_building_at_level(9, 260, 3)
 	await _qa_building_at_level(7, 420, 2)
 	await _open_spells()
+	var before_cast: float = gm.game_time
 	check(await tap_button("Mana Surge"), "REQ-WIZ-03", "cast Mana Surge")
 	await _open_spells()
 	check(await tap_button("Arcane Might"), "REQ-WIZ-02", "cast Arcane Might")
@@ -6694,7 +6701,7 @@ func scenario_spell_save_load():
 	Engine.time_scale = 1.0
 	var might: float = sm.effect_left("arcane_might")
 	var left: float = sm.cooldown_left("mana_surge")
-	check(left > 170.0 and left < 180.0 and sm.cooldown_left("rally") == 0.0, "REQ-WIZ-03", "Mana Surge cooling (%.1f s), Rally ready" % left)
+	check(left < 180.0 and left >= 179.0 - (gm.game_time - before_cast) and sm.cooldown_left("rally") == 0.0, "REQ-WIZ-03", "Mana Surge cooling (%.1f s), Rally ready" % left)
 	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s'" % sname)
 	var old_scene = get_tree().current_scene
 	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
@@ -8208,6 +8215,8 @@ func _check_enemy_walk_poses(tc: Node):
 		e.global_position = start
 		e.set_march_target(tc)
 		marchers.append(e)
+	# Normal speed: at 4x and 8 fps nearly every step ends at a waypoint, and that frame shows no movement.
+	Engine.time_scale = 1.0
 	await frames(3)
 	var last := marchers.map(func(e): return e.global_position)
 	var moved := marchers.map(func(_e): return 0)
@@ -8221,6 +8230,7 @@ func _check_enemy_walk_poses(tc: Node):
 				if not String(e.sprite_view.animation).begins_with("run"):
 					wrong[e.unit_name] = String(e.sprite_view.animation)
 			last[k] = e.global_position
+	Engine.time_scale = speed
 	check(moved.min() >= 10 and wrong.is_empty(), "REQ-ENEMY-01", "all %d enemy types march in their walking animation (%d+ moving frames each, wrong: %s)" % [
 		marchers.size(), moved.min(), wrong])
 	# A shaman reaches the building from its march (150 px); a melee goblin starts a chase first.
@@ -10523,3 +10533,223 @@ func _map_state() -> Dictionary:
 		"graves": get_tree().get_nodes_in_group("graves").map(func(n): return [n.get_meta("saved_name"), n.global_position.round()]),
 		"ground": ground,
 	}
+
+# ── Exploratory session 2026-12-23: side effects of the D-064 abilities ──────────────────────────────
+## The ground under a destroyed enemy hut can be walked on again at once, not only after saving and loading (REQ-FLOW-09).
+func scenario_destroyed_hut_ground():
+	var mg = gm.map_generator
+	for u in get_tree().get_nodes_in_group("enemy_units"):
+		u.set_process(false)
+	var tiles := {}
+	for row in [["an outpost hut", _outposts()[0].alive_huts()[0]], ["a hut of the hall", get_tree().get_nodes_in_group("goblin_huts")[0]]]:
+		tiles[row[0]] = mg.world_to_tile(row[1].global_position)
+		check(not mg.is_walkable(tiles[row[0]]), "REQ-ENEMY-02", "%s blocks its tile while it stands" % row[0])
+		row[1].take_damage(1.0e9, null)
+	await wait_game(3.0)  # the ruin goes after 2 s
+	var before: Array = tiles.values().map(func(t): return mg.is_walkable(t))
+	for what in tiles:
+		check(mg.is_walkable(tiles[what]), "REQ-ENEMY-02", "the ground under %s is free once it is destroyed" % what)
+	var sname := "qa_hut_ground"
+	SaveGame.remove(sname)
+	gm.save_game(sname)
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "saved and loaded"):
+		return
+	SaveGame.remove(sname)
+	var after: Array = tiles.values().map(func(t): return gm.map_generator.is_walkable(t))
+	check(after == [true, true], "REQ-FLOW-09", "after a load it is free (before %s, after %s)" % [before, after])
+
+## Abilities that touch the same enemy don't spoil each other, and a frightened raider goes back to its raid.
+func scenario_ability_side_effects():
+	var C := Champion.ChampionClass
+	gm.update_population_cap(20)
+	var spot := _qa_ability_spot()
+	var tc := town_center()
+	gm.combat_manager.even_rolls = true
+	var a = await _qa_ability_champion(spot, C.ARCHER, "DPS")
+	var t = await _qa_ability_champion(spot + Vector2(0, -40), C.TREANT, "Tank")
+	var td = await _qa_ability_champion(spot + Vector2(0, 40), C.TREANT, "DPS")
+	var p = await _qa_ability_champion(spot + Vector2(-40, 0), C.PALADIN, "Tank")
+	var f = _qa_dummy_goblin(spot + Vector2(70, 0))
+	# Seconds until `f` is free again, in steps of 0.1 s.
+	var lasts := func(held: Callable) -> float:
+		var s := 0.0
+		while held.call() and s < 20.0:
+			f._tick_status_effects(0.1)
+			s += 0.1
+		return s
+	a._use_ability(_qa_ability(a, "volley_thorns"), f)
+	t._use_ability(_qa_ability(t, "sapping_thorns"), f)
+	t.take_damage(1.0, f)
+	check(f.slow_mult <= 0.601, "REQ-ABL-ARCHER-DPS-L5", "Sapping Thorns doesn't weaken Volley of Thorns' 40%% slow (speed %d%%)" % roundi(f.slow_mult * 100))
+	lasts.call(func(): return f.slow_mult < 1.0)
+	a._use_ability(_qa_ability(a, "volley_thorns"), f)
+	f.apply_slow(Champion.SHORT_SLOW, 1.2)  # what each second in a Shadow Rift does (Champion._rift_pulse)
+	var slowed: float = lasts.call(func(): return f.slow_mult < 1.0)
+	check(absf(slowed - 4.0) < 0.25, "REQ-ABL-ARCHER-DPS-L5", "a Shadow Rift doesn't cut Volley of Thorns' 4 s slow short (%.1f s)" % slowed)
+	td._use_ability(_qa_ability(td, "timber_fall"), f)
+	p._use_ability(_qa_ability(p, "hammer_of_dawn"), f)
+	var stunned: float = lasts.call(func(): return f.is_stunned)
+	check(absf(stunned - 5.0) < 0.25, "REQ-ABL-TREANT-DPS-L10", "Hammer of Dawn doesn't cut Timber Fall's 5 s stun short (%.1f s)" % stunned)
+	gm.combat_manager.even_rolls = false
+	await _qa_done([a, t, td, p, f], 4)
+
+	# Two raiders on their way to the Town Center; one is frightened.
+	for v in get_tree().get_nodes_in_group("villagers"):
+		v.queue_free()
+	var from := _walkable_any(tc.global_position, 600, 900)
+	var w = await _qa_ability_champion(_walkable_any(from, 60, 130), C.WARLOCK, "DPS")
+	var raiders: Array = []
+	for i in 2:
+		var e := Enemy.new()
+		main.get_units_layer().add_child(e)
+		e.global_position = from
+		e.max_health = 1.0e6; e.health = 1.0e6
+		e.set_march_target(tc)
+		raiders.append(e)
+	w._use_ability(_qa_ability(w, "haunting_terror"), raiders[0])
+	check(raiders[0].is_fearing, "REQ-ABL-WARLOCK-DPS-L7", "one of two raiders is frightened")
+	w.queue_free()  # so that it can't be drawn into a fight, which would end in its raid again
+	gm.update_population(-1)
+	tc.max_health = 1.0e6; tc.health = 1.0e6
+	var at_tc := func(e): return e.state == Enemy.State.ATTACK and e.current_target == tc
+	check(await wait_until(func(): return at_tc.call(raiders[1]), 60.0), "REQ-ENEMY-01", "the other raider reaches the Town Center")
+	check(await wait_until(func(): return at_tc.call(raiders[0]), 40.0), "REQ-ENEMY-01",
+		"the frightened raider goes back to its raid (state %d, %d px from the Town Center, at %s)" % [raiders[0].state, int(raiders[0].global_position.distance_to(tc.global_position)), raiders[0].global_position.round()])
+	for e in raiders:
+		e.queue_free()
+
+## Haunting Terror (REQ-ABL-WARLOCK-DPS-L7): the target runs away for its 4 s, whichever side it is frightened from.
+func scenario_haunting_terror_flee():
+	var mg = gm.map_generator
+	_qa_ability_spot()
+	var open := Vector2i(-1, -1)  # nothing to run into within 6 tiles
+	for t in gm.walk_region_from(town_center().global_position + Vector2(0, 80)):
+		if open.x >= 0:
+			break
+		if mg.tile_to_world(t).distance_to(town_center().global_position) > 550.0 and range(169).all(func(i): return mg.is_walkable(t + Vector2i(i % 13 - 6, i / 13 - 6))):
+			open = t
+	if not check(open.x >= 0, "REQ-ABL-WARLOCK-DPS-L7", "setup: found open ground"):
+		return
+	var at: Vector2 = mg.tile_to_world(open)
+	var ran: Array = []
+	# Half speed: the goblin must move less than 6 px a frame, as on a phone. Bigger steps (4x at 8 fps) hide #296.
+	Engine.time_scale = 0.5
+	for i in [2, 5, 6, 7]:  # the Warlock below it, then on the three sides above it
+		var w = await _qa_ability_champion(at + Vector2.from_angle(i * TAU / 8.0) * 90.0, Champion.ChampionClass.WARLOCK, "DPS")
+		var e := Enemy.new()
+		main.get_units_layer().add_child(e)
+		e.global_position = at
+		e.max_health = 1.0e6; e.health = 1.0e6
+		w._use_ability(_qa_ability(w, "haunting_terror"), e)
+		await wait_game(2.0)
+		ran.append(int(e.global_position.distance_to(at)))
+		await _qa_done([w, e], 1)
+	Engine.time_scale = speed
+	check(ran.all(func(d): return d >= 60), "REQ-ABL-WARLOCK-DPS-L7", "a frightened goblin keeps running over open ground (px in 2 s, with the Warlock below and on 3 sides above: %s; it walks about 105)" % [ran])
+
+## An ability's cooldown (docs/spec/ABILITIES.md) keeps running through a Role change and a load.
+func scenario_ability_cooldowns_kept():
+	var spot := _qa_ability_spot()
+	var k = await _qa_ability_champion(spot, Champion.ChampionClass.KNIGHT, "Tank")
+	k.unit_name = "QA Cooldown"
+	var left := func(c) -> float: return _qa_ability(c, "stand_ground").current_cooldown
+	k._use_ability(_qa_ability(k, "stand_ground"), k)
+	check(left.call(k) > 44.0, "REQ-ABL-KNIGHT-TANK-L10", "Stand Ground cools down for 45 s (%.0f s)" % left.call(k))
+	k.set_role("DPS")
+	k.set_role("Tank")
+	check(left.call(k) > 40.0, "REQ-ABL-KNIGHT-TANK-L10", "changing the Role and back doesn't make it ready again (%.0f s left)" % left.call(k))
+	k._use_ability(_qa_ability(k, "stand_ground"), k)
+	var sname := "qa_cooldowns"
+	SaveGame.remove(sname)
+	gm.save_game(sname)
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "saved and loaded"):
+		return
+	SaveGame.remove(sname)
+	for c in get_tree().get_nodes_in_group("champions"):
+		if c.unit_name == "QA Cooldown":
+			check(left.call(c) > 35.0, "REQ-FLOW-09", "nor does loading a save (%.0f s left)" % left.call(c))
+
+## A long fight of random level-10 champions against units of every map, with Role changes, orders, deaths and building
+## spells, saved and loaded in the middle. No script errors (run_qa.sh), and no effect stays on a champion for good.
+func scenario_ability_long_fight():
+	give_resources(5000)
+	gm.update_population_cap(200)
+	var r := RandomNumberGenerator.new()
+	r.seed = rng.seed
+	var seen := {"kills": 0}
+	await _long_fight(50.0, r, seen)
+	await snap("ability_long_fight")
+	var sname := "qa_long_fight"
+	SaveGame.remove(sname)
+	gm.save_game(sname)
+	var old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "saved and loaded in the middle of the fight"):
+		return
+	SaveGame.remove(sname)
+	check(_leftover_effects() == "", "REQ-FLOW-09", "no champion loads with half an effect (%s)" % _leftover_effects())
+	await _long_fight(25.0, r, seen)
+	check(seen.kills >= 10 and seen.size() > 25, "REQ-ABL", "a real fight: %d kills, %d different abilities" % [seen.kills, seen.size() - 1])
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		e.queue_free()
+	await wait_until(func(): return get_tree().get_nodes_in_group("champions").all(func(c): return c.buffs.is_empty()), 40.0)
+	check(_leftover_effects() == "", "REQ-ABL", "no effect stays on a champion (%s)" % _leftover_effects())
+	check((get_tree().get_nodes_in_group("decoys") + get_tree().get_nodes_in_group("saplings")).is_empty(), "REQ-ABL", "decoys and saplings are gone")
+
+func _long_fight(seconds: float, r: RandomNumberGenerator, seen: Dictionary):
+	var tc := town_center()
+	var spot := walkable_spot(tc.global_position, 200, 500)
+	var types: Array = Enemy.EnemyType.values()
+	var start: float = gm.game_time
+	var next := start
+	while gm.game_time - start < seconds and not gm.game_lost and not gm.game_won:
+		if gm.game_time >= next:
+			next += 2.0
+			tc.health = tc.max_health
+			var champs := get_tree().get_nodes_in_group("champions")
+			while champs.size() < 10:
+				var c = _qa_champion(_walkable_any(spot, r.randi_range(20, 120), 300), r.randi() % 8)
+				c.role_levels = {"Tank": 10, "DPS": 10, "Healer": 10}
+				c.set_role(c.available_roles[r.randi() % c.available_roles.size()])
+				c.set_stance(["Aggressive", "Defensive", "Hold"][r.randi() % 3])
+				champs.append(c)
+			while get_tree().get_nodes_in_group("enemy_units").filter(func(e): return e.has_meta("qa_fight")).size() < 12:
+				var e := Enemy.new()
+				e.enemy_type = types[r.randi() % types.size()]
+				main.get_units_layer().add_child(e)
+				e.set_meta("qa_fight", true)
+				e.global_position = _walkable_any(spot, r.randi_range(120, 260), 400)
+				e.set_march_target(tc)
+				e.died.connect(func(_e): seen.kills += 1)
+			var one = champs[r.randi() % champs.size()]
+			match r.randi() % 6:
+				0: one.set_role(one.available_roles[r.randi() % one.available_roles.size()])
+				1: gm.spell_manager._cast_mana_surge()
+				2: one.move_to(_walkable_any(spot, r.randi_range(20, 200), 300))
+				3:
+					gm.spell_manager._cast_smoke_bomb(one.global_position)
+					gm.spell_manager._cast_rally(one.global_position)
+				4:
+					gm.spell_manager._cast_tangling_roots(spot)
+					gm.spell_manager._add_zone(spot, 8, 1.0)
+				5:
+					if one.state != Champion.State.DEAD:
+						one.die()
+		for c in get_tree().get_nodes_in_group("champions"):
+			for ab in c.abilities:
+				if not ab.is_ready:
+					seen[ab.id] = true
+		await frames(1)
+
+## The champions without a running effect that still differ from their normal state, or "".
+func _leftover_effects() -> String:
+	var bad: Array[String] = []
+	for c in get_tree().get_nodes_in_group("champions"):
+		if not c.buffs.is_empty() or not c.debuffs.is_empty():
+			continue
+		if absf(c.attack_speed_mult - 1.0) > 0.001 or absf(c.damage_mult - 1.0) > 0.001 or absf(c.crit_bonus) > 0.001 or c.is_reflecting != 0.0 \
+				or c.is_untargetable or c.is_invincible or c.is_stunned or c.is_rooted or absf(c.move_speed - c.base_move_speed) > 0.01 \
+				or c.armor_ignore != 0.0 or absf(c.max_health - c._get_max_health_for_role(c.current_role)) > 0.01:
+			bad.append(c.unit_name)
+	return ", ".join(bad)
