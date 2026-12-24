@@ -982,9 +982,13 @@ func scenario_reassign_gather():
 	check(ok and not gm.get_selected_units().has(farm), "REQ-FARM-01", "villager reassigned to a completed farm (now: %s)" % str(v.get("current_resource")))
 
 	# With no villager selected, tapping a building still selects it.
+	# A villager working on the farm rightly wins a tap there (D-053, #315), so clear the farm first.
 	gm._deselect_all()
-	await tap_world(farm.global_position)
-	check(gm.get_selected_units().has(farm), "REQ-CORE-02", "tapping a farm with nothing selected selects the farm")
+	for u in get_tree().get_nodes_in_group("player_units"):
+		if u.global_position.distance_to(farm.global_position) < 150.0:
+			u.global_position = walkable_spot(farm.global_position, 200, 500)
+	await tap_building(farm)
+	check(gm.get_selected_units().has(farm), "REQ-CORE-02", "tapping a farm with nothing selected selects the farm (selected: %s)" % [gm.get_selected_units()])
 	gm._deselect_all()
 
 func scenario_train_villager():
@@ -8462,6 +8466,21 @@ func _nearest_tree_dist(p: Vector2) -> float:
 			best = minf(best, p.distance_to(n.global_position))
 	return best
 
+## D-048: did a pack that starts at `starts` (in spawn order) appear together, in or near a forest? The limits are the game's own (#316):
+## - RatSpawner.find_spawn_spot picks a spot 48 px from a tree.
+## - spawn_pack puts rat i (0, 1, 2) up to 12 + 14 * i + 88 px from that spot: _near_walkable tries 12 rings, 8 px apart, while
+##   the ground is blocked or visible, and falls back to the spot itself.
+## So every rat is within 148 + 14 * i px of the same tree, and two rats are never farther apart than both their ways from the spot.
+func _rat_pack_at_forest(starts: Array) -> bool:
+	var from_spot := func(i: int) -> float: return 12.0 + 14.0 * i + 88.0 + 0.5  # 0.5: rounding
+	for i in starts.size():
+		for j in i:
+			if starts[i].distance_to(starts[j]) > from_spot.call(i) + from_spot.call(j):
+				return false
+	return not starts.is_empty() and get_tree().get_nodes_in_group("resource_nodes").any(func(n): return is_instance_valid(n) \
+			and n.get("resource_type") == ResourceNode.Type.TREE and n.get("is_animal") != true \
+			and range(starts.size()).all(func(i): return starts[i].distance_to(n.global_position) <= 48.0 + from_spot.call(i)))
+
 func scenario_rat_spawn():
 	## D-048: a pack of 2-3 rats appears next to a forest, outside the player's vision, every 30-45 s.
 	var rs = gm.rat_spawner
@@ -8480,8 +8499,12 @@ func scenario_rat_spawn():
 		"the timer spawns a pack of 2-3 rats (%d)" % got.size())
 	check(rs.timer >= RatSpawner.INTERVAL_MIN - 2.0 and rs.timer <= RatSpawner.INTERVAL_MAX, "D-048",
 		"next pack due in 30-45 s (%.1f s)" % rs.timer)
-	var dists: Array = spots.map(func(sp): return int(_nearest_tree_dist(sp[0])))
-	check(not spots.is_empty() and dists.all(func(d): return d <= 110), "D-048", "every rat starts next to a forest tree (%s px)" % [dists])
+	var starts: Array = spots.map(func(sp): return sp[0])
+	var dists: Array = starts.map(func(p): return int(_nearest_tree_dist(p)))
+	check(_rat_pack_at_forest(starts), "D-048", "the pack starts together, in or near one forest (%s px from the nearest trees, starts %s)" % [dists, starts])
+	# The spot itself, before the rats spread out around it, is right next to a tree.
+	var homes: Array = range(20).map(func(_i): return rs.find_spawn_spot())
+	check(homes.all(func(h): return h != null and _nearest_tree_dist(h) <= 49.0), "D-048", "packs are placed around a spot right next to a forest tree (%s px)" % [homes.map(func(h): return -1 if h == null else int(_nearest_tree_dist(h)))])
 	check(not spots.is_empty() and spots.all(func(sp): return sp[1]), "D-048", "rats appear outside the player's vision")
 	await frames(2)
 	check(got.all(func(r): return not is_instance_valid(r) or not r.visible or gm.fog_of_war.is_visible_at(r.global_position)),
@@ -10873,13 +10896,17 @@ func _qa_tree_tiles(c: Vector2i) -> Array:
 	return out
 
 ## The middle of 3x3 tiles with free ground, trees and something else that blocks. (-1, -1) if there is none.
+## Never next to a hut: the test destroys huts, which frees their ground (#313).
 func _qa_mixed_base_site() -> Vector2i:
 	var mg = gm.map_generator
+	var huts := (get_tree().get_nodes_in_group("goblin_huts") + get_tree().get_nodes_in_group("outpost_huts")).map(func(h): return mg.world_to_tile(h.global_position))
 	for x in range(3, gm.MAP_WIDTH - 3):
 		for y in range(3, gm.MAP_HEIGHT - 3):
 			var c := Vector2i(x, y)
 			var blocked := range(9).filter(func(i): return not mg.is_walkable(c + Vector2i(i % 3 - 1, i / 3 - 1))).size()
 			if blocked < 2 or blocked > 6 or not mg.is_walkable(c) or mg.tile_to_world(c).distance_to(town_center().global_position) < 500.0:
+				continue
+			if huts.any(func(h): return maxi(absi(h.x - x), absi(h.y - y)) <= 1):
 				continue
 			var trees := _qa_tree_tiles(c).size()
 			if trees > 0 and trees < blocked:
