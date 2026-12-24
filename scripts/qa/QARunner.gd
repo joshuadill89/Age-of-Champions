@@ -499,14 +499,19 @@ func walkable_spot(near: Vector2, min_d: float, max_d: float, open_ground := fal
 				return p
 	return near + Vector2(min_d, 0)
 
-## A walkable spot at least `gap` px from each of `others`.
+## A walkable spot at least `gap` px from each of `others`; if possible without a tree or deposit just in front of it, which
+## can cover a building there and take the tap when a villager is selected (D-053).
 func _spot_apart(near: Vector2, min_d: float, max_d: float, others: Array, gap := 170.0) -> Vector2:
 	var mg = gm.map_generator
-	for ring in range(int(min_d), int(max_d), 20):
-		for a in range(0, 360, 20):
-			var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
-			if mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p) and others.all(func(o): return o.global_position.distance_to(p) >= gap):
-				return p
+	for uncovered in [true, false]:
+		for ring in range(int(min_d), int(max_d), 20):
+			for a in range(0, 360, 20):
+				var p := near + Vector2(ring, 0).rotated(deg_to_rad(a))
+				if not (mg.is_walkable(mg.world_to_tile(p)) and fog_explored(p) and others.all(func(o): return o.global_position.distance_to(p) >= gap)):
+					continue
+				var res = gm._get_resource_at(p)
+				if not uncovered or res == null or res.global_position.y <= p.y:
+					return p
 	return walkable_spot(near, min_d, max_d)
 
 ## Is `p` on the picture of a building standing in front of a unit at `y`, so a tap there gets the building (D-053)?
@@ -8735,7 +8740,24 @@ func _qa_ability_spot() -> Vector2:
 	tc.set_process(false)
 	for u in get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("villagers"):
 		u.set_process(false)
+	# The tests put units up to ~200 px beside it and push, pull and leap there, so that ground is open too, where the map
+	# has such a place. Not explored yet at this distance; the test's own champions uncover it.
+	for reach in [220.0, 160.0, 100.0]:
+		for ring in range(350, 700, 25):
+			for a in range(0, 360, 20):
+				var p: Vector2 = tc.global_position + Vector2(ring, 0).rotated(deg_to_rad(a))
+				if not _covered(p.y, p) and _qa_open_ground(p, reach) and get_tree().get_nodes_in_group("enemy_units").all(func(e): return e.global_position.distance_to(p) > 400.0):
+					return p
 	return walkable_spot(tc.global_position, 350, 700)
+
+## Is all ground walkable from 130 px left to `reach` px right of `p`, and 60 px above to 90 px below?
+func _qa_open_ground(p: Vector2, reach: float) -> bool:
+	var mg = gm.map_generator
+	for x in range(-130, int(reach) + 1, 15):
+		for y in range(-60, 91, 15):
+			if not mg.is_walkable(mg.world_to_tile(p + Vector2(x, y))):
+				return false
+	return true
 
 func scenario_abilities_all_cast():
 	## D-064 (#275): in a fight (or with a hurt ally) each champion casts every ability it has, without help.
