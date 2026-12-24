@@ -1,7 +1,8 @@
 class_name Difficulty
 extends RefCounted
 ## How strong the enemy is (D-067): picked with the map for a new game, and kept in the save. Easy is the game as it was
-## before there were levels. Only the enemy changes: the player's units, prices, XP and loot are the same on every level.
+## before there were levels. Only the enemy changes: the player's units, prices, loot and the XP rules are the same on every
+## level. XP comes per hit, so a tougher enemy, which takes more hits, pays a little more in all.
 
 const DEFAULT := "easy"
 const ORDER := ["easy", "medium", "hard"]

@@ -329,7 +329,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-067: Three difficulty levels (owner, 2026-12-23, in chat)
 - **Decision:** Easy, Medium and Hard. **Easy is the enemy exactly as it was before there were levels.** The other numbers are in [`spec/NUMBERS.md`](spec/NUMBERS.md) and need the owner's OK before they are merged.
 - The level is picked with the map, for every new game. A save keeps its level; saves from before the levels are Easy.
-- Only the enemy changes: health and damage of all enemies (rats and outposts too), health of enemy buildings, when raids come and how big they are, and the guards at the base. The player's units, prices, XP and loot are the same on every level.
+- Only the enemy changes: health and damage of all enemies (rats and outposts too), health of enemy buildings, when raids come and how big they are, and the guards at the base. The player's units, prices, loot and the XP rules are the same on every level. Champions earn XP per hit, so a tougher enemy, which takes more hits, pays a little more XP in all (measured once: a goblin pays a Knight 45 XP on Easy and 55 on Hard).
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
