@@ -25,8 +25,10 @@ func start(game_manager: Node, saved := {}) -> void:
 	raids_sent = int(saved.get("raids_sent", 0))
 	tc_lowest = float(saved.get("tc_lowest", 1.0))
 	champions_lost = int(saved.get("champions_lost", 0))
-	if spec["goal"] == "survive":
+	if _has_raids():
 		_find_entries()
+	if spec["goal"] == "rescue":
+		_place_cages()
 	if spec.get("night", false):
 		var night := CanvasModulate.new()
 		night.name = "Night"
@@ -42,9 +44,9 @@ func save_data() -> Dictionary:
 func _process(delta: float) -> void:
 	if gm.game_won or gm.game_lost:
 		return
-	if spec["goal"] == "survive":
+	if _has_raids():
 		raid_timer -= delta
-		if raids_sent < spec["raids"] and raid_timer <= 0.0:
+		if raids_sent < spec.get("raids", INF) and raid_timer <= 0.0 and raiders().size() < Difficulty.data()["alive_max"]:
 			_send_raid()
 	_check -= delta
 	if _check <= 0.0:
@@ -53,12 +55,18 @@ func _process(delta: float) -> void:
 
 func champion_fell() -> void:
 	champions_lost += 1
-	if champions_lost == Campaign.LOST_MAX + 1:
+	if champions_lost == Campaign.LOST_MAX + 1 and not spec.has("limit"):
 		_say("Star lost: more than %d champions have fallen" % Campaign.LOST_MAX)
+
+func _has_raids() -> bool:
+	return spec["goal"] in ["survive", "rescue"]
 
 ## The stars earned if the level were won now, one bit each: won, Town Center, champions.
 func star_bits() -> int:
-	return 1 | (2 if tc_lowest >= Campaign.TC_SHARE else 0) | (4 if champions_lost <= Campaign.LOST_MAX else 0)
+	var fast: bool = gm.game_time <= spec.get("par", INF)
+	var second: bool = fast if spec.has("squad") else tc_lowest >= Campaign.TC_SHARE
+	var third: bool = fast if spec.has("limit") else champions_lost <= Campaign.LOST_MAX
+	return 1 | (2 if second else 0) | (4 if third else 0)
 
 func _update() -> void:
 	for tc in get_tree().get_nodes_in_group("town_centers"):
@@ -71,11 +79,21 @@ func _update() -> void:
 		_label.text = status()
 	if goal_met():
 		gm.win_game()
+	elif defeat_reason() != "":
+		gm.notify_game_over(false)
+
+## Why the level is lost now, apart from a destroyed Town Center (GameManager checks that); "" = it isn't.
+func defeat_reason() -> String:
+	if spec.has("squad") and get_tree().get_nodes_in_group("champions").is_empty():
+		return "All your champions have fallen."
+	if gm.game_time >= spec.get("limit", INF):
+		return "Time is up."
+	return ""
 
 ## Clearing camps and surviving are checked here; an enemy base is checked by GameManager.check_win_condition.
 func goal_met() -> bool:
 	match spec["goal"]:
-		"camps":
+		"camps", "rescue":
 			var camps := get_tree().get_nodes_in_group("goblin_outposts")
 			return not camps.is_empty() and _camps_cleared() == camps.size()
 		"survive":
@@ -94,12 +112,36 @@ func status() -> String:
 	match spec["goal"]:
 		"camps":
 			return "Camps cleared: %d of %d" % [_camps_cleared(), spec["camps"]]
+		"rescue":
+			return "Champions freed: %d of %d" % [_camps_cleared(), spec["camps"]]
 		"survive":
 			if raids_sent >= spec["raids"]:
 				return "Beat the last raid!"
-			var s := ceili(maxf(raid_timer, 0.0))
-			return "Raid %d of %d in %d:%02d" % [raids_sent + 1, spec["raids"], s / 60, s % 60]
+			return "Raid %d of %d in %s" % [raids_sent + 1, spec["raids"], _clock(raid_timer)]
+	if spec.has("limit"):
+		return "%s: %s left" % [Faction.data()["base"], _clock(spec["limit"] - gm.game_time)]
 	return spec["win"]
+
+func _clock(seconds: float) -> String:
+	var s := ceili(maxf(seconds, 0.0))
+	return "%d:%02d" % [s / 60, s % 60]
+
+# ── Captives ──
+## One cage in every camp that still stands; its champion joins when the camp is cleared. A save only needs the camps.
+func _place_cages() -> void:
+	for camp in get_tree().get_nodes_in_group("goblin_outposts"):
+		if camp.cleared:
+			continue
+		var cage := CaptiveCage.new()
+		gm.main_scene.get_units_layer().add_child(cage)
+		cage.setup(spec["captives"][camp.index % spec["captives"].size()])
+		cage.position = camp.center
+		camp.outpost_cleared.connect(func(_c): _free_captive(cage))
+
+func _free_captive(cage: CaptiveCage) -> void:
+	var c: Node = gm.add_campaign_champion(cage.champion_class, cage.position)
+	cage.queue_free()
+	_say("%s is free and joins you!" % c.unit_name)
 
 # ── Raids of a level without an enemy base ──
 ## The reachable places nearest to a point far east and far west of the Town Center.
@@ -123,7 +165,8 @@ func _send_raid() -> void:
 	var side := (raids_sent - 1) % 2
 	var tcs := get_tree().get_nodes_in_group("town_centers")
 	GoblinBase.send_raid(gm.main_scene.get_units_layer(), entries[side], raids_sent, tcs[0] if not tcs.is_empty() else null, gm.map_generator)
-	_say("Raid %d of %d is coming from the %s!" % [raids_sent, spec["raids"], "east" if side == 0 else "west"])
+	var from := "east" if side == 0 else "west"
+	_say("Raid %d of %d is coming from the %s!" % [raids_sent, spec["raids"], from] if spec.has("raids") else "A raid is coming from the %s!" % from)
 
 # ── Scroll ──
 func _say(msg: String) -> void:

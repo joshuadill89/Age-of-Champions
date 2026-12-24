@@ -14,7 +14,8 @@ for t in('axe','hammer','knife','pickaxe'): v['idle_'+t]=v['idle']; v['run_'+t]=
 for l in('wood','gold','stone','meat'): v['idle_'+l]=A(12,12,True,'idle'+l); v['run_'+l]=A(12,17,True,'run'+l)
 ent('villager',36,.5,v)
 import cast, horde; V.update(horde.VIEW)
-S=dict(zombie=38,zombie_ghoul=37,zombie_spitter=38,zombie_brute=45,zombie_lord=57,minotaur_warrior=41,minotaur_charger=44,minotaur_hurler=39,minotaur_shaman=39,minotaur_king=58,lizard_guard=39,lizard_dart=37,lizard_seer=38,croc_brute=44,croc_king=58,kobold=36,wyrmling=41,flamecaller=37,fire_drake=47,elder_dragon=62)
-BOSS=('zombie_lord','minotaur_king','croc_king','elder_dragon'); SLOW=('zombie','zombie_spitter','zombie_brute')
+S=dict(zombie=38,zombie_ghoul=37,zombie_spitter=38,zombie_brute=45,zombie_lord=57,minotaur_warrior=41,minotaur_charger=44,minotaur_hurler=39,minotaur_shaman=39,minotaur_king=58,lizard_guard=39,lizard_dart=37,lizard_seer=38,croc_brute=44,croc_king=58,kobold=36,wyrmling=41,flamecaller=37,fire_drake=47,elder_dragon=62,
+ frost_raider=40,frost_hunter=38,frost_witch=39,frost_yeti=46,frost_titan=60,shade=39,shade_stalker=39,void_caller=40,dread_knight=45,shadow_king=62)
+BOSS=('zombie_lord','minotaur_king','croc_king','elder_dragon','frost_titan','shadow_king'); SLOW=('zombie','zombie_spitter','zombie_brute')
 for n,z in S.items(): ent(n,z,.58 if n in BOSS else .5,C('attack1',20,13 if n in SLOW else 19))
 json.dump(m,open(p,'w'),indent=1)

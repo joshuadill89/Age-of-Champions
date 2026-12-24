@@ -52,7 +52,32 @@ def spine(R,seed=0,h=1.):
         z=.42+i*.42*h; q=.80-.17*i; sculpt('st',lambda Q: smax(np.sqrt(Q[...,0]**2+Q[...,1]**2)-(q*(1-np.clip((Q[...,2])/.72,0,1))+.03*np.sin(np.arctan2(Q[...,1],Q[...,0])*7+i)),-Q[...,2]-.04,.05),(-.95,-.95,-.08),(.95,.95,.8),p['sleaf'],R,res=.035,loc=(0,0,z)); sculpt('ss',lambda Q: smax(np.sqrt(Q[...,0]**2+Q[...,1]**2)-(q*.86*(1-np.clip((Q[...,2]-.10)/.68,0,1))+.05*np.sin(np.arctan2(Q[...,1],Q[...,0])*7+i)),-Q[...,2]+.13,.05),(-.95,-.95,.05),(.95,.95,.85),p['snow'],R,res=.035,loc=(0,0,z))
 def cloud(R,seed=0):
     r=random.Random(seed); cl=[(x+r.uniform(-.1,.1),r.uniform(-.25,.25),.32+(1-abs(x)/1.7)*r.uniform(0,.45),.34+(1-abs(x)/1.7)*r.uniform(.2,.42)) for x in np.linspace(-1.4,1.4,13)]; blob('cl',cl,P()['snow'],R,k=.10,res=.045)
+def shrine(R): # the Shadow's hut: a dark shrine around a floating crystal
+    p=P(); r=random.Random(61); rock(R,(0,0,.0),(1.05,1.0,.24),61,'n2',.05); lathe([(.78,.1),(.78,.32),(.66,.36),(0,.36)],p['n1'],R,n=8)
+    for i in range(6): a=i*1.047+.26; shard(R,(math.cos(a)*.66,math.sin(a)*.66,.22),1.15 if i%2 else 1.5,.17,'n0',(-math.sin(a)*-13,math.cos(a)*-13),i*20)
+    shard(R,(0,0,.62),1.05,.24,'void'); o=joint('sd2',R,(0,0,.62)); o.rotation_euler=rad(180,0,0); lathe([(.19,-.02),(.10,.16),(0,.34)],p['void'],o,n=6); brazier(R,(-.15,-1.0,.05),.5,'void','void'); skull(R,(.42,-.80,.28),.42,rad(-8,0,18),True)
+def vtree(R,seed=0,h=1.):
+    p=P(); r=random.Random(70+seed); br=[((0,0,-.05),(.08*(-1)**seed,0,.95*h),.17,.10)]; tip=[]
+    for i in range(6): a=i*1.05+r.uniform(-.3,.3); z=.55*h+.11*i*h; b=(math.cos(a)*r.uniform(.5,.8),math.sin(a)*r.uniform(.4,.7),z+r.uniform(.35,.7)*h); br.append(((.05*(-1)**seed*z,0,z),b,.085,.025)); tip.append(b); c=(b[0]*1.25+r.uniform(-.1,.1),b[1]*1.2,b[2]+r.uniform(.15,.35)); br.append((b,c,.035,.008)); br.append((b,(b[0]*.7,b[1]*1.3,b[2]+.28),.03,.007))
+    for i in range(4): a=i*1.6+.4; br.append(((0,0,.08),(math.cos(a)*.36,math.sin(a)*.36,-.05),.10,.03))
+    def f(Q):
+        d=None
+        for a,b,q,w in br: e=cap(Q,a,b,q,w); d=e if d is None else smin(d,e,.05)
+        return d
+    sculpt('vt',f,(-1.15,-1.1,-.06),(1.15,1.1,2.1*h),p['n2'],R,res=.026)
+    for i,b in enumerate(tip[::2]): shard(R,(b[0],b[1],b[2]-.05),.30,.075,'void',(0,180),0)
+def cage(R): # holds a captive champion (the champion's picture is drawn behind the front bars by the game)
+    p=P(); rb((1.5,1.5,.12),p['hidet'],R,(0,0,.06),bev=.04); 
+    for x in(-.68,.68):
+        for y in(-.68,.68): rb((.13,.13,1.75),p['dbark'],R,(x,y,.92),bev=.04)
+    for z in(.22,1.72):
+        for s in(-1,1): rb((1.5,.10,.12),p['dbark'],R,(0,s*.68,z),bev=.04); rb((.10,1.5,.12),p['dbark'],R,(s*.68,0,z),bev=.04)
+    for i in(-.4,0,.4):
+        for s in(-1,1): lathe([(.028,.2),(.028,1.7)],p['iron'],R,(i,s*.68,0),10); lathe([(.028,.2),(.028,1.7)],p['iron'],R,(s*.68,i,0),10)
+    for i in range(5): rb((1.62,.16,.07),p['hidet'],R,(0,-.62+.31*i,1.83),bev=.03)
+    rb((.2,.08,.24),p['iron'],R,(.15,-.77,.95),bev=.03)
 N4=dict(icekeep=(icekeep,45,5.4,5.6),citadel=(citadel,45,5.6,6.6),icehut=(lambda R:(sculpt('ig',lambda Q: smax(smax(ell(Q,(0,0,0),(1.,1.,.95)),-ell(Q,(0,0,0),(.8,.8,.8)),.03),-Q[...,2]-.03,.02),(-1.1,-1.1,-.05),(1.1,1.1,1.05),P()['snow'],R,res=.035),arch_(R,0,-.95,.55,.45,'i1',.5),crown(R,(0,.1,.80),'ice',4,.5,8),skull(R,(0,-1.0,1.0),.32,rad(-10,0,0),True)),45,2.6,2.3),
+ shrine=(shrine,45,2.6,2.6),vtree1=(lambda R:vtree(R,0),0,2.6,2.8),vtree2=(lambda R:vtree(R,1,.85),40,2.6,2.6),cage=(cage,45,2.6,2.8),
  spine1=(lambda R:spine(R,1),0,2.,2.8),spine2=(lambda R:spine(R,2,.8),30,2.,2.6),shards=(lambda R:(crown(R,(0,0,0),'ice',5,1.,4),drift(R,(0,-.1,0),(.6,.5,.2))),0,1.8,1.6),voids=(lambda R:(crown(R,(0,0,0),'void',5,.9,4),rock(R,(0,0,0),(.55,.5,.25),51,'n2')),0,1.8,1.5),cloud1=(lambda R:cloud(R,1),0,4.,2.4),cloud2=(lambda R:cloud(R,7),0,4.,2.4))
 ITEMS.update({n:((lambda R,f=f:(pal4(),f(R))),*v) for n,(f,*v) in N4.items()})
 if __name__=='__main__': import sys; go(sys.argv[4:],int(sys.argv[1]),int(sys.argv[2]),1,sys.argv[3])

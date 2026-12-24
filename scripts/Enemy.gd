@@ -5,7 +5,9 @@ enum EnemyType { GOBLIN, GOBLIN_WARRIOR, GOBLIN_SHAMAN, GOBLIN_BOSS, GIANT_RAT,
 	ZOMBIE, ZOMBIE_GHOUL, ZOMBIE_SPITTER, ZOMBIE_BRUTE, ZOMBIE_LORD,
 	MINOTAUR, MINOTAUR_HURLER, MINOTAUR_SHAMAN, MINOTAUR_CHARGER, MINOTAUR_KING,
 	LIZARD_GUARD, LIZARD_DART, LIZARD_SEER, CROC_BRUTE, CROC_KING,
-	KOBOLD, WYRMLING, FLAMECALLER, FIRE_DRAKE, ELDER_DRAGON }  # values are stored in saves: append only
+	KOBOLD, WYRMLING, FLAMECALLER, FIRE_DRAKE, ELDER_DRAGON,
+	FROST_RAIDER, FROST_HUNTER, FROST_WITCH, FROST_YETI, FROST_TITAN,
+	SHADE, SHADE_STALKER, VOID_CALLER, DREAD_KNIGHT, SHADOW_KING }  # values are stored in saves: append only
 
 ## The units of the other factions (#228, D-051; Faction.gd). Starting values close to the goblins', for the owner to tune.
 const STATS := {
@@ -29,6 +31,17 @@ const STATS := {
 	EnemyType.FLAMECALLER: {"name": "Flamecaller", "art": "flamecaller", "hp": 52.0, "speed": 46.0, "damage": 13.0, "type": "Magic", "range": 150.0, "armor": "", "xp": 55.0, "gold": 10, "bar_y": -66.0},
 	EnemyType.FIRE_DRAKE: {"name": "Fire Drake", "art": "fire_drake", "hp": 100.0, "speed": 46.0, "damage": 13.0, "type": "Magic", "range": 130.0, "armor": "Leather", "xp": 55.0, "gold": 8, "bar_y": -58.0},
 	EnemyType.ELDER_DRAGON: {"name": "Elder Dragon", "art": "elder_dragon", "hp": 680.0, "speed": 42.0, "damage": 30.0, "type": "Magic", "range": 130.0, "armor": "Plate", "xp": 300.0, "gold": 50, "bar_y": -118.0, "boss": true},
+	# The campaign's own enemies (D-071).
+	EnemyType.FROST_RAIDER: {"name": "Frost Raider", "art": "frost_raider", "hp": 62.0, "speed": 48.0, "damage": 9.0, "type": "Melee", "range": 65.0, "armor": "", "xp": 28.0, "gold": 5, "bar_y": -66.0},
+	EnemyType.FROST_HUNTER: {"name": "Spear Hunter", "art": "frost_hunter", "hp": 48.0, "speed": 54.0, "damage": 11.0, "type": "Melee", "range": 150.0, "armor": "", "xp": 44.0, "gold": 8, "bar_y": -62.0},
+	EnemyType.FROST_WITCH: {"name": "Ice Witch", "art": "frost_witch", "hp": 56.0, "speed": 45.0, "damage": 13.0, "type": "Magic", "range": 150.0, "armor": "", "xp": 55.0, "gold": 10, "bar_y": -72.0},
+	EnemyType.FROST_YETI: {"name": "Yeti", "art": "frost_yeti", "hp": 125.0, "speed": 46.0, "damage": 16.0, "type": "Melee", "range": 70.0, "armor": "Leather", "xp": 52.0, "gold": 8, "bar_y": -70.0},
+	EnemyType.FROST_TITAN: {"name": "Frost Titan", "art": "frost_titan", "hp": 700.0, "speed": 40.0, "damage": 32.0, "type": "Melee", "range": 85.0, "armor": "Plate", "xp": 300.0, "gold": 50, "bar_y": -112.0, "boss": true},
+	EnemyType.SHADE: {"name": "Shade", "art": "shade", "hp": 58.0, "speed": 54.0, "damage": 10.0, "type": "Melee", "range": 65.0, "armor": "", "xp": 30.0, "gold": 5, "bar_y": -68.0},
+	EnemyType.SHADE_STALKER: {"name": "Shadow Stalker", "art": "shade_stalker", "hp": 52.0, "speed": 74.0, "damage": 11.0, "type": "Melee", "range": 65.0, "armor": "", "xp": 44.0, "gold": 8, "bar_y": -66.0},
+	EnemyType.VOID_CALLER: {"name": "Void Caller", "art": "void_caller", "hp": 60.0, "speed": 46.0, "damage": 14.0, "type": "Magic", "range": 150.0, "armor": "", "xp": 58.0, "gold": 10, "bar_y": -76.0},
+	EnemyType.DREAD_KNIGHT: {"name": "Dread Knight", "art": "dread_knight", "hp": 130.0, "speed": 46.0, "damage": 17.0, "type": "Melee", "range": 70.0, "armor": "Plate", "xp": 58.0, "gold": 8, "bar_y": -74.0},
+	EnemyType.SHADOW_KING: {"name": "Shadow King", "art": "shadow_king", "hp": 900.0, "speed": 42.0, "damage": 36.0, "type": "Melee", "range": 90.0, "armor": "Plate", "xp": 400.0, "gold": 50, "bar_y": -124.0, "boss": true},
 }
 enum State { PATROL, CHASE, ATTACK, STUNNED, FLEEING, MARCHING, DEAD }
 

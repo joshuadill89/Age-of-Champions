@@ -63,6 +63,29 @@ const ALL := {
 		"water_a": Color(1.0, 0.80, 0.26), "water_b": Color(1.0, 0.44, 0.10), "water_c": Color(0.86, 0.20, 0.06), "lava": 1.0,
 		"wet": 0.0, "rocky": 0.12,
 	},
+	# The campaign's own lands (D-071): not in ORDER, so New Game doesn't offer them.
+	"frostborn": {
+		"map": "Frosthold", "enemy": "Frostborn", "one": "Frostborn", "base": "Ice Keep", "hut": "Ice Hut",
+		"about": "Snow fields and frozen lakes",
+		"grunt": E.FROST_RAIDER, "second": E.FROST_HUNTER, "caster": E.FROST_WITCH, "heavy": E.FROST_YETI, "boss": E.FROST_TITAN,
+		"base_art": "icekeep", "hut_art": "icehut",
+		"trees": ["spine1", "spine2"], "bush": ["shards"], "rock": "rock3", "deposit": "",
+		"tint": Color(0.86, 0.94, 1.06), "light": Color(0.98, 1.0, 1.0),
+		"grass": Color(0.86, 0.92, 1.0), "dirt": Color(0.86, 0.92, 1.12), "sand": Color(0.80, 0.90, 1.0),
+		"water_a": Color(0.78, 0.95, 1.0), "water_b": Color(0.42, 0.76, 0.94), "water_c": Color(0.20, 0.52, 0.82),
+		"wet": 0.02, "rocky": 0.05,
+	},
+	"shadow": {
+		"map": "Blackened Vale", "enemy": "The Shadow", "one": "Shadow", "base": "Shadow Citadel", "hut": "Void Shrine",
+		"about": "Dead ground under a dark sky",
+		"grunt": E.SHADE, "second": E.SHADE_STALKER, "caster": E.VOID_CALLER, "heavy": E.DREAD_KNIGHT, "boss": E.SHADOW_KING,
+		"base_art": "citadel", "hut_art": "shrine",
+		"trees": ["vtree1", "vtree2"], "bush": ["voids"], "rock": "rock3", "deposit": "",
+		"tint": Color(0.62, 0.56, 0.80), "light": Color(0.94, 0.90, 1.0),
+		"grass": Color(0.27, 0.24, 0.36), "dirt": Color(0.50, 0.46, 0.74), "sand": Color(0.32, 0.27, 0.42),
+		"water_a": Color(0.86, 0.52, 1.0), "water_b": Color(0.48, 0.18, 0.74), "water_c": Color(0.22, 0.06, 0.42),
+		"wet": 0.0, "rocky": 0.06,
+	},
 }
 
 static func data(id: String = "") -> Dictionary:
@@ -72,8 +95,8 @@ static func select(id: String) -> void:
 	current = id if ALL.has(id) else DEFAULT
 
 ## The unit type for raider number `i` of wave `wave`. The mix scales up over time.
-static func raider(wave: int, i: int) -> int:
-	var d := data()
+static func raider(wave: int, i: int, id: String = "") -> int:
+	var d := data(id)
 	if wave <= 2:
 		return d["grunt"]
 	if wave <= 5:
