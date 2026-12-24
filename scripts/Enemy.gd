@@ -422,15 +422,20 @@ func apply_fear(duration: float):
 	waypoints.clear()
 
 ## `source`: the champion that caused it. It gets the kill XP when a tick kills; the ticks themselves pay nothing (D-056).
+## Ticks of a magic champion's burn get Arcane Might's bonus while it is active, also after the champion died (D-070).
 func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int, source: Node = null):
 	var source_id := source.get_instance_id() if source != null else 0  # the champion may be gone by the last tick
+	var magic: bool = source != null and source.has_method("deals_magic_damage") and source.deals_magic_damage()
 	for i in range(int(duration)):
 		get_tree().create_timer(float(i) + 1.0, false).timeout.connect(func():
 			if is_instance_valid(self) and state != State.DEAD:
-				take_damage(damage_per_tick, null)
+				take_damage(damage_per_tick * (_magic_mult() if magic else 1.0), null)
 				if state == State.DEAD and combat_manager and is_instance_id_valid(source_id):
 					combat_manager.resolve_kill_xp(instance_from_id(source_id), self)
 		)
+
+func _magic_mult() -> float:
+	return combat_manager.magic_damage_mult() if combat_manager else 1.0
 
 func set_march_target(target: Node):
 	march_target = target
@@ -468,7 +473,7 @@ func _tick_burn(delta: float):
 		return
 	_burn_next += 1.0
 	_burn_ticks -= 1
-	take_damage(_burn_damage, null)
+	take_damage(_burn_damage * _magic_mult(), null)
 	if state == State.DEAD and combat_manager and is_instance_id_valid(_burn_source):
 		combat_manager.resolve_kill_xp(instance_from_id(_burn_source), self)
 
