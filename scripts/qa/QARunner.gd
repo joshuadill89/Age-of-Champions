@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -6202,6 +6202,82 @@ func scenario_spell_arcane_might():
 	var mage2 := _seeded_hit(mage, dummy, 20.0)
 	check(absf(mage2 - mage0) < 0.01, "REQ-WIZ-02", "after 30 s the Mage's damage is back to normal (%.1f)" % mage2)
 	check(sm.cooldown_left("arcane_might") > 260.0, "REQ-WIZ-02", "Arcane Might still cooling down after the effect ends")
+
+func scenario_spell_arcane_might_burns():
+	## REQ-WIZ-02, D-070 (#293): Arcane Might's +50% also counts for magic burns and the Void Lord, not for physical bleeds.
+	var C := Champion.ChampionClass
+	var sm = gm.spell_manager
+	gm.population_cap += 5  # room for the test's champions
+	await _qa_building_at_level(9, 360, 3)
+	var spot := _qa_ability_spot()
+	gm.combat_manager.even_rolls = true
+	var w = await _qa_ability_champion(spot, C.WARLOCK, "DPS")
+	var p = await _qa_ability_champion(spot, C.PALADIN, "DPS")
+	var tank = await _qa_ability_champion(spot, C.PALADIN, "Tank")
+	var a = await _qa_ability_champion(spot, C.ARCHER, "DPS")
+	tank.max_health = 100000.0; tank.health = 100000.0
+	var base := await _qa_burns(spot, w, p, tank, a)
+	Engine.time_scale = 1.0
+	check(await _open_spells() and await tap_button("Arcane Might"), "REQ-WIZ-02", "tap Arcane Might in the Spells list")
+	await frames(2)
+	Engine.time_scale = speed
+	var might := await _qa_burns(spot, w, p, tank, a)
+	check(sm.effect_left("arcane_might") > 0.0, "REQ-WIZ-02", "Arcane Might was active all the while (%.1f s left)" % sm.effect_left("arcane_might"))
+	for what in base:
+		var want: float = 1.0 if what == "Barbed Arrow" else 1.5
+		check(base[what] > 0.0 and absf(might[what] - base[what] * want) < 0.5, "D-070", "%s: %.1f -> %.1f damage with Arcane Might (x%.1f)" % [what, base[what], might[what], want])
+	# Like Essence Leech and Shadow Rift, a burn gets the bonus on the ticks that fall into the 30 s, whoever cast it.
+	var tick: float = base["Void Bolt's burn"] / 3.0
+	sm.effects.erase("arcane_might")
+	var g = _qa_dummy_goblin(spot + Vector2(60, 0))
+	w._use_ability(_qa_ability(w, "void_bolt"), g)
+	var hp: float = g.health
+	w.die()
+	var t0: float = gm.game_time
+	while g.health == hp and gm.game_time - t0 < 3.0:
+		await frames(1)
+	var first: float = hp - g.health
+	sm.effects["arcane_might"] = 30.0
+	await wait_game_since(gm.game_time, 3.0)
+	check(absf(first - tick) < 0.1 and absf(hp - g.health - tick * 4.0) < 0.5, "D-070",
+		"cast before the spell by a Warlock who then died: %.1f for the first tick, %.1f for the two during it" % [first, hp - g.health - first])
+	sm.effects.erase("arcane_might")
+	gm.combat_manager.even_rolls = false
+	await _qa_done([p, tank, a, g], 3)
+	town_center().set_process(true)
+
+## Damage of each burn, of the Solar Brand explosion and of one Void Lord hit, each on its own target.
+func _qa_burns(spot: Vector2, w: Node, p: Node, tank: Node, a: Node) -> Dictionary:
+	var f := _qa_foes(spot, [Vector2(60, 0), Vector2(60, 30), Vector2(60, 60), Vector2(60, -30), Vector2(-60, 0)])
+	var out := {}
+	w._use_ability(_qa_ability(w, "void_bolt"), f[0])
+	p._use_ability(_qa_ability(p, "solar_brand"), f[1])
+	p._use_ability(_qa_ability(p, "searing_chains"), f[2])
+	a._use_ability(_qa_ability(a, "barbed_arrow"), f[3])
+	var hp: Array = f.map(func(e): return e.health)
+	await wait_game_since(gm.game_time, _qa_ability(a, "barbed_arrow").duration + 0.5)
+	var names := ["Void Bolt's burn", "Solar Brand", "Searing Chains", "Barbed Arrow"]
+	for i in names.size():
+		out[names[i]] = hp[i] - f[i].health
+	tank._use_ability(_qa_ability(tank, "solar_aegis"), f[4])
+	tank.take_damage(100.0, f[4])
+	var h: float = f[4].health
+	for i in 14:
+		f[4]._tick_status_effects(0.25)
+	out["Solar Aegis' burn"] = h - f[4].health
+	for i in 2:
+		_qa_cast(p, "solar_brand", f[4], [f[4]])
+	out["Solar Brand's explosion"] = _qa_cast(p, "solar_brand", f[4], [f[4]])[0]
+	w._use_ability(_qa_ability(w, "apocalypse"), f[0])
+	for lord in main.get_units_layer().get_children().filter(func(n): return n is VoidLord):
+		lord.set_process(false)
+		lord.global_position = f[0].global_position
+		h = f[0].health
+		lord._process(0.9)  # its first hit comes after 0.8 s
+		out["Void Lord"] = h - f[0].health
+		lord.free()
+	await _qa_done(f, 0)
+	return out
 
 ## A point on the map `min_d`..`max_d` from `near` that is still black fog (never explored).
 func _hidden_spot(near: Vector2, min_d: float, max_d: float) -> Vector2:

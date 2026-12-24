@@ -105,11 +105,16 @@ func resolve_percent_attack(attacker: Node, target: Node, fraction: float) -> fl
 		attacker.grant_xp(XP_HIT)
 	return damage
 
-## Building spells: Arcane Might (REQ-WIZ-02) raises the magic damage of the player's champions.
+## Building spells: Arcane Might (REQ-WIZ-02) raises the magic damage of the player's champions and the Void Lord (D-070).
 func spell_damage_mult(attacker: Node) -> float:
-	if attacker == null or not is_instance_valid(attacker) or not attacker.is_in_group("champions") \
-			or not attacker.deals_magic_damage():
+	if attacker == null or not is_instance_valid(attacker):
 		return 1.0
+	if attacker is VoidLord or (attacker.is_in_group("champions") and attacker.deals_magic_damage()):
+		return magic_damage_mult()
+	return 1.0
+
+## Arcane Might's bonus right now. Magic burns ask for it at each tick, like the other damage that goes on (D-070).
+func magic_damage_mult() -> float:
 	var sm = get_parent().get("spell_manager") if get_parent() else null
 	return sm.magic_damage_mult() if sm else 1.0
 
