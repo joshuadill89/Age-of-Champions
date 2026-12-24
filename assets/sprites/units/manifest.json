@@ -1199,5 +1199,92 @@
   "center_x": 120,
   "rel": 2.159526297457332,
   "sheet": "elder_dragon"
+ },
+ "frost_raider": {
+  "anims": {
+   "idle": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
+   "run": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 19,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
+   }
+  },
+  "feet_y": 171.06,
+  "center_x": 120,
+  "rel": 1.1594202898550725,
+  "sheet": "frost_raider"
+ },
+ "frost_titan": {
+  "anims": {
+   "idle": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
+   "run": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 19,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
+   }
+  },
+  "feet_y": 171.06,
+  "center_x": 120,
+  "rel": 1.8639328984156571,
+  "sheet": "frost_titan"
+ },
+ "shadow_king": {
+  "anims": {
+   "idle": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 12,
+    "loop": true,
+    "cell": "idle"
+   },
+   "run": {
+    "frames": 12,
+    "frame_size": 240,
+    "fps": 19,
+    "loop": true,
+    "cell": "run"
+   },
+   "attack1": {
+    "frames": 14,
+    "frame_size": 240,
+    "fps": 20,
+    "loop": false,
+    "cell": "attack"
+   }
+  },
+  "feet_y": 171.45,
+  "center_x": 120,
+  "rel": 2.0361247947454846,
+  "sheet": "shadow_king"
  }
 }

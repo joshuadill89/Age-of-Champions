@@ -15,7 +15,7 @@ def shelf(items,W):  # items: (key,w,h) -> positions, height
 os.makedirs(f'{G}/assets/sprites/hq',exist_ok=True)
 def old(p): return json.load(open(p)) if os.path.exists(p) else {}
 meta=old(f'{G}/assets/sprites/hq/meta.json')  # what isn't in the given dirs stays as it is; a sheet is only rewritten as a whole
-THEME=dict(zombies='crypt grave tomb1 tomb2 dead1 dead2 willow',minotaurs='gate tent cactus cactus2 palm2 redrock1 redrock2',lizardfolk='temple stilt jungle1 jungle2 fern1 fern2 mossrock',dragons='lair eggs char1 char2 char3 obsid1 obsid2 obsid3',frostborn='icekeep icehut spine1 spine2 shards',shadow='citadel shrine voids vtree1 vtree2',cage='cage')
+THEME=dict(zombies='crypt grave tomb1 tomb2 dead1 dead2 willow',minotaurs='gate tent cactus cactus2 palm2 redrock1 redrock2',lizardfolk='temple stilt jungle1 jungle2 fern1 fern2 mossrock',dragons='lair eggs char1 char2 char3 obsid1 obsid2 obsid3',frostborn='icekeep icehut spine1 spine2 shards',shadow='citadel shrine voids vtree1 vtree2',cage='cage cage_back')
 THEME={n:'map_'+t for t,v in THEME.items() for n in v.split()}  # each new map has its own sheet, so only the map being played is loaded
 SHEETS=[('map',lambda n:n not in BLD and n not in THEME),('buildings',lambda n:n in BLD)]+[(t,lambda n,t=t:THEME.get(n)==t) for t in sorted(set(THEME.values()))]
 for sheet,sel in SHEETS:

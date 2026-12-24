@@ -66,18 +66,20 @@ def vtree(R,seed=0,h=1.):
         return d
     sculpt('vt',f,(-1.15,-1.1,-.06),(1.15,1.1,2.1*h),p['n2'],R,res=.026)
     for i,b in enumerate(tip[::2]): shard(R,(b[0],b[1],b[2]-.05),.30,.075,'void',(0,180),0)
-def cage(R): # holds a captive champion (the champion's picture is drawn behind the front bars by the game)
-    p=P(); rb((1.5,1.5,.12),p['hidet'],R,(0,0,.06),bev=.04); 
+def cage(R,back): # holds a captive champion: the game draws the champion between the back (floor, far bars) and the front
+    p=P(); far=(1,) if back else (-1,)
+    if back: rb((1.5,1.5,.12),p['hidet'],R,(0,0,.06),bev=.04)
     for x in(-.68,.68):
-        for y in(-.68,.68): rb((.13,.13,1.75),p['dbark'],R,(x,y,.92),bev=.04)
-    for z in(.22,1.72):
-        for s in(-1,1): rb((1.5,.10,.12),p['dbark'],R,(0,s*.68,z),bev=.04); rb((.10,1.5,.12),p['dbark'],R,(s*.68,0,z),bev=.04)
-    for i in(-.4,0,.4):
-        for s in(-1,1): lathe([(.028,.2),(.028,1.7)],p['iron'],R,(i,s*.68,0),10); lathe([(.028,.2),(.028,1.7)],p['iron'],R,(s*.68,i,0),10)
+        for y in(-.68,.68):
+            if (x>0 and y>0)==back: rb((.13,.13,1.75),p['dbark'],R,(x,y,.92),bev=.04)
+    for s in far:
+        for z in(.22,1.72): rb((1.5,.10,.12),p['dbark'],R,(0,s*.68,z),bev=.04); rb((.10,1.5,.12),p['dbark'],R,(s*.68,0,z),bev=.04)
+        for i in(-.4,0,.4): lathe([(.028,.2),(.028,1.7)],p['iron'],R,(i,s*.68,0),10); lathe([(.028,.2),(.028,1.7)],p['iron'],R,(s*.68,i,0),10)
+    if back: return
     for i in range(5): rb((1.62,.16,.07),p['hidet'],R,(0,-.62+.31*i,1.83),bev=.03)
     rb((.2,.08,.24),p['iron'],R,(.15,-.77,.95),bev=.03)
 N4=dict(icekeep=(icekeep,45,5.4,5.6),citadel=(citadel,45,5.6,6.6),icehut=(lambda R:(sculpt('ig',lambda Q: smax(smax(ell(Q,(0,0,0),(1.,1.,.95)),-ell(Q,(0,0,0),(.8,.8,.8)),.03),-Q[...,2]-.03,.02),(-1.1,-1.1,-.05),(1.1,1.1,1.05),P()['snow'],R,res=.035),arch_(R,0,-.95,.55,.45,'i1',.5),crown(R,(0,.1,.80),'ice',4,.5,8),skull(R,(0,-1.0,1.0),.32,rad(-10,0,0),True)),45,2.6,2.3),
- shrine=(shrine,45,2.6,2.6),vtree1=(lambda R:vtree(R,0),0,2.6,2.8),vtree2=(lambda R:vtree(R,1,.85),40,2.6,2.6),cage=(cage,45,2.6,2.8),
+ shrine=(shrine,45,2.6,2.6),vtree1=(lambda R:vtree(R,0),0,2.6,2.8),vtree2=(lambda R:vtree(R,1,.85),40,2.6,2.6),cage=(lambda R:cage(R,False),45,2.6,2.8),cage_back=(lambda R:cage(R,True),45,2.6,2.8),
  spine1=(lambda R:spine(R,1),0,2.,2.8),spine2=(lambda R:spine(R,2,.8),30,2.,2.6),shards=(lambda R:(crown(R,(0,0,0),'ice',5,1.,4),drift(R,(0,-.1,0),(.6,.5,.2))),0,1.8,1.6),voids=(lambda R:(crown(R,(0,0,0),'void',5,.9,4),rock(R,(0,0,0),(.55,.5,.25),51,'n2')),0,1.8,1.5),cloud1=(lambda R:cloud(R,1),0,4.,2.4),cloud2=(lambda R:cloud(R,7),0,4.,2.4))
 ITEMS.update({n:((lambda R,f=f:(pal4(),f(R))),*v) for n,(f,*v) in N4.items()})
 if __name__=='__main__': import sys; go(sys.argv[4:],int(sys.argv[1]),int(sys.argv[2]),1,sys.argv[3])
