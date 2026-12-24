@@ -127,7 +127,7 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 
 ### 9.2 Abilities (unlock level → ability, cooldown)
 Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text of each ability lives in `docs/spec/ABILITIES.md`
-(IDs `REQ-ABL-<CLASS>-<ROLE>-L<level>`, e.g. `REQ-ABL-KNIGHT-TANK-L5` = Pummel). Status: 🟡 all 70 exist, but many don't do everything the spec says; see [`ABILITY_AUDIT.md`](ABILITY_AUDIT.md).
+(IDs `REQ-ABL-<CLASS>-<ROLE>-L<level>`, e.g. `REQ-ABL-KNIGHT-TANK-L5` = Pummel). Status: ✅ all 70 (D-064); see [`ABILITY_AUDIT.md`](ABILITY_AUDIT.md).
 
 ### 9.3 Combat mechanics
 | ID | Requirement | Status |

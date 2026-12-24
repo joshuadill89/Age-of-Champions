@@ -26,22 +26,22 @@ anchor_bottom = 1.0
 
 [node name="FoodLabel" type="Label" parent="ResourceBar/HBoxContainer"]
 layout_mode = 2
-text = "Food: 500"
+text = "Food: 20"
 theme_override_font_sizes/font_size = 18
 
 [node name="WoodLabel" type="Label" parent="ResourceBar/HBoxContainer"]
 layout_mode = 2
-text = "Wood: 500"
+text = "Wood: 20"
 theme_override_font_sizes/font_size = 18
 
 [node name="GoldLabel" type="Label" parent="ResourceBar/HBoxContainer"]
 layout_mode = 2
-text = "Gold: 500"
+text = "Gold: 20"
 theme_override_font_sizes/font_size = 18
 
 [node name="StoneLabel" type="Label" parent="ResourceBar/HBoxContainer"]
 layout_mode = 2
-text = "Stone: 500"
+text = "Stone: 20"
 theme_override_font_sizes/font_size = 18
 
 [node name="PopLabel" type="Label" parent="ResourceBar/HBoxContainer"]
