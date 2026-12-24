@@ -281,7 +281,7 @@ func _cast_mana_surge():
 	for c in get_tree().get_nodes_in_group("champions"):
 		if not _alive_champion(c):
 			continue
-		for ab in c.abilities:
+		for ab in c.all_abilities.values():  # of its other Roles too
 			ab.current_cooldown = 0.0
 			ab.is_ready = true
 		_show("mana_surge", c.global_position)
