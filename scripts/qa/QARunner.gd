@@ -10630,7 +10630,10 @@ func _check_destroyed_ground(id: String):
 	for u in get_tree().get_nodes_in_group("enemy_units"):
 		u.set_process(false)
 	# Move the base to a place with trees and with water, rock or a deposit in its 3x3 tiles.
-	get_tree().get_nodes_in_group("enemy_base")[0].free()
+	# free() skips the ruin that gives the ground back, so do it here (#310).
+	var old_base = get_tree().get_nodes_in_group("enemy_base")[0]
+	mg.free_tiles(old_base.ground)
+	old_base.free()
 	var site := _qa_mixed_base_site()
 	if not check(site.x >= 0, "REQ-ENEMY-02", "%s: setup: found a place with trees and other blocked ground" % id):
 		return
