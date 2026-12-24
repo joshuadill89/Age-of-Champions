@@ -1051,7 +1051,9 @@ func _check_not_enough_resources_msg():
 	check("Wood" in l.text and "30" in l.text, "REQ-CORE-02", "message says what is missing ('%s')" % l.text)
 	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "no build mode for an unaffordable building")
 	# Real time between showing and hiding, from the panel itself: the screenshot and slow frames take time too.
-	await wait_until(func(): return times.has("hidden"), 6.0)
+	var limit := Time.get_ticks_msec() + 6000  # wait_until counts game seconds; the message uses real ones
+	while not times.has("hidden") and Time.get_ticks_msec() < limit:
+		await frames(1)
 	check(times.has("hidden") and not p.visible, "REQ-CORE-02", "message hides itself")
 	var shown: float = (times.get("hidden", Time.get_ticks_msec()) - times.get("shown", 0)) / 1000.0
 	check(shown >= 2.5 and shown <= 4.5, "REQ-CORE-02", "message stays about 3 s, long enough to read (%.1f s)" % shown)
