@@ -1264,12 +1264,7 @@ func _restore_game(d: Dictionary):
 		base.health = minf(float(gb.get("health", base.max_health)), base.max_health)
 		base.wave_timer = float(gb.get("wave_timer", base.wave_timer))
 		base.wave_number = int(gb.get("wave_number", 0))
-		if d.has("goblin_huts"):
-			for h in d["goblin_huts"]:
-				var hut = _place_goblin_hut(_to_v2(h["pos"]))
-				hut.health = minf(float(h.get("health", hut.max_health)), hut.max_health)
-				hut._update_bar()
-		else:
+		if not d.has("goblin_huts"):
 			# A save from before D-024: give its base the huts, guards and boss it now has.
 			_place_goblin_huts(map_generator.world_to_tile(pos))
 			var has_boss := false
@@ -1281,6 +1276,10 @@ func _restore_game(d: Dictionary):
 		# The base is gone, but its ground stays clear: without this, the trees removed for it block their tiles again (#294).
 		goblin_base_tile = Vector2i(int(d["goblin_base_tile"][0]), int(d["goblin_base_tile"][1]))
 		map_generator.clear_plants(goblin_base_tile, 2)
+	for h in d.get("goblin_huts", []):  # they can outlive the base (#307)
+		var hut = _place_goblin_hut(_to_v2(h["pos"]))
+		hut.health = minf(float(h.get("health", hut.max_health)), hut.max_health)
+		hut._update_bar()
 
 	var outposts := {}  # index -> GoblinOutpost (#224)
 	for o in d.get("outposts", []):

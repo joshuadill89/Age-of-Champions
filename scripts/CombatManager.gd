@@ -35,9 +35,10 @@ func _ready():
 # ─────────────────────────────────────────────────────────────────────────
 
 ## resolve_attack: attacker deals damage to target.
+## `magic`: magic damage even without its attacker, who may have died since (Dark Matter, D-070).
 ## Returns actual damage dealt (0 if miss).
 func resolve_attack(attacker: Node, target: Node, base_damage: float,
-					 crit_bonus: float = 0.0, miss_reduction: float = 0.0) -> float:
+					 crit_bonus: float = 0.0, miss_reduction: float = 0.0, magic: bool = false) -> float:
 	if not is_instance_valid(target):
 		return 0.0
 
@@ -55,7 +56,7 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 
 	# Crit check
 	var is_crit = not even_rolls and randf() < (BASE_CRIT_CHANCE + crit_bonus)
-	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0) * spell_damage_mult(attacker)
+	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0) * spell_damage_mult(attacker, magic)
 
 	# Apply armor reduction if target has armor_type
 	damage = _apply_armor(damage, attacker, target)
@@ -75,13 +76,13 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 	return damage
 
 ## Later damage of an ability that goes on (Essence Leech, Shadow Rift): no miss, no crit, and only the kill pays XP
-## (D-056). `source` may be null.
-func resolve_tick(source: Node, target: Node, base_damage: float) -> float:
+## (D-056). `source` may be null. `magic`: as in resolve_attack.
+func resolve_tick(source: Node, target: Node, base_damage: float, magic: bool = false) -> float:
 	if not is_instance_valid(target) or target.health <= 0:
 		return 0.0
 	var pos: Vector2 = target.global_position
 	var shown := _can_see(target)
-	var damage: float = maxf(1.0, _apply_armor(base_damage * spell_damage_mult(source), source, target))
+	var damage: float = maxf(1.0, _apply_armor(base_damage * spell_damage_mult(source, magic), source, target))
 	target.take_damage(damage, source)
 	if shown: _spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
 	if is_instance_valid(target) and target.health <= 0:
@@ -106,7 +107,10 @@ func resolve_percent_attack(attacker: Node, target: Node, fraction: float) -> fl
 	return damage
 
 ## Building spells: Arcane Might (REQ-WIZ-02) raises the magic damage of the player's champions and the Void Lord (D-070).
-func spell_damage_mult(attacker: Node) -> float:
+## `magic`: the damage is magic whoever deals it, also when its champion is gone.
+func spell_damage_mult(attacker: Node, magic: bool = false) -> float:
+	if magic:
+		return magic_damage_mult()
 	if attacker == null or not is_instance_valid(attacker):
 		return 1.0
 	if attacker is VoidLord or (attacker.is_in_group("champions") and attacker.deals_magic_damage()):

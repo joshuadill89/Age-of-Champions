@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -6246,6 +6246,71 @@ func scenario_spell_arcane_might_burns():
 	await _qa_done([p, tank, a, g], 3)
 	town_center().set_process(true)
 
+func scenario_spell_arcane_might_dead_caster():
+	## REQ-WIZ-02, D-070 (#308): Shadow Rift and Dark Matter keep Arcane Might's +50% when their caster has died.
+	var C := Champion.ChampionClass
+	var sm = gm.spell_manager
+	var spot := _qa_ability_spot()
+	gm.combat_manager.even_rolls = true
+	# The rift hits once a second: two hits before Arcane Might, the rest during it.
+	Engine.time_scale = minf(speed, 2.0)
+	var hits := {}
+	for dead in [false, true]:
+		var w = await _qa_ability_champion(spot, C.WARLOCK, "DPS")
+		var foe = _qa_dummy_goblin(spot + Vector2(60, 0))
+		foe.armor_type = ""  # only the bonus is compared
+		w._use_ability(_qa_ability(w, "shadow_rift"), foe)
+		if dead:
+			w.die()
+		var got := []
+		var hp: float = foe.health
+		var t0: float = gm.game_time
+		while gm.game_time - t0 < 6.0:
+			await frames(1)
+			if foe.health < hp:
+				got.append(snappedf(hp - foe.health, 0.1))
+				hp = foe.health
+				if got.size() == 2:
+					sm.effects["arcane_might"] = 30.0
+		sm.effects.erase("arcane_might")
+		hits[dead] = got
+		check(is_instance_valid(w) != dead, "REQ-WIZ-02", "setup: the Warlock is %s" % ("gone" if dead else "alive"))
+		await _qa_done([foe] if dead else [w, foe], 0 if dead else 1)
+	Engine.time_scale = speed
+	for dead in hits:
+		var got: Array = hits[dead]
+		check(got.size() == 5 and got[0] > 1.0 and range(5).all(func(i): return absf(got[i] - got[0] * (1.0 if i < 2 else 1.5)) < 0.2), "D-070",
+			"Shadow Rift, its Warlock %s: x1.5 once Arcane Might runs, not before (%s)" % ["dead" if dead else "alive", got])
+
+	# One Priest marks five enemies, which then die one by one next to `near`.
+	var p = await _qa_ability_champion(spot, C.PRIEST, "DPS")
+	var near = _qa_dummy_goblin(spot + Vector2(60, 0))
+	near.armor_type = ""
+	var marked := _qa_foes(spot, range(5).map(func(i): return Vector2(60, -40 + 20 * i)))
+	for e in marked:
+		p._use_ability(_qa_ability(p, "dark_matter"), e)
+	var burst := func(e: Node, might: bool) -> float:
+		if might:
+			sm.effects["arcane_might"] = 30.0
+		var hp: float = near.health
+		e.health = 1.0
+		e.take_damage(5.0, null)
+		sm.effects.erase("arcane_might")
+		return hp - near.health
+	var plain: float = burst.call(marked[0], false)
+	var got := {"alive": burst.call(marked[1], true)}
+	p.die()
+	got["dying"] = burst.call(marked[2], true)  # in the same frame: not freed yet
+	await frames(3)
+	check(not is_instance_valid(p), "REQ-WIZ-02", "setup: the Priest is gone")
+	got["dead"] = burst.call(marked[3], true)
+	check(plain > 1.0 and absf(burst.call(marked[4], false) - plain) < 0.2, "D-070", "Dark Matter does %.1f without Arcane Might, its Priest alive or dead" % plain)
+	for who in got:
+		check(absf(got[who] - plain * 1.5) < 0.2, "D-070", "Dark Matter, its Priest %s: %.1f -> %.1f with Arcane Might (x1.5)" % [who, plain, got[who]])
+	gm.combat_manager.even_rolls = false
+	await _qa_done([near], 0)
+	town_center().set_process(true)
+
 ## Damage of each burn, of the Solar Brand explosion and of one Void Lord hit, each on its own target.
 func _qa_burns(spot: Vector2, w: Node, p: Node, tank: Node, a: Node) -> Dictionary:
 	var f := _qa_foes(spot, [Vector2(60, 0), Vector2(60, 30), Vector2(60, 60), Vector2(60, -30), Vector2(-60, 0)])
@@ -10670,6 +10735,80 @@ func _check_destroyed_ground(id: String):
 		gm.save_game(gone)
 	SaveGame.remove(ruins)
 	SaveGame.remove(gone)
+
+## Huts that outlive the main base are still there after a load (REQ-FLOW-09, #307), with the guards and the boss, and must
+## still be destroyed to win (D-007).
+func scenario_huts_outlive_base():
+	for id in [Faction.DEFAULT, "zombies"]:
+		if id != Faction.DEFAULT:
+			seed(rng.seed)
+			Faction.select(id)
+			var prev = get_tree().current_scene
+			get_tree().change_scene_to_file(GAME_SCENE)
+			if not check(await _await_game(prev), "D-051", "%s: the game starts" % id):
+				return
+			await wait_until(func(): return gm.setup_done, 5.0)
+		await _check_huts_outlive_base(id)
+
+func _check_huts_outlive_base(id: String):
+	var hold := func():
+		for u in get_tree().get_nodes_in_group("enemy_units"):
+			u.set_process(false)
+	hold.call()
+	# Everything of the main base that is left: huts, guards and boss, with position and health.
+	var left := func() -> Dictionary:
+		var units := get_tree().get_nodes_in_group("enemy_units").filter(func(e): return e.is_guard and gm._outpost_of(e) == null)
+		var row := func(n): return [n.global_position, n.health]
+		return {"huts": get_tree().get_nodes_in_group("goblin_huts").map(row), "guards": units.filter(func(e): return not e.is_boss()).map(row),
+			"boss": units.filter(func(e): return e.is_boss()).map(row)}
+	var same := func(a: Array, b: Array) -> bool:  # a save rounds the numbers a little
+		return a.size() == b.size() and range(a.size()).all(func(i): return a[i][0].distance_to(b[i][0]) < 1.0 and absf(a[i][1] - b[i][1]) < 0.1)
+	var huts := get_tree().get_nodes_in_group("goblin_huts")
+	if not check(huts.size() == 3, "D-024", "%s: setup: the base has 3 huts" % id):
+		return
+	huts[0].take_damage(1.0e9, null)
+	huts[1].take_damage(90.0, null)
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if e.is_guard:
+			e.health -= 7.0
+	get_tree().get_nodes_in_group("enemy_base")[0].take_damage(1.0e9, null)
+	var before: Dictionary = left.call()
+	check(before.huts.size() == 2 and before.guards.size() > 0 and before.boss.size() == 1, "REQ-ENEMY-02", "%s: setup: 2 huts, guards and boss outlive the base (%s)" % [id, before])
+	await wait_game(4.0)  # the ruins are gone
+	var sname := "qa_huts_left"
+	SaveGame.remove(sname)
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "%s: saved" % id)
+	var older: Dictionary = gm.build_save_data()
+	older.erase("goblin_base_tile")  # a save from before #294
+	var oldest: Dictionary = older.duplicate(true)
+	oldest.erase("goblin_huts")  # and from before D-024
+	# The second load is of a game that was itself loaded.
+	for what in ["the save", "a save of the loaded game", "a save from before #294", "a save from before D-024"]:
+		if what != "the save":  # an existing save is never overwritten
+			SaveGame.remove(sname)
+			var data: Dictionary = older if what.ends_with("#294") else oldest if what.ends_with("D-024") else gm.build_save_data()
+			check(SaveGame.write(sname, data) == "", "REQ-FLOW-08", "%s: %s written" % [id, what])
+		var old_scene = get_tree().current_scene
+		_arm_load_freeze()  # nobody walks off before the comparison
+		if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene, true), "REQ-FLOW-09", "%s: %s loads" % [id, what]):
+			return
+		hold.call()
+		get_tree().paused = _paused_before_freeze
+		var after: Dictionary = left.call()
+		var want: Array = [] if what.ends_with("D-024") else before.huts
+		check(same.call(after.huts, want), "REQ-FLOW-09", "%s: %s: the huts are as they were (%s, expected %s)" % [id, what, after.huts, want])
+		check(same.call(after.guards, before.guards) and same.call(after.boss, before.boss), "REQ-FLOW-09", "%s: %s: so are the guards and the boss (%s, expected %s)" % [id, what, after, before])
+		check(get_tree().get_nodes_in_group("enemy_base").is_empty(), "REQ-FLOW-09", "%s: %s: the base stays destroyed" % [id, what])
+		check(want.all(func(h): return not gm.map_generator.is_walkable(gm.map_generator.world_to_tile(h[0]))), "REQ-ENEMY-02", "%s: %s: the huts block their tiles" % [id, what])
+		if what.ends_with("#294"):
+			for e in get_tree().get_nodes_in_group("enemy_units"):
+				if e.is_boss():
+					e.take_damage(1.0e9, null)
+			check(not gm.game_won, "REQ-FLOW-02", "%s: no victory while the huts stand" % id)
+			for h in get_tree().get_nodes_in_group("goblin_huts"):
+				h.take_damage(1.0e9, null)
+			check(gm.game_won, "REQ-FLOW-02", "%s: victory once they are destroyed" % id)
+	SaveGame.remove(sname)
 
 ## Tiles of the 3x3 around `c` with a tree on them.
 func _qa_tree_tiles(c: Vector2i) -> Array:

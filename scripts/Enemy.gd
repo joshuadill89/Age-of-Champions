@@ -522,13 +522,15 @@ func _burst_dark_matter():
 	var dm := dark_matter
 	dark_matter = {}
 	var source = instance_from_id(dm.source) if is_instance_id_valid(dm.source) else null
+	if source != null and source.state == Champion.State.DEAD:
+		source = null  # died in this frame, not freed yet
 	AbilityEffects.spawn_for_ability("dark_matter_burst", self, self, get_parent())
 	for e in get_tree().get_nodes_in_group("enemy_units"):
 		if is_instance_valid(e) and e != self and e.health > 0 and e.global_position.distance_to(global_position) <= dm.radius:
 			if source != null:
 				source._hit(e, dm.amount, source.crit_bonus)
 			else:
-				combat_manager.resolve_attack(null, e, dm.amount)
+				combat_manager.resolve_attack(null, e, dm.amount, 0.0, 0.0, true)  # the Priest died (D-070)
 
 ## Halo of Serenity: pushed `dist` px away from `from`, as far as the ground allows.
 func knock_back(from: Vector2, dist: float):
