@@ -71,7 +71,7 @@ A level uses the numbers of the picked difficulty, times these. Camps are the ou
 
 | 5 Lost in the Snow | clear 4 camps with 5 champions of level 3 (Knight, Priest, Archer, Mage, Rogue); no town | 4, each with 2 more guards, one of them a Yeti | none | ×1 | ×1 |
 | 6 The Ice Keep | destroy the base | 3 | as in a normal game | ×1.1 | ×1.1 |
-| 7 Captives of the Canyon | clear all camps; each frees a champion of level 3 (Paladin, Warlock, Treant) | 3 | as in a normal game, from the east and the west in turn, until the camps are cleared | ×1.1 | ×1.1 |
+| 7 Captives of the Canyon | clear all camps; each frees a champion of level 3 (Paladin, Warlock, Treant), who adds 1 to the population limit | 3 | as in a normal game, from the east and the west in turn, until the camps are cleared | ×1.1 | ×1.1 |
 | 8 The Labyrinth Gate | destroy the base | 3 | as in a normal game | ×1.15 | ×1.15 |
 | 9 Race to the Temple | destroy the base within 20 minutes | 3 | as in a normal game | ×1.15 | ×1.15 |
 | 10 Rain of Ash | survive 8 raids (no base) | 2 | 8, one raider more in each | ×1.1 | ×1.1 |

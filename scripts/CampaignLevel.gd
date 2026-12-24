@@ -139,6 +139,7 @@ func _place_cages() -> void:
 		camp.outpost_cleared.connect(func(_c): _free_captive(cage))
 
 func _free_captive(cage: CaptiveCage) -> void:
+	gm.update_population_cap(1)  # room for the newcomer, also in a full town
 	var c: Node = gm.add_campaign_champion(cage.champion_class, cage.position)
 	cage.queue_free()
 	_say("%s is free and joins you!" % c.unit_name)

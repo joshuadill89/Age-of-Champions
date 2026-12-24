@@ -142,7 +142,7 @@ func _add_hq_ground():
 		for y in MAP_HEIGHT:
 			var water := 1.0 if map_data[x][y] == TILE_WATER else 0.0
 			var d := Vector2(x - start_cell.x, y - start_cell.y).length()
-			var earth := clampf(1.0 - (d - 1.9) * 0.55, 0.0, 0.62)
+			var earth := clampf(1.0 - (d - 1.9) * 0.55, 0.0, 0.62) if Campaign.squad().is_empty() else 0.0  # trodden ground around the town
 			if map_data[x][y] == TILE_CLIFF:
 				earth = 1.0
 				var r := HQArt.sprite(Faction.data().get("rock", "rock3"), 1.25)
@@ -156,9 +156,8 @@ func _add_hq_ground():
 			# a sprinkle of grass tufts and flowers on open ground
 			var h := absi(x * 7919 + y * 104729 + x * y * 31) % 100
 			if water == 0.0 and walkable[x][y] and h < 13 and d > 3.5:
-				var s := HQArt.sprite("tuft1" if h < 7 else "tuft2", 0.85)
+				var s := _tuft("tuft1" if h < 7 else "tuft2", 0.85)
 				s.position = tile_to_world(Vector2i(x, y)) + Vector2(h * 3 % 23 - 11, h % 9 - 4)
-				s.self_modulate = Faction.data().get("tint", Color.WHITE)
 				s.z_index = 0
 				s.set_meta("tile_x", x); s.set_meta("tile_y", y)
 				decoration_layer.add_child(s)
@@ -436,6 +435,15 @@ func _place_decoration(x: int, y: int, noise_val: float, hash_val: int):
 
 	_place_deco_sprite(x, y, deco_type, world_pos, is_tree)
 
+## Low growth on open ground: grass in the land's colour, or small pieces of the land's own `tuft` (ice, crystals).
+func _tuft(n: String, size: float) -> Sprite2D:
+	var theme := Faction.data()
+	if theme.has("tuft"):
+		return HQArt.sprite(theme["tuft"], size * (0.36 if n == "tuft1" else 0.48))
+	var s := HQArt.sprite(n, size)
+	s.self_modulate = theme.get("tint", Color.WHITE)
+	return s
+
 func _place_deco_sprite(x: int, y: int, deco_type: int, world_pos: Vector2, is_tree: bool):
 	var h := absi(x * 73 + y * 151 + x * y * 7)
 	var opts: Array = HQ_DECO[deco_type]
@@ -443,8 +451,10 @@ func _place_deco_sprite(x: int, y: int, deco_type: int, world_pos: Vector2, is_t
 	var themed: bool = theme.has("trees") and (is_tree or deco_type in [DecorationType.SHRUB_BUSH, DecorationType.SHRUB_SMALL, DecorationType.GRASS_PATCH3])
 	if themed:
 		opts = theme["trees" if is_tree else "bush"]
-	var sprite := HQArt.sprite(opts[h % opts.size()], 0.92 + float(h % 17) / 100.0)
-	if theme.has("tint") and not themed:
+	var art: String = opts[h % opts.size()]
+	var size := 0.92 + float(h % 17) / 100.0
+	var sprite := _tuft(art, size) if art.begins_with("tuft") else HQArt.sprite(art, size)
+	if theme.has("tint") and not themed and not art.begins_with("tuft"):
 		sprite.self_modulate = theme["tint"]
 	var jit := Vector2(float(h % 13) - 6.0, float(h % 7) - 3.0)
 	sprite.position = world_pos + jit

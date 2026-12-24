@@ -11385,6 +11385,18 @@ func scenario_campaign_squad() -> void:
 		"four camps with 5 or 6 guards, one a Yeti (%s)" % [camps.map(func(c): return c.guards.size())])
 	await wait(0.5)
 	await snap("campaign_squad")
+	gm.fog_of_war.reveal_starting_area(camps[0].center, 6)
+	main.get_camera().position = camps[0].center
+	main.get_camera().reset_smoothing()
+	gm.update_population_cap(1)  # for the scout
+	var scout = _qa_champion(gm.exit_spot(camps[0].center, Vector2(60, 110)))
+	scout.set_process(false)
+	await wait(0.4)
+	await snap("campaign_snow_camp")
+	scout.remove_from_group("champions")
+	scout.queue_free()
+	gm.update_population(-1)
+	gm.update_population_cap(-1)
 	_check_touch_targets("level without a town")
 	await wait(3.0)
 	check(not gm.game_lost and not gm.game_won, "D-071", "no town is not a defeat")
@@ -11434,11 +11446,13 @@ func scenario_campaign_rescue() -> void:
 	await wait(0.5)
 	await snap("campaign_cage")
 	scout.die()
+	var cap0: int = gm.population_cap
 	_qa_clear_camp(camps[0])
 	await wait(0.6)
 	var freed := get_tree().get_nodes_in_group("champions")
 	check(freed.size() == 1 and freed[0].champion_class == Champion.ChampionClass.PALADIN and freed[0].role_levels[freed[0].current_role] == 3
 		and get_tree().get_nodes_in_group("captive_cages").size() == 2, "D-071", "the Paladin is free and level 3")
+	check(gm.population_cap == cap0 + 1, "D-071", "the freed champion brings its own place")
 	check(gm.campaign_level.status() == "Champions freed: 1 of 3", "D-071", "the scroll counts them")
 	gm.campaign_level.raid_timer = 0.01
 	await wait_until(func(): return gm.campaign_level.raids_sent == 1, 5.0)
@@ -11452,6 +11466,7 @@ func scenario_campaign_rescue() -> void:
 		return
 	SaveGame.remove(sname)
 	check(get_tree().get_nodes_in_group("captive_cages").size() == 2 and get_tree().get_nodes_in_group("champions").size() == 1, "D-071", "a save keeps who is free")
+	check(gm.population_cap == cap0 + 1, "D-071", "and their place")
 	for camp in get_tree().get_nodes_in_group("goblin_outposts"):
 		if not camp.cleared:
 			_qa_clear_camp(camp)

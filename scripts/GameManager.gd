@@ -113,6 +113,7 @@ func _setup_fog_of_war():
 	if map_generator:
 		var start_pos = map_generator.get_start_position()
 		main_scene.get_camera().position = start_pos
+		main_scene.get_camera().reset_smoothing()  # start there instead of gliding in from the map's corner
 		fog_of_war.reveal_starting_area(start_pos, map_generator.START_REVEAL_RADIUS)
 		explored_regions[region_at(start_pos)] = true  # #226: the starting region gives no bonus
 	_setup_minimap()
