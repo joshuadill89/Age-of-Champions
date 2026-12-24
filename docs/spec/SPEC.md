@@ -141,7 +141,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | REQ-CMB-06 | Champions and enemies crit 5% of hits by default (double damage); abilities/items/upgrades can raise this. | ✅ |
 | REQ-CMB-07 | Attacks miss 5% of the time by default; upgrades/items/abilities can lower this. | ✅ |
 | REQ-CMB-08 | A dead champion leaves a small grave with a headstone, removed if a Priest resurrects them. A champion revived by Cosmic Rebirth keeps its Role, Role levels and XP; the grave stores them and they are saved *(D-038)*. *(Keeping Role levels: PR #163.)* | ✅ |
-| REQ-CMB-09 | Leveling up only levels the Role used to earn the XP. It heals fully, but running ability cooldowns carry on; a newly unlocked ability is ready *(D-069)*. *(Cooldowns still reset: #292.)* | 🟡 |
+| REQ-CMB-09 | Leveling up only levels the Role used to earn the XP. It heals fully, but running ability cooldowns carry on; a newly unlocked ability is ready *(D-069)*. | ✅ |
 
 ### 9.4 Roles
 | ID | Requirement | Status |
