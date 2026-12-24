@@ -35,7 +35,8 @@ var role_levels: Dictionary = {"Tank": 1, "DPS": 1, "Healer": 1}
 var role_xp: Dictionary     = {"Tank": 0.0, "DPS": 0.0, "Healer": 0.0}
 
 # ── Abilities ──────────────────────────────────────────────────────────────
-var abilities: Array = []
+var abilities: Array = []  # unlocked abilities of the current Role
+var all_abilities: Dictionary = {}  # id -> Ability for every Role: a cooldown outlives a Role change or level-up (D-069, #298)
 
 # ── Combat state ───────────────────────────────────────────────────────────
 var current_target: Node = null
@@ -160,9 +161,29 @@ func _configure_class():
 	if current_role == "Healer":
 		stance = "Defensive"
 
+## Picks the current Role's unlocked abilities. The Ability objects are kept, so running cooldowns carry on.
 func _refresh_abilities():
+	if all_abilities.is_empty():
+		for r in available_roles:
+			for ab in Ability.get_abilities_for(int(champion_class), r, 10):
+				all_abilities[ab.id] = ab
 	var lv = role_levels.get(current_role, 1)
-	abilities = Ability.get_abilities_for(int(champion_class), current_role, lv)
+	abilities = Ability.get_abilities_for(int(champion_class), current_role, lv).map(func(ab): return all_abilities[ab.id])
+
+## Seconds left of every running ability cooldown, by ability id, for the save (#298).
+func save_ability_cooldowns() -> Dictionary:
+	var left := {}
+	for id in all_abilities:
+		if not all_abilities[id].is_ready:
+			left[id] = all_abilities[id].current_cooldown
+	return left
+
+func load_ability_cooldowns(left: Dictionary):
+	for id in left:
+		var secs := float(left[id])
+		if all_abilities.has(id) and secs > 0.0:
+			all_abilities[id].current_cooldown = minf(secs, all_abilities[id].cooldown)
+			all_abilities[id].is_ready = false
 
 # ─────────────────────────────────────────────────────────────────────────
 func _process(delta):
@@ -1441,7 +1462,7 @@ func grant_xp(amount: float):
 		needed = CombatManager.xp_needed_for_level(lv)
 
 func _tick_abilities(delta: float):
-	for ab in abilities:
+	for ab in all_abilities.values():
 		ab.tick_cooldown(delta)
 
 # ─────────────────────────────────────────────────────────────────────────

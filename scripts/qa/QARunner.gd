@@ -10708,7 +10708,7 @@ func scenario_haunting_terror_flee():
 	Engine.time_scale = speed
 	check(ran.all(func(d): return d >= 60), "REQ-ABL-WARLOCK-DPS-L7", "a frightened goblin keeps running over open ground (px in 2 s, with the Warlock below and on 3 sides above: %s; it walks about 105)" % [ran])
 
-## An ability's cooldown (docs/spec/ABILITIES.md) keeps running through a Role change and a load.
+## An ability's cooldown (docs/spec/ABILITIES.md) keeps running through a level-up (D-069), a Role change and a load (#298).
 func scenario_ability_cooldowns_kept():
 	var spot := _qa_ability_spot()
 	var k = await _qa_ability_champion(spot, Champion.ChampionClass.KNIGHT, "Tank")
@@ -10719,6 +10719,34 @@ func scenario_ability_cooldowns_kept():
 	k.set_role("DPS")
 	k.set_role("Tank")
 	check(left.call(k) > 40.0, "REQ-ABL-KNIGHT-TANK-L10", "changing the Role and back doesn't make it ready again (%.0f s left)" % left.call(k))
+	k.set_role("DPS")
+	k._tick_abilities(5.0)
+	k.set_role("Tank")
+	k.set_role("Tank")
+	var secs: float = left.call(k)
+	check(secs > 35.0 and secs <= 40.0, "REQ-ABL-KNIGHT-TANK-L10", "it cools down in the other Role too, and tapping the same Role changes nothing (%.0f s left)" % secs)
+	k.role_levels["DPS"] = 10
+	k.set_role("DPS")
+	k._use_ability(_qa_ability(k, "avatar_of_war"), k)
+	k.set_role("Tank")
+	gm.spell_manager._cast_mana_surge()
+	k.set_role("DPS")
+	check(_qa_ability(k, "avatar_of_war").is_ready, "REQ-WIZ-03", "Mana Surge also resets the abilities of the other Role")
+	k._use_ability(_qa_ability(k, "avatar_of_war"), k)
+
+	# Level 4 -> 5 through real XP: Kinetic Redirection keeps cooling down, Pummel is new and ready, health is full.
+	var lv_k = await _qa_ability_champion(spot, Champion.ChampionClass.KNIGHT, "Tank", 4)
+	lv_k._use_ability(_qa_ability(lv_k, "kinetic_redirect"), lv_k)
+	lv_k.health = 10.0
+	lv_k.grant_xp(CombatManager.xp_needed_for_level(4))
+	secs = _qa_ability(lv_k, "kinetic_redirect").current_cooldown
+	check(lv_k.role_levels["Tank"] == 5 and secs > 14.0 and not _qa_ability(lv_k, "kinetic_redirect").is_ready, "REQ-CMB-09",
+		"a level-up keeps a running cooldown (level %d, %.0f s left)" % [lv_k.role_levels["Tank"], secs])
+	var pummel = _qa_ability(lv_k, "pummel")
+	check(pummel != null and pummel.is_ready, "REQ-CMB-09", "the newly unlocked ability is ready")
+	check(lv_k.health == lv_k.max_health, "REQ-CMB-09", "a level-up still heals fully (%.0f of %.0f)" % [lv_k.health, lv_k.max_health])
+
+	k.set_role("Tank")
 	k._use_ability(_qa_ability(k, "stand_ground"), k)
 	var sname := "qa_cooldowns"
 	SaveGame.remove(sname)
@@ -10730,6 +10758,19 @@ func scenario_ability_cooldowns_kept():
 	for c in get_tree().get_nodes_in_group("champions"):
 		if c.unit_name == "QA Cooldown":
 			check(left.call(c) > 35.0, "REQ-FLOW-09", "nor does loading a save (%.0f s left)" % left.call(c))
+			c.set_role("DPS")
+			check(not _qa_ability(c, "avatar_of_war").is_ready, "REQ-FLOW-09", "the other Role's cooldown is saved too")
+	# A save from before #298 has no ability cooldowns: it still loads, with every ability ready.
+	var old_save: Dictionary = gm.build_save_data()
+	for e in old_save["champions"]:
+		e.erase("ability_cooldowns")
+	SaveGame.write(sname, old_save)
+	old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "a save without ability cooldowns loads"):
+		return
+	SaveGame.remove(sname)
+	var olds := get_tree().get_nodes_in_group("champions").filter(func(c): return c.unit_name == "QA Cooldown")
+	check(olds.size() == 1 and olds[0].abilities.size() == 5 and olds[0].abilities.all(func(ab): return ab.is_ready), "REQ-FLOW-09", "its champion has all its abilities, ready")
 
 ## A long fight of random level-10 champions against units of every map, with Role changes, orders, deaths and building
 ## spells, saved and loaded in the middle. No script errors (run_qa.sh), and no effect stays on a champion for good.
