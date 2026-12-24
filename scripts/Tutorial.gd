@@ -134,6 +134,7 @@ func _go(i: int) -> void:
 	if i > 0:
 		Sound.play("click")
 	step = i
+	_gifts_again = 0
 	var s: Dictionary = steps[i]
 	count_label.text = "Step %d of %d" % [i + 1, steps.size()]
 	text_label.text = s["text"]
@@ -179,17 +180,25 @@ func _process(delta: float) -> void:
 		_go(step + 1)
 		s = steps[step]
 	_give_again(s)
-	arrow_at = _screen_point(s["at"].call()) if s.has("at") else Vector2.INF
+	# The list of spells and the aiming banner are drawn where the scroll is.
+	panel.visible = not (ui.spells_panel and ui.spells_panel.visible) and not (ui.aim_banner and ui.aim_banner.visible)
+	panel.offset_right = -12.0 + minf(0.0, ui.pause_button.offset_right + 8.0)  # clear of a camera cutout, like the Pause button
+	arrow_at = _screen_point(s["at"].call()) if s.has("at") and panel.visible else Vector2.INF
 	queue_redraw()
 
-## The player can spend a step's gift on something else; give it again so the tutorial can't get stuck.
+## The player can spend a step's gift on something else; give it again so the tutorial can't get stuck. Only a few times:
+## after that the player has to gather, or a step would be an endless supply.
+const GIFTS_AGAIN := 3
 var _gift_wait := 0.0
+var _gifts_again := 0
 func _give_again(s: Dictionary) -> void:
 	_gift_wait += get_process_delta_time()
 	if _gift_wait >= 3.0:
 		_gift_wait = 0.0
-		if not gm.build_manager.is_in_build_mode:
-			_give(s.get("gift", {}))
+		var gift: Dictionary = s.get("gift", {})
+		if _gifts_again < GIFTS_AGAIN and not gm.build_manager.is_in_build_mode and gift.keys().any(func(r): return gm.get_resources()[r] < gift[r]):
+			_gifts_again += 1
+			_give(gift)
 
 # ── The arrow ──────────────────────────────────────────────────────────────
 func _screen_point(target) -> Vector2:
