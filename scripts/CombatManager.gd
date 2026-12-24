@@ -59,7 +59,7 @@ func resolve_attack(attacker: Node, target: Node, base_damage: float,
 	var damage = base_damage * (CRIT_MULTIPLIER if is_crit else 1.0) * spell_damage_mult(attacker, magic)
 
 	# Apply armor reduction if target has armor_type
-	damage = _apply_armor(damage, attacker, target)
+	damage = _apply_armor(damage, attacker, target, magic)
 	damage = max(1.0, damage)
 
 	# Deal damage (this may queue_free the target via die())
@@ -82,7 +82,7 @@ func resolve_tick(source: Node, target: Node, base_damage: float, magic: bool = 
 		return 0.0
 	var pos: Vector2 = target.global_position
 	var shown := _can_see(target)
-	var damage: float = maxf(1.0, _apply_armor(base_damage * spell_damage_mult(source, magic), source, target))
+	var damage: float = maxf(1.0, _apply_armor(base_damage * spell_damage_mult(source, magic), source, target, magic))
 	target.take_damage(damage, source)
 	if shown: _spawn_floating_text(pos, str(int(damage)), DAMAGE_COLOR, false)
 	if is_instance_valid(target) and target.health <= 0:
@@ -176,7 +176,8 @@ static func xp_needed_for_level(level: int) -> float:
 #  Internal helpers
 # ─────────────────────────────────────────────────────────────────────────
 
-func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
+## `magic`: as in resolve_attack.
+func _apply_armor(damage: float, attacker: Node, target: Node, magic: bool = false) -> float:
 	# Rough armor reduction: Plate=30%, Leather=15%, Cloth=5%, None=0%
 	if not is_instance_valid(target):
 		return damage
@@ -206,7 +207,7 @@ func _apply_armor(damage: float, attacker: Node, target: Node) -> float:
 		var dt = attacker.get("damage_type")
 		if dt != null:
 			dmg_type = str(dt)
-	if dmg_type == "Magic":
+	if magic or dmg_type == "Magic":
 		reduction *= 0.7
 	if attacker != null and is_instance_valid(attacker) and attacker.is_in_group("champions"):
 		reduction *= 1.0 - attacker.armor_ignore  # Piercing Shot
