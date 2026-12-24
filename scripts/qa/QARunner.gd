@@ -9930,6 +9930,7 @@ func scenario_tutorial():
 		check(await tap_button(row[1]), "D-068", "tap %s" % row[1])
 		await frames(5)
 		check(t._spot.is_finite() and gm.build_manager._can_place_at(t._spot), "D-068", "the arrow shows free ground for the %s" % row[1])
+		check(get_tree().get_nodes_in_group("player_units").all(func(u): return u.global_position.distance_to(t._spot) > 40.0), "D-068", "with nobody on it")
 		camera.position = town_center().global_position
 		await frames(20)
 		await snap("tutorial_place_" + row[1].to_lower())
@@ -9949,6 +9950,13 @@ func scenario_tutorial():
 		return
 	Engine.time_scale = 1.0
 	var k = t._nearest("champions")
+	check(not t._hidden_at(k.global_position), "D-068", "the Knight stands in the open")
+	# Trained behind a building, it is shown in the open.
+	var hide: Vector2 = t._building(Building.BuildingType.BARRACKS).global_position - Vector2(0, 20)
+	k.global_position = hide
+	check(t._hidden_at(hide), "D-068", "a Knight behind the Barracks can't be seen")
+	t._show_champion()
+	check(not t._hidden_at(k.global_position), "D-068", "the tutorial brings it out")
 	await tap_world(k.global_position)
 	check(gm.get_selected_units().has(k), "D-068", "the Knight is selected")
 	await snap("tutorial_knight")

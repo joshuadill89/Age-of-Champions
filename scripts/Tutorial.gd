@@ -119,6 +119,7 @@ func _make_steps() -> Array:
 		{"text": "Your Knight will be ready in a few seconds.",
 			"at": func(): return _building(Building.BuildingType.BARRACKS), "done": func(): return not _all("champions").is_empty()},
 		{"text": "Tap your Knight, then tap the ground to send it there. To attack, tap an enemy.",
+			"enter": _show_champion,
 			"at": func(): return null if _selected("champions") else _nearest("champions"),
 			"done": func(): return _all("champions").any(func(c): return c._ordered_move or c._ordered_target != null)},
 		{"text": "With units selected, drag to draw a box and select several at once. Deselect lets you move the map again."},
@@ -238,9 +239,31 @@ func _town_center() -> Node:
 func _selected(group: String) -> bool:
 	return gm.get_selected_units().any(func(u): return is_instance_valid(u) and u.is_in_group(group))
 
-## The one nearest to the Town Center.
+## The one nearest to the Town Center that can be seen, or any if all are hidden.
 func _nearest(group: String) -> Node:
-	return _closest(_all(group))
+	var all := _all(group)
+	var seen := all.filter(func(u): return not _hidden_at(u.global_position))
+	return _closest(all if seen.is_empty() else seen)
+
+## Is a unit at `p` behind a building or a tree, where it is hard to see or tap (D-053)?
+func _hidden_at(p: Vector2) -> bool:
+	for up in [0.0, 20.0, 40.0]:
+		var b = gm._get_building_at(p - Vector2(0, up))
+		if b != null and b.global_position.y > p.y:
+			return true
+		if get_tree().get_nodes_in_group("resource_nodes").any(func(n): return is_instance_valid(n) and n.global_position.y > p.y \
+				and n.global_position.distance_to(p) < 120.0 and gm._on_resource_picture(n, p - Vector2(0, up))):
+			return true
+	return false
+
+## A champion trained behind something starts in the open instead, or the player would look for it in vain.
+func _show_champion() -> void:
+	var c = _nearest("champions")
+	if c == null or not _hidden_at(c.global_position):
+		return
+	var spot := _free_spot(gm.build_manager)
+	if spot.is_finite():
+		c.global_position = spot
 
 func _nearest_tree() -> Node:
 	return _closest(_all("resource_nodes").filter(func(n): return n.get("resource_type") == ResourceNode.Type.TREE and not n.is_animal and not n.is_chopped))
@@ -275,11 +298,18 @@ func _build_target(type: int, text: String):
 		return _spot if _spot.is_finite() else null
 	return _button_or(text, _nearest("villagers"))
 
+## Free, visible ground with nobody on it, so the arrow doesn't seem to point at a unit; if possible not close to another
+## building or behind the Town Center, so they don't hide each other.
 func _free_spot(bm: Node) -> Vector2:
 	var tc: Vector2 = _town_center().global_position if _town_center() else Vector2.ZERO
-	for r in [150.0, 190.0, 230.0, 270.0]:
-		for k in 12:
-			var p: Vector2 = bm._snap_to_grid(tc + Vector2.from_angle(PI * 0.25 + k * TAU / 12.0) * Vector2(r, r * 0.6))
-			if bm._can_place_at(p) and gm.fog_of_war.is_visible_at(p):
-				return p
+	var units := _all("player_units")
+	var others := _all("player_buildings").filter(func(b): return b != _town_center())
+	for want in [[170.0, 0.0], [120.0, 0.0], [170.0, -INF], [0.0, -INF]]:  # distance to other buildings, lowest y beside the Town Center
+		for r in [150.0, 190.0, 230.0, 270.0]:
+			for k in 12:
+				var p: Vector2 = bm._snap_to_grid(tc + Vector2.from_angle(PI * 0.25 + k * TAU / 12.0) * Vector2(r, r * 0.6))
+				if bm._can_place_at(p) and gm.fog_of_war.is_visible_at(p) and not _hidden_at(p) \
+						and units.all(func(u): return u.global_position.distance_to(p) > 75.0) \
+						and p.y >= tc.y + want[1] and others.all(func(b): return b.global_position.distance_to(p) >= want[0]):
+					return p
 	return Vector2.INF
