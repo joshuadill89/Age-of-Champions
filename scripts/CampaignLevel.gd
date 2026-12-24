@@ -120,7 +120,7 @@ func status() -> String:
 			return "Raid %d of %d in %s" % [raids_sent + 1, spec["raids"], _clock(raid_timer)]
 	if spec.has("limit"):
 		return "%s: %s left" % [Faction.data()["base"], _clock(spec["limit"] - gm.game_time)]
-	return spec["win"]
+	return "Destroy the " + Faction.data()["base"]  # short: the messages at the top need the room
 
 func _clock(seconds: float) -> String:
 	var s := ceili(maxf(seconds, 0.0))
