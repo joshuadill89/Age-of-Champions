@@ -21,7 +21,7 @@ Status: ✅ **confirmed by the owner** (D-016, #14): these are the v5 values and
 | Rogue | 105 ~~95~~ | 28 ~~20~~ | 60 | 2.0 | Leather *(D-012)* | Melee *(D-012)* |
 | Treant | 200 ~~180~~ | 28 ~~22~~ | 95 ~~90~~ | 1.4 | Bark | Melee |
 
-HP also changes with Role (DPS ×0.75, Healer ×0.60) and with level (+8% per level above 1; a level-up fully heals).
+HP also changes with Role (DPS ×0.75, Healer ×0.60) and with level (+8% per level above 1; a level-up fully heals, but running ability cooldowns carry on: D-069).
 See `Champion._get_max_health_for_role`. Champions busy attacking a building switch to an enemy unit within 1.2× their range.
 
 ## Armor (damage reduction)
