@@ -105,7 +105,7 @@ and the QA scenarios named `abilities_*` check their effects.
 |---|---|---|---|
 | REQ-MIL-01 | ✅ | `Building.gd:404-450`, `GameUI.gd:370-442`; QA `champion_cap`, `building_upgrade` | — |
 | REQ-WIZ-01 | ✅ | `GameUI.gd:362` (Warlock at L2, D-008); QA `building_upgrade` | — |
-| REQ-WIZ-02 | ✅ | QA `spell_arcane_might` | — |
+| REQ-WIZ-02 | ✅ | QA `spell_arcane_might`, `spell_arcane_might_burns` | — |
 | REQ-WIZ-03 | ✅ | QA `spell_mana_surge`, `spells_unlock` | — |
 | REQ-ARCH-01 | ✅ | `GameUI.gd:362` | No QA check that trains an Archer |
 | REQ-ARCH-02 | ✅ | QA `spell_far_sight` | — |

@@ -1,30 +1,5 @@
 {
   "_comment": "QA checks that are known to fail and are tracked by an open issue. Remove the entry in the PR that fixes the issue. scenario '*invariant*' matches invariant violations by message.",
-  "known": [
-    {
-      "scenario": "ability_side_effects",
-      "req": "REQ-ENEMY-01",
-      "msg_contains": "the frightened raider goes back to its raid",
-      "issue": "#295"
-    },
-    {
-      "scenario": "haunting_terror_flee",
-      "req": "REQ-ABL-WARLOCK-DPS-L7",
-      "msg_contains": "a frightened goblin keeps running",
-      "issue": "#296"
-    },
-    {
-      "scenario": "ability_side_effects",
-      "req": "REQ-ABL-ARCHER-DPS-L5",
-      "msg_contains": "Volley of Thorns'",
-      "issue": "#297"
-    },
-    {
-      "scenario": "ability_side_effects",
-      "req": "REQ-ABL-TREANT-DPS-L10",
-      "msg_contains": "Hammer of Dawn doesn't cut",
-      "issue": "#297"
-    }
-  ],
+  "known": [],
   "script_errors": []
 }

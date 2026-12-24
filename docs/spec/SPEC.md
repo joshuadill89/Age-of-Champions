@@ -95,7 +95,7 @@ each champion costs 20 gold; **each building can create at most 5 champions in t
 |---|---|---|---|
 | REQ-MIL-01 | All | Build/upgrade costs and the 5-champion cap above. | ✅ |
 | REQ-WIZ-01 | Wizard's Tower | L1: Mages. L2: also Warlocks. *(D-008)* | ✅ |
-| REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s; 5 min cooldown. *(D-030: how spells are cast; Paladins and Treants count as magic, #104)* | ✅ |
+| REQ-WIZ-02 | Wizard's Tower | L3 spell **Arcane Might**: +50% magic damage for all for 30 s, burns and the Void Lord included *(D-070)*; 5 min cooldown. *(D-030: how spells are cast; Paladins and Treants count as magic, #104)* | ✅ |
 | REQ-WIZ-03 | Wizard's Tower | L2 spell **Mana Surge**: instantly resets all champions' ability cooldowns; 3 min cooldown. *(D-030)* | ✅ |
 | REQ-ARCH-01 | Archery Range | Creates Archers. | ✅ |
 | REQ-ARCH-02 | Archery Range | L2 spell **Far Sight**: reveal a selected area (limited to around the starting base) and remove fog for 10 s; 3 min cooldown. *(D-030)* | ✅ |
@@ -141,7 +141,7 @@ Each role has 5 abilities unlocking at role levels 1, 3, 5, 7 and 10. Full text 
 | REQ-CMB-06 | Champions and enemies crit 5% of hits by default (double damage); abilities/items/upgrades can raise this. | ✅ |
 | REQ-CMB-07 | Attacks miss 5% of the time by default; upgrades/items/abilities can lower this. | ✅ |
 | REQ-CMB-08 | A dead champion leaves a small grave with a headstone, removed if a Priest resurrects them. A champion revived by Cosmic Rebirth keeps its Role, Role levels and XP; the grave stores them and they are saved *(D-038)*. *(Keeping Role levels: PR #163.)* | ✅ |
-| REQ-CMB-09 | Leveling up only levels the Role used to earn the XP. | ✅ |
+| REQ-CMB-09 | Leveling up only levels the Role used to earn the XP. It heals fully, but running ability cooldowns carry on; a newly unlocked ability is ready *(D-069)*. | ✅ |
 
 ### 9.4 Roles
 | ID | Requirement | Status |

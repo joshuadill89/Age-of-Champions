@@ -64,8 +64,8 @@ var is_stunned: bool   = false
 var is_rooted: bool    = false
 var stun_timer: float  = 0.0
 var root_timer: float  = 0.0
-var slow_mult: float   = 1.0
-var slow_timer: float  = 0.0
+var slow_mult: float   = 1.0  # the strongest slow in _slows
+var _slows: Dictionary = {}   # speed multiplier -> seconds left; slows run side by side and don't add up (#297)
 var fear_timer: float  = 0.0
 var is_fearing: bool   = false
 
@@ -337,6 +337,9 @@ func make_guard(post: Vector2):
 	_pick_patrol_target()
 
 func _flee_from_nearest_enemy():
+	# Run each path to its end: a new one every frame starts at the same waypoint again (#296, like #11).
+	if not waypoints.is_empty():
+		return
 	var player = _find_nearest_player(500.0, false)
 	if player and not is_rooted:
 		var away = (global_position - player.global_position).normalized() * 100.0
@@ -396,7 +399,7 @@ func receive_heal(amount: float):
 
 func apply_stun(duration: float):
 	is_stunned = true
-	stun_timer = duration
+	stun_timer = maxf(stun_timer, duration)  # a shorter stun doesn't cut a longer one (#297)
 	waypoints.clear()
 
 func apply_root(duration: float):
@@ -405,8 +408,9 @@ func apply_root(duration: float):
 	waypoints.clear()
 
 func apply_slow(amount: float, duration: float):
-	slow_mult = 1.0 - amount
-	slow_timer = duration
+	var mult := 1.0 - amount
+	_slows[mult] = maxf(_slows.get(mult, 0.0), duration)
+	slow_mult = _slows.keys().min()
 
 ## Blinding Flare (REQ-ABL-PALADIN-TANK-L1): misses more often for a while.
 func apply_blind(extra_miss: float, duration: float):
@@ -422,15 +426,20 @@ func apply_fear(duration: float):
 	waypoints.clear()
 
 ## `source`: the champion that caused it. It gets the kill XP when a tick kills; the ticks themselves pay nothing (D-056).
+## Ticks of a magic champion's burn get Arcane Might's bonus while it is active, also after the champion died (D-070).
 func apply_bleed(damage_per_tick: float, duration: float, _max_stacks: int, source: Node = null):
 	var source_id := source.get_instance_id() if source != null else 0  # the champion may be gone by the last tick
+	var magic: bool = source != null and source.has_method("deals_magic_damage") and source.deals_magic_damage()
 	for i in range(int(duration)):
 		get_tree().create_timer(float(i) + 1.0, false).timeout.connect(func():
 			if is_instance_valid(self) and state != State.DEAD:
-				take_damage(damage_per_tick, null)
+				take_damage(damage_per_tick * (_magic_mult() if magic else 1.0), null)
 				if state == State.DEAD and combat_manager and is_instance_id_valid(source_id):
 					combat_manager.resolve_kill_xp(instance_from_id(source_id), self)
 		)
+
+func _magic_mult() -> float:
+	return combat_manager.magic_damage_mult() if combat_manager else 1.0
 
 func set_march_target(target: Node):
 	march_target = target
@@ -468,7 +477,7 @@ func _tick_burn(delta: float):
 		return
 	_burn_next += 1.0
 	_burn_ticks -= 1
-	take_damage(_burn_damage, null)
+	take_damage(_burn_damage * _magic_mult(), null)
 	if state == State.DEAD and combat_manager and is_instance_id_valid(_burn_source):
 		combat_manager.resolve_kill_xp(instance_from_id(_burn_source), self)
 
@@ -551,14 +560,18 @@ func _tick_status_effects(delta: float):
 	_attack_slow_timer = maxf(0.0, _attack_slow_timer - delta)
 	_tick_burn(delta)
 	_tick_marks(delta)
-	if slow_timer > 0:
-		slow_timer -= delta
-		if slow_timer <= 0: slow_mult = 1.0
+	if not _slows.is_empty():
+		for mult in _slows.keys():
+			_slows[mult] -= delta
+			if _slows[mult] <= 0.0:
+				_slows.erase(mult)
+		slow_mult = 1.0 if _slows.is_empty() else _slows.keys().min()
 	if is_fearing:
 		fear_timer -= delta
 		if fear_timer <= 0:
 			is_fearing = false
-			state = State.PATROL
+			state = State.MARCHING if (march_target != null and is_instance_valid(march_target)) else State.PATROL  # a raider goes on with its raid (#295)
+			waypoints.clear()
 
 # ─────────────────────────────────────────────────────────────────────────
 #  Movement
