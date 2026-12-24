@@ -1125,6 +1125,7 @@ func build_save_data() -> Dictionary:
 			"pos": _v2(c.global_position), "health": c.health, "role": c.current_role,
 			"role_levels": c.role_levels.duplicate(), "role_xp": c.role_xp.duplicate(), "stance": c.stance,
 			"attack_timer": c.attack_timer,  # attack cooldown, so a load doesn't grant a free hit (#84)
+			"ability_cooldowns": c.save_ability_cooldowns(),  # #298
 		}
 		if c.state == Champion.State.MOVING and c._ordered_move and not c.waypoints.is_empty():
 			e["dest"] = _v2(c.waypoints.back())
@@ -1349,6 +1350,7 @@ func _restore_game(d: Dictionary):
 		c.max_health = c._get_max_health_for_role(c.current_role)
 		c.health = minf(float(e.get("health", c.max_health)), c.max_health)
 		c._refresh_abilities()
+		c.load_ability_cooldowns(e.get("ability_cooldowns", {}))  # none in saves from before #298: all ready
 		c.attack_timer = float(e.get("attack_timer", 0.0))
 		if e.has("dest"):
 			c.move_to(_to_v2(e["dest"]))
