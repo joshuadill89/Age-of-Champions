@@ -332,7 +332,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - Only the enemy changes: health and damage of all enemies (rats and outposts too), health of enemy buildings, when raids come and how big they are, and the guards at the base. The player's units, prices, loot and the XP rules are the same on every level. Champions earn XP per hit, so a tougher enemy, which takes more hits, pays a little more XP in all (once, with ×1.8 health, a goblin paid a Knight 55 XP instead of 45).
 
 ### D-068: A tutorial for new players (owner, 2026-12-23, in chat)
-- **Decision:** the start screen has a **Tutorial** button. It starts a real game on Greenwood, on Easy, with a scroll that says what to do next and an arrow that points at it. The look and the steps need the owner's OK before they are merged.
+- **Decision:** the start screen has a **Tutorial** button. It starts a real game on Greenwood, on Easy, with a scroll that says what to do next and an arrow that points at it. The owner approved the look and the steps on 2026-12-23.
 - Steps: look around, select a villager, chop wood, train a villager, build a House and a Barracks, train a Knight and send it out, then how to win. A step ends when the player has done it.
 - No raids and no rats come during the tutorial, and the player is given the resources a step needs (again up to 3 times if they are spent on something else). When it ends or is skipped, the game goes on and the first raid comes 5 minutes later.
 - The tutorial isn't saved: a game saved halfway loads as a normal game on Easy.
