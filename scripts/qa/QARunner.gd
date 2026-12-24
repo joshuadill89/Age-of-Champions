@@ -10375,17 +10375,20 @@ func scenario_haunting_terror_flee():
 		return
 	var at: Vector2 = mg.tile_to_world(open)
 	var ran: Array = []
-	for i in 8:
+	# Half speed: the goblin must move less than 6 px a frame, as on a phone. Bigger steps (4x at 8 fps) hide #296.
+	Engine.time_scale = 0.5
+	for i in [2, 5, 6, 7]:  # the Warlock below it, then on the three sides above it
 		var w = await _qa_ability_champion(at + Vector2.from_angle(i * TAU / 8.0) * 90.0, Champion.ChampionClass.WARLOCK, "DPS")
 		var e := Enemy.new()
 		main.get_units_layer().add_child(e)
 		e.global_position = at
 		e.max_health = 1.0e6; e.health = 1.0e6
 		w._use_ability(_qa_ability(w, "haunting_terror"), e)
-		await wait_game(3.8)
+		await wait_game(2.0)
 		ran.append(int(e.global_position.distance_to(at)))
 		await _qa_done([w, e], 1)
-	check(ran.all(func(d): return d >= 100), "REQ-ABL-WARLOCK-DPS-L7", "a frightened goblin keeps running over open ground (px in 3.8 s, from 8 sides: %s; it walks about 200)" % [ran])
+	Engine.time_scale = speed
+	check(ran.all(func(d): return d >= 60), "REQ-ABL-WARLOCK-DPS-L7", "a frightened goblin keeps running over open ground (px in 2 s, with the Warlock below and on 3 sides above: %s; it walks about 105)" % [ran])
 
 ## An ability's cooldown (docs/spec/ABILITIES.md) keeps running through a Role change and a load.
 func scenario_ability_cooldowns_kept():
