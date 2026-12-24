@@ -8205,6 +8205,8 @@ func _check_enemy_walk_poses(tc: Node):
 		e.global_position = start
 		e.set_march_target(tc)
 		marchers.append(e)
+	# Normal speed: at 4x and 8 fps nearly every step ends at a waypoint, and that frame shows no movement.
+	Engine.time_scale = 1.0
 	await frames(3)
 	var last := marchers.map(func(e): return e.global_position)
 	var moved := marchers.map(func(_e): return 0)
@@ -8218,6 +8220,7 @@ func _check_enemy_walk_poses(tc: Node):
 				if not String(e.sprite_view.animation).begins_with("run"):
 					wrong[e.unit_name] = String(e.sprite_view.animation)
 			last[k] = e.global_position
+	Engine.time_scale = speed
 	check(moved.min() >= 10 and wrong.is_empty(), "REQ-ENEMY-01", "all %d enemy types march in their walking animation (%d+ moving frames each, wrong: %s)" % [
 		marchers.size(), moved.min(), wrong])
 	# A shaman reaches the building from its march (150 px); a melee goblin starts a chase first.
