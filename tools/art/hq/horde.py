@@ -259,6 +259,7 @@ TRAIL=dict(zombie_brute=[('sword',(.35,.95),(.35,.56))],zombie_lord=[('sword',(.
 AIM={'zombie_brute':((-.55,-.35,.70),(-.5,.05,.85)),'zombie_lord':((-.55,-.30,.85),(-.45,.25,.85))}
 def pose(J,n,a,t):
     if n in DR: return pose_drake(J,n,a,t)
+    import horde2; n=horde2.LIKE.get(n,n)
     goblin.pose(J,a,t); p=t*2*math.pi; r=lambda k,*v: setattr(J[k],'rotation_euler',rad(*v)); E=lambda *ks: keys(t,list(ks))
     w=1. if a!='attack' else max(ease(max(0,1-t/.22)),ease(max(0,(t-.74)/.26))); f=(2 if a=='run' else 1)*p
     if n in('zombie','zombie_spitter') and a!='attack':

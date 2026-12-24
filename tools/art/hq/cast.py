@@ -150,7 +150,7 @@ def pose(J,a,t):
         knight.pose(J,a,t)
         if a!='attack': f=(4 if a=='run' else 2)*math.pi*t; aimto(J,'sword',(-.42+.05*math.sin(f),-.25,.82))
         return
-    J['root'].location=(0,0,0); J['root'].scale=(1,1,1); big=n=='treant'; z0=.44 if big else .42; s=math.sin(t*tau); c=math.sin(t*tau-.9); st=n in('mage','priest','warlock','goblin_shaman','minotaur_shaman','lizard_seer','flamecaller'); p=t*tau; b=abs(math.cos(p))
+    J['root'].location=(0,0,0); J['root'].scale=(1,1,1); big=n=='treant'; z0=.44 if big else .42; s=math.sin(t*tau); c=math.sin(t*tau-.9); st=n in('mage','priest','warlock','goblin_shaman','minotaur_shaman','lizard_seer','flamecaller','frost_witch','void_caller'); p=t*tau; b=abs(math.cos(p))
     def ch(base,w,ph):
         for i,j in enumerate(J['pl']): j.rotation_euler=rad(base+w*math.sin(ph-i*.8),0,w*.5*math.sin(ph-i))
     cast=0
@@ -223,7 +223,8 @@ _pose2=pose
 def pose(J,a,t):
     if W=='villager': return folk.pose(J,a,t)
     _pose2(J,a,t)
-import horde
+import horde,horde2
+horde.CAST+=horde2.CAST; horde.EXTRA.update(horde2.EXTRA); horde.VIEW.update(horde2.VIEW); horde.TRAIL.update(horde2.TRAIL)
 BUILD.update(horde.EXTRA); VIEW.update(horde.VIEW); TRAIL.update(horde.TRAIL)
 _pose3=pose
 def pose(J,a,t):
@@ -232,4 +233,4 @@ def pose(J,a,t):
     if W in horde.CAST:
         f=t*2*math.pi; J['hips'].location.z-=.02
         for k in('fl','bk'): J[k].rotation_euler=J['skirt'].rotation_euler
-        for i,j in enumerate(J['tail']): j.rotation_euler=rad(((-46,-10,8,8) if 'mino' in W else (-24,-6,6,10,10,8,8))[i],0,14*math.sin(f-i*.7))
+        for i,j in enumerate(J.get('tail',[])): j.rotation_euler=rad(((-46,-10,8,8) if 'mino' in W else (-24,-6,6,10,10,8,8))[i],0,14*math.sin(f-i*.7))
