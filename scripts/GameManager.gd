@@ -28,6 +28,7 @@ var game_lost: bool = false
 # REQ-FLOW-08/09: the map is generated from this seed, so a save stores it and a load rebuilds the same map.
 var map_seed: int = 0
 var _load_data: Dictionary = {}
+var campaign_level: Node = null  # CampaignLevel while a campaign level is played (D-071)
 var goblin_base_tile := Vector2i(-1, -1)  # where the enemy base stands or stood (#294)
 var setup_done: bool = false  # starting entities spawned or save restored
 
@@ -60,8 +61,13 @@ func initialize(main: Node2D):
 	if not _load_data.is_empty():
 		Faction.select(str(_load_data.get("faction", Faction.DEFAULT)))  # before the map is generated (#228)
 		Difficulty.select(str(_load_data.get("difficulty", Difficulty.DEFAULT)))  # saves from before D-067 are Easy
+		var camp: Dictionary = _load_data.get("campaign", {})
+		if camp.is_empty():
+			Campaign.leave()
+		else:
+			Campaign.begin(int(camp["level"]), Difficulty.current)
 	SaveGame.pending = {}
-	map_seed = int(_load_data["map_seed"]) if not _load_data.is_empty() else randi()
+	map_seed = int(_load_data["map_seed"]) if not _load_data.is_empty() else int(Campaign.level()["seed"]) if Campaign.active() else randi()
 	seed(map_seed)
 	_setup_combat_manager()
 	_setup_spell_manager()
@@ -147,8 +153,19 @@ func _spawn_starting_entities():
 
 	# Place Goblin Base on opposite side of map
 	await get_tree().process_frame
-	_spawn_goblin_base(start_pos)
+	if Campaign.active() and Campaign.level()["goal"] != "base":
+		_spawn_goblin_outposts(Vector2.INF)  # D-071: a campaign level without an enemy base
+	else:
+		_spawn_goblin_base(start_pos)
+	_start_campaign_level()
 	setup_done = true
+
+## D-071: the rules of the campaign level being played, or nothing in a normal game.
+func _start_campaign_level(saved := {}):
+	if Campaign.active():
+		campaign_level = CampaignLevel.new()
+		add_child(campaign_level)
+		campaign_level.start(self, saved)
 
 ## Where a unit leaving a building at `from` stands: `offset` away, in front of the building's art so the unit and the
 ## building can be tapped separately, or the nearest free ground if that spot is blocked.
@@ -267,13 +284,14 @@ func _place_goblin_hut(pos: Vector2, outpost: Node = null) -> Node:
 ## hall, and at least a tile nearer the Town Center than the hall (the hall stays the farthest out). Each centre
 ## needs room for its huts and a walkable path from the Town Center. If a map has no room, the distances shrink a
 ## little after every 400 tries, so a game always gets its outposts.
-func _spawn_goblin_outposts(hall_pos: Vector2):
+func _spawn_goblin_outposts(hall_pos: Vector2):  # INF = there is no hall
 	var tc_w: Vector2 = map_generator.tile_to_world(map_generator.start_cell)
-	var max_d: float = tc_w.distance_to(hall_pos) - GoblinOutpost.HALL_MARGIN
+	var max_d: float = (tc_w.distance_to(hall_pos) if hall_pos.is_finite() else GOBLIN_BASE_DISTANCE) - GoblinOutpost.HALL_MARGIN
+	var count: int = Campaign.level()["camps"] if Campaign.active() else GoblinOutpost.COUNT
 	var centers: Array = []
 	var relax := 1.0
 	for attempt in 2000:
-		if centers.size() >= GoblinOutpost.COUNT:
+		if centers.size() >= count:
 			break
 		if attempt > 0 and attempt % 400 == 0:
 			relax *= 0.85
@@ -502,7 +520,7 @@ func _check_lose_condition():
 		emit_signal("game_over", false)
 
 func check_win_condition():
-	if game_won or game_lost:
+	if game_won or game_lost or (Campaign.active() and Campaign.level()["goal"] != "base"):  # D-071: CampaignLevel checks other goals
 		return
 	# REQ-FLOW-02 (D-007): win once the goblin base's buildings and the boss are destroyed; leftover regular
 	# goblins and the goblin outposts (D-050) don't matter.
@@ -512,7 +530,14 @@ func check_win_condition():
 	for e in get_tree().get_nodes_in_group("enemy_units"):
 		if e.is_boss():
 			return
+	win_game()
+
+func win_game():
+	if game_won or game_lost:
+		return
 	game_won = true
+	if campaign_level:
+		Campaign.record(Campaign.current, campaign_level.star_bits())
 	pause_game()  # #215: a finished game stays paused behind the Victory/Defeat screen
 	emit_signal("game_over", true)
 
@@ -1147,6 +1172,8 @@ func build_save_data() -> Dictionary:
 	d["enemies"] = enemies
 	d["faction"] = Faction.current
 	d["difficulty"] = Difficulty.current
+	if campaign_level:
+		d["campaign"] = campaign_level.save_data()  # D-071
 
 	for base in get_tree().get_nodes_in_group("enemy_base"):
 		if _alive(base) and not base.is_destroyed:
@@ -1390,6 +1417,7 @@ func _restore_game(d: Dictionary):
 			if r >= 0:
 				explored_regions[r] = true
 
+	_start_campaign_level(d.get("campaign", {}))
 	setup_done = true
 	await get_tree().process_frame  # GameUI connects its signals one frame after it is ready
 	emit_signal("resources_changed", resources)

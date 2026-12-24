@@ -33,6 +33,8 @@ Status column (full re-audit 2026-12-16, refreshed 2026-12-20 for merged fixes; 
 | REQ-FLOW-11 | **New Game** asks for a map, on the start screen and after a win or loss *(D-065)*; each map comes with exactly one enemy faction. A save remembers its map *(D-051)*. | ✅ |
 | REQ-FLOW-13 | The difficulty (**Easy**, **Medium** or **Hard**) is picked with the map; a save remembers it, and older saves are Easy. The pause menu shows map and level *(D-067)*. | ✅ |
 | REQ-FLOW-14 | A **Tutorial** on the start screen teaches the basics in a real game, one step at a time. It can be skipped at any step *(D-068)*. | ✅ |
+| REQ-FLOW-15 | A **Campaign** on the start screen: a map of one island with 12 levels on a road, stars for won levels, and the lands not reached yet grey under clouds. Winning a level opens the next *(D-071)*. | 🟡 levels 1 to 4 |
+| REQ-FLOW-16 | Every campaign level has its own goal and three stars: win, the Town Center never below half health, no more than 2 champions lost. A star once won stays won; progress is kept on the phone *(D-071)*. | 🟡 levels 1 to 4 |
 | REQ-FLOW-12 | At launch the **Dilligent Studios** logo plays for about 3 seconds: an animated pickle that gives a thumbs up. A tap skips it. Then the start screen opens *(D-057)*. | ✅ |
 
 ## 3. Starting conditions

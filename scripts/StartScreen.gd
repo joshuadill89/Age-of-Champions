@@ -1,7 +1,7 @@
 extends Control
 ## Start screen (REQ-FLOW-10, D-014): the app opens here. New Game asks for a map (D-051), then starts a fresh game; Tutorial starts
 ## a guided first game (D-068);
-## Load Game opens a saved game (REQ-FLOW-09); Exit closes the app. Pause-menu Quit returns here.
+## Campaign opens the campaign map (D-071); Load Game opens a saved game (REQ-FLOW-09); Exit closes the app. Pause-menu Quit returns here.
 
 const GAME_SCENE := "res://scenes/Main.tscn"
 
@@ -9,11 +9,26 @@ func _ready():
 	add_to_group("start_screen")
 	Sound.start_music()
 	get_tree().paused = false  # coming back from a paused game must not leave the tree paused
-	$Center/VBox/MenuScroll/Buttons/NewGameButton.pressed.connect(_on_new_game_pressed)
-	$Center/VBox/MenuScroll/Buttons/TutorialButton.pressed.connect(_on_tutorial_pressed)
+	Campaign.leave()  # the next game is a normal one, unless the campaign map starts it
+	$Center/VBox/MenuScroll/Buttons/Play/CampaignButton.pressed.connect(_on_campaign_pressed)
+	$Center/VBox/MenuScroll/Buttons/Play/NewGameButton.pressed.connect(_on_new_game_pressed)
+	$Center/VBox/MenuScroll/Buttons/More/TutorialButton.pressed.connect(_on_tutorial_pressed)
 	$Center/VBox/NewHere.visible = not Tutorial.seen()
-	$Center/VBox/MenuScroll/Buttons/LoadButton.pressed.connect(_on_load_pressed)
-	$Center/VBox/MenuScroll/Buttons/ExitButton.pressed.connect(_on_exit_pressed)
+	$Center/VBox/MenuScroll/Buttons/More/LoadButton.pressed.connect(_on_load_pressed)
+	$Center/VBox/MenuScroll/Buttons/More/ExitButton.pressed.connect(_on_exit_pressed)
+	if Campaign.show_map:
+		Campaign.show_map = false
+		_on_campaign_pressed()
+
+## D-071: the campaign map; the menu is hidden behind it.
+func _on_campaign_pressed():
+	var map := CampaignMap.new()
+	$Center.visible = false
+	add_child(map)
+	map.closed.connect(func(): $Center.visible = true)
+	map.level_picked.connect(func(i: int, difficulty: String):
+		Campaign.begin(i, difficulty)
+		get_tree().change_scene_to_file(GAME_SCENE))
 
 func _on_new_game_pressed():
 	var picker := MapPicker.new()

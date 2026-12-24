@@ -344,6 +344,13 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-070: Arcane Might raises all magic damage (owner, 2026-12-23, in chat, [#293](https://github.com/joshuadill89/Age-of-Champions/issues/293))
 - **Decision:** Arcane Might's +50% also counts for magic burns and for the Warlock's Void Lord, not only for direct hits.
 
+### D-071: A campaign, "The Shattered Crown" (owner, 2026-12-24, in chat)
+- **Decision:** 12 levels in 7 lands on a campaign map that shows the player's progress. The owner approved the look of the map, the 12 levels and the rules below on 2026-12-24.
+- Levels: 1 Smoke over Greenwood (clear 2 goblin camps), 2 The Goblin King (destroy the Goblin Hall), 3 Night of the Dead (survive 6 zombie raids), 4 The Forsaken Crypt (destroy it), 5 Lost in the Snow (Frostborn: no town, lead 5 champions through the camps), 6 The Ice Keep (Frostborn: destroy it and beat the Frost Titan), 7 Captives of the Canyon (Minotaurs: free 3 champions, who join), 8 The Labyrinth Gate (destroy it), 9 Race to the Temple (Lizardfolk: destroy it within 20 minutes), 10 Rain of Ash (Dragons: survive 8 large raids), 11 The Dragon Lair (destroy it), 12 The Shadow Citadel (The Shadow: the final battle, raids of every enemy).
+- Stars: one for winning, one for the Town Center never below half health, one for losing no more than 2 champions. Levels 5 and 9 get star goals of their own.
+- Winning a level opens the next one; stars never block. Champions don't carry over. Easy, Medium or Hard is picked for every level, and later levels get harder by themselves. New Game stays as it is.
+- Built in steps: the map and levels 1 to 4 first. The two new enemies (Frostborn, The Shadow) need the owner's OK on their pictures before levels 5 to 12.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

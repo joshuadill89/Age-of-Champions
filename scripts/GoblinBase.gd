@@ -66,24 +66,23 @@ func _spawn_wave():
 		return
 
 	wave_number += 1
-	Sound.play("horn")  # a wave is on its way
-	var spawn_count: int = mini(3 + wave_number + Difficulty.data()["wave_extra"], Difficulty.data()["wave_max"])
+	var parent = spawn_layer if spawn_layer else get_parent()
+	if parent != null:
+		send_raid(parent, global_position, wave_number, _find_player_target())
 
-	# Find player's Town Center to set as march target
-	var march_target = _find_player_target()
+## Sends raid number `wave` from `from` to `march_target`. Also used by campaign levels without a base (D-071), which give the
+## map, so that every raider starts on free ground.
+static func send_raid(parent: Node, from: Vector2, wave: int, march_target: Node, mg = null) -> void:
+	Sound.play("horn")  # a wave is on its way
+	var spawn_count: int = mini(3 + wave + Difficulty.data()["wave_extra"], Difficulty.data()["wave_max"])
 
 	for i in range(spawn_count):
 		var e = Enemy.new()
-		e.enemy_type = Faction.raider(wave_number, i)  # the mix scales up over time
+		e.enemy_type = Faction.raider(wave, i)  # the mix scales up over time
 
 		var angle = (float(i) / float(spawn_count)) * TAU
 		var offset = Vector2(cos(angle), sin(angle)) * (60.0 + randf() * 40.0)
-		var spawn_pos = global_position + offset
-
-		var parent = spawn_layer if spawn_layer else get_parent()
-		if parent == null:
-			e.queue_free()
-			continue
+		var spawn_pos = GoblinOutpost.walkable_near(mg, from + offset)
 		parent.add_child(e)
 		e.global_position = spawn_pos
 		# Tell this enemy where to march
