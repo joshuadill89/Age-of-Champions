@@ -1053,7 +1053,7 @@ static func _rift_pulse(source_id: int, rift: Node2D, cm: Node, radius: float, a
 	for e in rift.get_tree().get_nodes_in_group("enemy_units"):
 		if is_instance_valid(e) and e.health > 0 and e.global_position.distance_to(rift.global_position) <= radius:
 			e.apply_slow(SHORT_SLOW, 1.2)
-			cm.resolve_tick(source, e, amount)
+			cm.resolve_tick(source, e, amount, true)  # also after the Warlock died (D-070)
 
 var armor_ignore: float = 0.0  # Piercing Shot, during its hit
 

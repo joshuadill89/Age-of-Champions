@@ -45,7 +45,7 @@ and the QA scenarios named `abilities_*` check their effects.
 | REQ-FLOW-06 | ✅ | `GameUI.gd:630`; QA `start_screen`, `save_load` (tap Pause / Resume) | — |
 | REQ-FLOW-07 | ✅ | Pause-menu Quit → start screen, start-screen Exit closes the app (`GameUI.gd:639`, `StartScreen.gd:22`); QA `start_screen` | — |
 | REQ-FLOW-08 | ✅ | `GameUI.gd:644`, `SaveGame.gd`; QA `save_load`, `save_load_raid`, `spell_save_load` | — |
-| REQ-FLOW-09 | ✅ | `StartScreen.gd:17`, `GameUI.gd:656`; QA `save_load` | — |
+| REQ-FLOW-09 | ✅ | `StartScreen.gd:17`, `GameUI.gd:656`; QA `save_load`, `huts_outlive_base` | — |
 | REQ-FLOW-10 | ✅ | `scenes/StartScreen.tscn`, `StartScreen.gd`; QA `start_screen` | — |
 
 ## 3. Starting conditions
@@ -105,7 +105,7 @@ and the QA scenarios named `abilities_*` check their effects.
 |---|---|---|---|
 | REQ-MIL-01 | ✅ | `Building.gd:404-450`, `GameUI.gd:370-442`; QA `champion_cap`, `building_upgrade` | — |
 | REQ-WIZ-01 | ✅ | `GameUI.gd:362` (Warlock at L2, D-008); QA `building_upgrade` | — |
-| REQ-WIZ-02 | ✅ | QA `spell_arcane_might`, `spell_arcane_might_burns` | — |
+| REQ-WIZ-02 | ✅ | QA `spell_arcane_might`, `spell_arcane_might_burns`, `spell_arcane_might_dead_caster` | — |
 | REQ-WIZ-03 | ✅ | QA `spell_mana_surge`, `spells_unlock` | — |
 | REQ-ARCH-01 | ✅ | `GameUI.gd:362` | No QA check that trains an Archer |
 | REQ-ARCH-02 | ✅ | QA `spell_far_sight` | — |
