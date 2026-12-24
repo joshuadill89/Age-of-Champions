@@ -4412,10 +4412,11 @@ func _spot_clear_of_enemies(near: Vector2, min_d: float, max_d: float, clear: fl
 func scenario_defensive_tank_guard():
 	## #201 (D-020 follow-up, REQ-STANCE-DEF): a Tank-Role champion on Defensive attacks an
 	## enemy that is attacking a player champion, villager or building within 300 px of it.
-	## (The Tank must target the goblin: the Town Center arrows also hit goblins near it.)
+	## The Town Center shoots no arrows here: they hurt the goblin, and make it turn from the ally to the Town Center.
 	## It leaves alone an enemy attacking something farther away, and an idle enemy.
 	## Other Roles on Defensive don't guard allies.
 	var tc := town_center()
+	tc.set_process(false)
 	var spot := walkable_spot(tc.global_position, 200, 450)
 	var dir: Vector2 = (spot - tc.global_position).normalized()
 	var side: Vector2 = dir.orthogonal()
@@ -4511,6 +4512,7 @@ func scenario_defensive_tank_guard():
 		if is_instance_valid(n):
 			n.queue_free()
 	await frames(5)
+	tc.set_process(true)
 
 func scenario_defensive_arrows():
 	var tc := town_center()
