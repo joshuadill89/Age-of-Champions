@@ -1531,6 +1531,10 @@ func scenario_auto_garrison():
 	main.get_units_layer().add_child(b)
 	a.global_position = walkable_spot(tc.global_position, 90, 140)
 	b.global_position = walkable_spot(tc.global_position, 190, 240)
+	for v in get_tree().get_nodes_in_group("villagers"):  # #233: nobody else may take the last place
+		if v != a and v != b and not fillers.has(v):
+			v.global_position = walkable_spot(tc.global_position, 500, 900)
+			v.set_process(false)
 	await frames(2)
 	_qa_hit_tc(tc)
 	await frames(2)
@@ -3303,13 +3307,15 @@ func scenario_repair():
 		await wait(0.5)
 		var ha0: float = a.health
 		var hb0: float = b.health
+		var t0: float = gm.game_time
 		await wait(2.0)
+		var took: float = gm.game_time - t0  # #154: the wait ends on a frame, so at low fps it lasts longer than 2 s
 		var da: float = a.health - ha0
 		var db: float = b.health - hb0
 		var ratio: float = db / da if da > 0.0 else 0.0
 		check(da > 0.0 and ratio > 1.6 and ratio < 2.4, "REQ-BLD-03",
 			"D-029: 2 villagers repair ~2x as fast as 1 (+%.1f vs +%.1f HP in 2 s, ratio %.2f)" % [da, db, ratio])
-		var rate: float = da / 2.0
+		var rate: float = da / took
 		check(rate > float(v.build_rate) * 0.8 and rate < float(v.build_rate) * 1.2, "REQ-VIL-03",
 			"D-029: one villager repairs at the construction rate (%.1f HP/s, construction %.1f HP/s)" % [rate, float(v.build_rate)])
 	for u in [v, v2, v3]:
@@ -3666,6 +3672,7 @@ func scenario_building_upgrade():
 	check(ub != null and not ub.disabled, "REQ-BLD-04", "Lumber Mill Upgrade enabled at TC L2")
 	var wood0: int = gm.resources["wood"]
 	await tap_button("Upgrade Lv")
+	var ordered: float = gm.game_time
 	check(gm.resources["wood"] == wood0 - 60, "REQ-BLD-05", "Lumber Mill L2 costs 60 wood (2x 30): %d -> %d" % [wood0, gm.resources["wood"]])
 	await frames(4)
 	check(find_button("Upgrade Lv") == null, "REQ-BLD-06", "No Upgrade button while an upgrade runs")
@@ -3677,7 +3684,7 @@ func scenario_building_upgrade():
 	if pb:
 		check(pb.value > 0.0 and pb.value < pb.max_value, "REQ-BLD-06", "Progress bar is filling (%.1f/%.1f)" % [pb.value, pb.max_value])
 	await snap("upgrade_progress")
-	await wait(13.0)
+	await wait_game_since(ordered, 25.0)  # #243: the taps and the screenshot take game time too
 	check(mill.level == 1, "REQ-BLD-06", "Lumber Mill still L1 at ~25 s")
 	await wait_until(func(): return mill.level == 2, 8.0)
 	check(mill.level == 2, "REQ-BLD-06", "Lumber Mill L2 after ~30 s, no villagers")
@@ -3723,6 +3730,8 @@ func _check_fresh_game(where: String):
 	var r: Dictionary = gm.get_resources()
 	check(get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "%s: exactly one Town Center" % where)
 	check(r["food"] == 20 and r["wood"] == 20 and r["gold"] == 20 and r["stone"] == 20, "REQ-START-03", "%s: 20 of each resource (got %s)" % [where, r])
+	var shown := ui.get_node("ResourceBar/HBoxContainer").get_children().map(func(l): return l.text if l is Label else "")
+	check(["Food: 20", "Wood: 20", "Gold: 20", "Stone: 20"].all(func(t): return shown.has(t)), "REQ-START-03", "%s: the resource bar shows them (%s)" % [where, shown])
 	check(_count_in(main, "villagers") == 2 and get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "%s: 2 villagers, no leftover units" % where)
 	# The only goblins are the new game's base garrison: 8 guards + the boss (D-024), and the outposts' guards (#224).
 	var en := get_tree().get_nodes_in_group("enemy_units")
@@ -3944,13 +3953,22 @@ func scenario_fog_of_war():
 	var ok := await wait_until(func(): return fog.is_visible_at(p), 60.0)
 	if not check(ok, "REQ-FLOW-03", "a villager sent into the black area reveals it (villager %d px away)" % int(v.global_position.distance_to(p))):
 		return
-	ok = await wait_until(func(): return fog.is_visible_at(g.global_position), 30.0)
+	# #274: hold the villager where it sees the goblin; while it walks, the goblin can be at the very edge of its vision.
+	for i in 8:
+		v.set_process(true)
+		ok = await wait_until(func(): return fog.is_visible_at(g.global_position), 30.0)
+		v.set_process(false)
+		await wait(0.5)
+		ok = ok and fog.is_visible_at(g.global_position)
+		if ok:
+			break
 	if not check(ok, "REQ-FLOW-03", "the goblin's tile is revealed as the villager arrives (villager %d px from it)" % int(v.global_position.distance_to(g.global_position))):
 		return
 	camera.position = p
 	await frames(3)
 	await snap("fog_explored_in_vision")
 	check(g.is_visible_in_tree(), "REQ-FLOW-04", "an enemy inside a unit's vision is shown")
+	v.set_process(true)
 	# Walk away: the spot must stay explored (terrain remembered) but no longer be in vision.
 	if not gm.get_selected_units().has(v):
 		await tap_world(v.global_position)
@@ -5740,7 +5758,7 @@ func scenario_fog_map_edge():
 		for d in w / 2 - 4:  # the walkable outer tile nearest the middle of the edge
 			for s in [d, -d]:
 				var q: Vector2i = sides[side][0] + sides[side][1] * s
-				if t.x < 0 and mg.is_walkable(q):
+				if t.x < 0 and mg.is_walkable(q) and not _qa_scenery_in_front(mg.tile_to_world(q)):
 					t = q
 		if not check(t.x >= 0, "REQ-FLOW-04", "found a walkable tile on the %s edge" % side):
 			continue
@@ -5771,6 +5789,12 @@ func scenario_fog_map_edge():
 				darkest = minf(darkest, img.get_pixelv(Vector2i(s)).v)
 		probe.free()
 		check(darkest > 0.97, "REQ-FLOW-04", "a unit in view on the %s edge is at full brightness (darkest part %d%%)" % [side, roundi(darkest * 100)])
+
+## #284: something tall (a tree, a rock) stands just in front of `at` and would cover a unit there.
+func _qa_scenery_in_front(at: Vector2) -> bool:
+	return get_tree().get_nodes_in_group("resource_nodes").any(func(n):
+		var d: Vector2 = n.global_position - at
+		return absf(d.x) < 70.0 and d.y > -4.0 and d.y < 130.0)
 
 func scenario_fog_gold_mine():
 	## #82, REQ-FLOW-04: explored areas with no player unit in vision are grayed (terrain visible). A gold mine on
@@ -7353,6 +7377,7 @@ func scenario_attack_animation():
 	## #178 (REQ-CMB-05): a champion's base attack plays ONE swing per attack, at the sprite sheet's own speed
 	## (sped up only when a whole swing would not fit before the next attack). The Knight used to restart its
 	## swing every frame, and other classes looped the swing regardless of the attack rate.
+	Engine.time_scale = minf(Engine.time_scale, 2.0)  # #212: more frames per swing on a slow machine
 	var tc := town_center()
 	const C = Champion.ChampionClass
 	var classes := [C.KNIGHT, C.PALADIN, C.ROGUE, C.TREANT, C.ARCHER, C.MAGE, C.PRIEST, C.WARLOCK]
@@ -7400,7 +7425,7 @@ func scenario_attack_animation():
 		# Between swings the champion stands ready instead of looping the attack.
 		if swings.size() >= 2:
 			var gaps: float = (swings[-1]["t"] - swings[0]["t"]) / float(swings.size() - 1)
-			check(gaps >= 0.9 * interval and gaps <= interval + 0.25, "REQ-CMB-05",  # + a frame of timer overshoot at low fps
+			check(gaps >= 0.9 * interval and gaps <= interval + maxf(0.25, 1.5 * dur / total_frames), "REQ-CMB-05",  # a swing starts on a frame (#212)
 				"%s swings are spaced by its attack interval (mean %.2f s, interval %.2f s; swinging %d/%d frames)" % [cname, gaps, interval, swinging_frames, total_frames])
 		c.sprite_view.swing_started.disconnect(on_swing)
 		c.queue_free()
@@ -7412,6 +7437,7 @@ func scenario_goblin_attack_animation():
 	## #192 (REQ-CMB-05): a goblin's attack plays ONE swing per attack at the sheet's own speed (sped up only when
 	## a whole swing would not fit before the next attack), with the idle pose between swings. Goblins used to
 	## restart their swing every frame, like champions before #178. Covers every goblin type and the boss.
+	Engine.time_scale = minf(Engine.time_scale, 2.0)  # #212: more frames per swing on a slow machine
 	var tc := town_center()
 	const E = Enemy.EnemyType
 	var types := [E.GOBLIN, E.GOBLIN_WARRIOR, E.GOBLIN_SHAMAN, E.GOBLIN_BOSS]
@@ -7481,7 +7507,7 @@ func scenario_goblin_attack_animation():
 			"%s does not restart its swing mid-swing and stands idle between swings (%d restarts; swinging %d, idle %d of %d frames)" % [gname, restarts, swinging_frames, idle_frames, total_frames])
 		if swings.size() >= 2:
 			var gaps: float = (swings[-1]["t"] - swings[0]["t"]) / float(swings.size() - 1)
-			check(gaps >= 0.9 * interval and gaps <= interval + 0.25, "REQ-CMB-05",  # + a frame of timer overshoot at low fps
+			check(gaps >= 0.9 * interval and gaps <= interval + maxf(0.25, 1.5 * dur / total_frames), "REQ-CMB-05",  # a swing starts on a frame (#212)
 				"%s swings are spaced by its attack interval (mean %.2f s, interval %.2f s)" % [gname, gaps, interval])
 		g.sprite_view.swing_started.disconnect(on_swing)
 		g.queue_free()
@@ -7495,8 +7521,18 @@ func long_press_drag(from: Vector2, to: Vector2, hold_s := 0.6, steps := 8):
 	settle_camera()
 	touch(from, true)
 	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < int(hold_s * 1000.0):
-		await frames(1)
+	var shown_after := -1.0  # seconds from the moment the game registered the touch until the box showed
+	var slowest := 0.0       # longest frame meanwhile
+	var last := t0
+	while Time.get_ticks_msec() - t0 < int(hold_s * 1000.0) or (not ui.selection_box.visible and Time.get_ticks_msec() - t0 < 2000):
+		await frames(1)  # #244: on a slow machine the game may register the touch a frame or two late
+		slowest = maxf(slowest, (Time.get_ticks_msec() - last) / 1000.0)
+		last = Time.get_ticks_msec()
+		if shown_after < 0.0 and ui.selection_box.visible:
+			shown_after = last / 1000.0 - main.touch_start_time
+	if shown_after >= 0.0:
+		check(shown_after >= 0.39 and shown_after <= 0.4 + 3.0 * slowest + 0.05, "D-045",
+			"the box shows ~0.4 s after the touch (%.2f s, slowest frame %.2f s)" % [shown_after, slowest])
 	var armed: bool = ui.selection_box.visible
 	var prev := from
 	for i in range(1, steps + 1):

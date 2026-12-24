@@ -7,13 +7,13 @@ were logged. Separately, each champion fought or healed for 5 seconds with all c
 casts. Both ran on seeds 1 and 7. The code (`Champion._use_ability`, `_pick_damage_ability`, `_pick_heal_ability`) explains the
 results. Amounts of damage and healing are not judged: the design doc doesn't set them.
 
-The gaps are being fixed in three releases (#275, D-064): first the ten that did nothing, then healer and tank abilities, then
+The gaps were fixed in three releases (#275, D-064): first the ten that did nothing, then healer and tank abilities, then
 damage abilities. The table shows the current state.
 
 | Result | Abilities |
 |---|---|
-| ✅ matches | 69 |
-| 🟡 partly: something the spec asks for is missing or different | 1 |
+| ✅ matches | 70 |
+| 🟡 partly: something the spec asks for is missing or different | 0 (was 50) |
 | ❌ cast, but has no effect | 0 (was 4) |
 | ❌ never cast | 0 (was 6) |
 
@@ -23,7 +23,7 @@ damage abilities. The table shows the current state.
 | REQ-ABL-MAGE-DPS-L3 | Protective Shield | ✅ matches | Fixed in release 3 (D-064). |
 | REQ-ABL-MAGE-DPS-L5 | Fireballs | ✅ matches | Fixed in release 3 (D-064). |
 | REQ-ABL-MAGE-DPS-L7 | Icy Wind | ✅ matches | Fixed in release 3 (D-064). |
-| REQ-ABL-MAGE-DPS-L10 | Lightning Storm | 🟡 partly | Cast by itself where it hits the most enemies in reach; the player can't choose the place yet (owner decision). |
+| REQ-ABL-MAGE-DPS-L10 | Lightning Storm | ✅ matches | Fixed in release 3 (D-064). It aims itself instead of being aimed by the player (owner decision). |
 | REQ-ABL-KNIGHT-TANK-L1 | Iron Gaze | ✅ matches | Fixed in release 1 (D-064). |
 | REQ-ABL-KNIGHT-TANK-L3 | Kinetic Redirection | ✅ matches | Fixed in release 2 (D-064). |
 | REQ-ABL-KNIGHT-TANK-L5 | Pummel | ✅ matches | Fixed in release 2 (D-064). |

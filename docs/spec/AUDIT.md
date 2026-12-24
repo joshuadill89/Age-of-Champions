@@ -25,8 +25,8 @@ What's left to build, in short:
 | How close the 2 starter forests must be | REQ-RES-04 | #138 (needs-decision) |
 
 Abilities ([`ABILITIES.md`](ABILITIES.md)) have no status column, so they are outside this table. All 70 abilities
-exist by name in `scripts/Ability.gd`, and the AI casts them, but no QA scenario checks their effects yet.
-One clear gap turned up while auditing REQ-CMB-08 (#133).
+exist by name in `scripts/Ability.gd`. Since 2026-12-23 they have their own audit, [`ABILITY_AUDIT.md`](ABILITY_AUDIT.md),
+and the QA scenarios named `abilities_*` check their effects.
 
 ## 1. Concept
 | REQ | Status | Evidence | Missing |

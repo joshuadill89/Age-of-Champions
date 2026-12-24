@@ -92,6 +92,8 @@ func _ready():
 		game_manager.unit_selected.connect(_on_unit_selected)
 		game_manager.unit_deselected.connect(_on_unit_deselected)
 		game_manager.game_over.connect(_on_game_over)
+		_on_resources_changed(game_manager.get_resources())  # the first signal came before this screen listened
+		_on_population_changed(game_manager.population, game_manager.population_cap)
 		_create_spell_ui()
 	if Tutorial.requested:
 		Tutorial.requested = false

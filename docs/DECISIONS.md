@@ -308,7 +308,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
   - Halo of Serenity pushes enemies within 200 px away by 60 px.
   - Gift of the Seed waits up to 30 s for the champion to drop below half health.
   - Soothing Pollen now heals its old amount (10, plus 6% per level) every second for 6 s, and Earth's Respiration its old amount in each of 4 pulses.
-- **Release 3:** the 34 damage abilities that partly worked. Open: whether the player aims Lightning Storm; until then it lands where it hits the most enemies in reach.
+- **Release 3:** the 34 damage abilities that partly worked. Lightning Storm keeps aiming itself: it lands where it hits the most enemies in reach (owner, 2026-12-23, in chat). The player does not aim it.
 - **Release 3, not specified by the owner, starting values to tune** (damage at level 1, plus 6% per level):
   - Area attacks also damage the building they are used on; before, most did nothing to buildings. Solar Brand, Shadow Rift, Barbed Arrow, Dark Matter, Paralytic Toxin and Haunting Terror are kept for enemy units.
   - Mage: Protective Shield lasts 8 s. Icy Wind reaches 150 px in a quarter circle and slows by 40% for 3 s.
@@ -325,6 +325,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-066: Short tunes fade out when the background music starts (owner, 2026-12-23, in chat, [#280](https://github.com/joshuadill89/Age-of-Champions/issues/280))
 - **Decision:** the studio logo's jingle and the victory and defeat music fade out (0.4 s) when the background track starts, instead of playing over it.
+
+### D-067: Three difficulty levels (owner, 2026-12-23, in chat)
+- **Decision:** Easy, Medium and Hard. **Easy is the enemy exactly as it was before there were levels.** The other numbers are in [`spec/NUMBERS.md`](spec/NUMBERS.md) and need the owner's OK before they are merged.
+- The level is picked with the map, for every new game. A save keeps its level; saves from before the levels are Easy.
+- Only the enemy changes: health and damage of all enemies (rats and outposts too), health of enemy buildings, when raids come and how big they are, and the guards at the base. The player's units, prices, XP and loot are the same on every level.
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
