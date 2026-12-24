@@ -9865,7 +9865,7 @@ func scenario_difficulty_levels():
 		and grunt.kill_xp_value == 25.0, "D-067", "Hard: a goblin has %.0f health and hits for %.0f, same XP" % [grunt.max_health, grunt.base_attack_damage])
 	var hut = get_tree().get_nodes_in_group("goblin_huts")[0]
 	check(is_equal_approx(hut.max_health, 250.0 * hard["health"]), "D-067", "Hard: a hut has %.0f health" % hut.max_health)
-	check(_qa_wave_sizes(base) == [6, 7, 8, 9, 10, 11, 12], "D-067", "Hard: waves of 6 to 12")
+	check(_qa_wave_sizes(base) == [7, 8, 9, 10, 11, 12, 13], "D-067", "Hard: 3 more raiders in every wave")
 	base.wave_timer = 0.01
 	await wait_until(func(): return base.wave_timer > 1.0, 5.0)
 	check(base.wave_timer <= hard["wave_every"] and base.wave_timer > hard["wave_every"] - 5.0, "D-067", "Hard: the next wave comes %.0f s later" % base.wave_timer)
