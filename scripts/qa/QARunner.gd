@@ -11227,7 +11227,7 @@ func scenario_campaign_map() -> void:
 	map = await _qa_open_campaign()
 	await _qa_tap_level(map, 4)
 	check(map.won == 4 and map._scroll_level == 4 and find_button("Play") != null, "D-071", "level 5 is next")
-	check(Campaign.goals(4)[1] == "Win within 12 minutes" and Campaign.goals(8)[2] == "Win within 15 minutes", "D-071", "a squad and a race have a star for speed")
+	check(Campaign.goals(4)[1] == "Win within 8 minutes" and Campaign.goals(8)[2] == "Win within 15 minutes", "D-071", "a squad and a race have a star for speed")
 	await snap("campaign_level5_scroll")
 	_qa_campaign_progress([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
 	map = await _qa_open_campaign()
@@ -11409,8 +11409,8 @@ func scenario_campaign_squad() -> void:
 		return
 	SaveGame.remove(sname)
 	check(get_tree().get_nodes_in_group("champions").size() == 5 and get_tree().get_nodes_in_group("goblin_outposts").size() == 4 and gm.campaign_level != null, "D-071", "the save keeps the squad and the camps")
-	gm.game_time = 800.0
-	check(gm.campaign_level.star_bits() == 5, "D-071", "after 12 minutes the star for speed is gone")
+	gm.game_time = 500.0
+	check(gm.campaign_level.star_bits() == 5, "D-071", "after 8 minutes the star for speed is gone")
 	for c in get_tree().get_nodes_in_group("champions"):
 		c.die()
 	check(await wait_until(func(): return gm.game_lost, 5.0), "D-071", "lost when all champions have fallen")
@@ -11511,7 +11511,7 @@ func scenario_campaign_final() -> void:
 	gm.fog_of_war.reveal_starting_area(base.global_position, 8)
 	main.get_camera().position = base.global_position
 	main.get_camera().reset_smoothing()
-	var scout = _qa_champion(base.global_position + Vector2(0, 230))
+	var scout = _qa_champion(gm.exit_spot(base.global_position, Vector2(60, 150)))
 	scout.set_process(false)
 	await wait(0.5)
 	await snap("campaign_citadel")
@@ -11545,7 +11545,7 @@ func scenario_campaign_late_levels() -> void:
 			gm.fog_of_war.reveal_starting_area(base.global_position, 8)
 			main.get_camera().position = base.global_position
 			main.get_camera().reset_smoothing()
-			var scout = _qa_champion(base.global_position + Vector2(0, 230))
+			var scout = _qa_champion(gm.exit_spot(base.global_position, Vector2(60, 150)))
 			scout.set_process(false)
 			await wait(0.5)
 			await snap("campaign_ice_keep")

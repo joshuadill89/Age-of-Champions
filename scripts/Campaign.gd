@@ -33,7 +33,7 @@ const LEVELS := [
 	{"name": "Lost in the Snow", "land": 2, "enemy": "Frostborn", "pos": Vector2(400, 285),
 		"faction": "frostborn", "goal": "camps", "camps": 4, "seed": 1505, "win": "Clear all 4 Frostborn camps",
 		"squad": [Champion.ChampionClass.KNIGHT, Champion.ChampionClass.PRIEST, Champion.ChampionClass.ARCHER, Champion.ChampionClass.MAGE, Champion.ChampionClass.ROGUE],
-		"camp_guards": 2, "par": 720.0,
+		"camp_guards": 2, "par": 480.0,
 		"story": "A blizzard cut you off from your town. Lead your five champions through the snow. There is no help here."},
 	{"name": "The Ice Keep", "land": 2, "enemy": "Frostborn", "pos": Vector2(538, 196),
 		"faction": "frostborn", "goal": "base", "camps": 3, "seed": 1606, "win": "Destroy the Ice Keep and the Frost Titan",

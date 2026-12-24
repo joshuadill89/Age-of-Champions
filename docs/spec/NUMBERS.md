@@ -78,7 +78,7 @@ A level uses the numbers of the picked difficulty, times these. Camps are the ou
 | 11 The Dragon Lair | destroy the base | 3 | as in a normal game | ×1.2 | ×1.2 |
 | 12 The Shadow Citadel | destroy the base | 3 | as in a normal game; each raid comes from the next of the seven enemies | ×1.25 | ×1.25 |
 
-Stars for speed: level 5 within 12 minutes (instead of the Town Center star), level 9 within 15 minutes (instead of the champions star).
+Stars for speed: level 5 within 8 minutes (instead of the Town Center star), level 9 within 15 minutes (instead of the champions star).
 
 The last raid of levels 3 and 10 also counts as survived after 2 minutes, even if a raider is still alive somewhere.
 
