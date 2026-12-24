@@ -32,6 +32,7 @@ Status column (full re-audit 2026-12-16, refreshed 2026-12-20 for merged fixes; 
 | REQ-FLOW-10 | A start screen exists (implied by REQ-FLOW-09) with its own Exit. Pause-menu **Quit** returns to it; until it exists Quit closes the app *(D-014)*. | ✅ |
 | REQ-FLOW-11 | **New Game** asks for a map, on the start screen and after a win or loss *(D-065)*; each map comes with exactly one enemy faction. A save remembers its map *(D-051)*. | ✅ |
 | REQ-FLOW-13 | The difficulty (**Easy**, **Medium** or **Hard**) is picked with the map; a save remembers it, and older saves are Easy. The pause menu shows map and level *(D-067)*. | ✅ |
+| REQ-FLOW-14 | A **Tutorial** on the start screen teaches the basics in a real game, one step at a time. It can be skipped at any step *(D-068)*. | ✅ |
 | REQ-FLOW-12 | At launch the **Dilligent Studios** logo plays for about 3 seconds: an animated pickle that gives a thumbs up. A tap skips it. Then the start screen opens *(D-057)*. | ✅ |
 
 ## 3. Starting conditions
