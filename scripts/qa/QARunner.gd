@@ -10587,6 +10587,12 @@ func scenario_ability_side_effects():
 	f.apply_slow(Champion.SHORT_SLOW, 1.2)  # what each second in a Shadow Rift does (Champion._rift_pulse)
 	var slowed: float = lasts.call(func(): return f.slow_mult < 1.0)
 	check(absf(slowed - 4.0) < 0.25, "REQ-ABL-ARCHER-DPS-L5", "a Shadow Rift doesn't cut Volley of Thorns' 4 s slow short (%.1f s)" % slowed)
+	f.apply_slow(0.3, 3.0)  # Sapping Thorns, then a stronger but shorter slow: the 30% goes on after it
+	f.apply_slow(Champion.SHORT_SLOW, 1.2)
+	var strong: float = lasts.call(func(): return f.slow_mult <= 0.601)
+	var weak: float = lasts.call(func(): return absf(f.slow_mult - 0.7) < 0.001)
+	check(absf(strong - 1.2) < 0.25 and absf(strong + weak - 3.0) < 0.25 and f.slow_mult == 1.0, "REQ-ABL-TREANT-TANK-L5",
+		"a stronger, shorter slow comes first and the 30%% slow then runs out its 3 s (40%% for %.1f s, 30%% for %.1f s)" % [strong, weak])
 	td._use_ability(_qa_ability(td, "timber_fall"), f)
 	p._use_ability(_qa_ability(p, "hammer_of_dawn"), f)
 	var stunned: float = lasts.call(func(): return f.is_stunned)
@@ -10642,11 +10648,11 @@ func scenario_haunting_terror_flee():
 		e.global_position = at
 		e.max_health = 1.0e6; e.health = 1.0e6
 		w._use_ability(_qa_ability(w, "haunting_terror"), e)
-		await wait_game(2.0)
+		await wait_game(3.8)
 		ran.append(int(e.global_position.distance_to(at)))
 		await _qa_done([w, e], 1)
 	Engine.time_scale = speed
-	check(ran.all(func(d): return d >= 60), "REQ-ABL-WARLOCK-DPS-L7", "a frightened goblin keeps running over open ground (px in 2 s, with the Warlock below and on 3 sides above: %s; it walks about 105)" % [ran])
+	check(ran.all(func(d): return d >= 150), "REQ-ABL-WARLOCK-DPS-L7", "a frightened goblin keeps running over open ground (px in 3.8 s, with the Warlock below and on 3 sides above: %s; it walks about 200)" % [ran])
 
 ## An ability's cooldown (docs/spec/ABILITIES.md) keeps running through a Role change and a load.
 func scenario_ability_cooldowns_kept():
