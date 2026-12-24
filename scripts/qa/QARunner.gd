@@ -9909,6 +9909,9 @@ func scenario_tutorial():
 		return
 	await frames(6)
 	await snap("tutorial_tree")
+	var tree_at: Vector2 = t._screen_point(t._nearest_tree())
+	var in_view: Array = get_tree().get_nodes_in_group("resource_nodes").filter(func(n): return n.get("resource_type") == ResourceNode.Type.TREE and not n.is_animal and not n.is_chopped and gm.fog_of_war.is_visible_at(n.global_position) and Rect2(400, 240, 820, 420).has_point(t._screen_point(n)))
+	check(in_view.is_empty() or Rect2(370, 215, 900, 480).has_point(tree_at), "D-068", "the arrow points at a tree in plain view (%s, %d to choose from)" % [tree_at.round(), in_view.size()])
 	await tap_world(t._nearest_tree().global_position)
 	if not await _qa_step(t, 3):
 		return

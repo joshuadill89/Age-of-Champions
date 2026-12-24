@@ -266,7 +266,11 @@ func _show_champion() -> void:
 		c.global_position = spot
 
 func _nearest_tree() -> Node:
-	return _closest(_all("resource_nodes").filter(func(n): return n.get("resource_type") == ResourceNode.Type.TREE and not n.is_animal and not n.is_chopped))
+	var trees := _all("resource_nodes").filter(func(n): return n.get("resource_type") == ResourceNode.Type.TREE and not n.is_animal and not n.is_chopped)
+	# One in plain view, right of the panels and below the scroll, if there is one.
+	var view := Rect2(Vector2(380, PANEL_TOP + 170.0), size - Vector2(420, PANEL_TOP + 210.0))
+	var seen := trees.filter(func(n): return view.has_point(_screen_point(n)) and gm.fog_of_war.is_visible_at(n.global_position))
+	return _closest(trees if seen.is_empty() else seen)
 
 func _closest(list: Array) -> Node:
 	var tc := _town_center()
