@@ -6,6 +6,7 @@ class_name CampaignLevel
 const CHECK_EVERY := 0.25
 const ENTRY_DISTANCE := 1200.0    # raids come from about this far, east and west in turn
 const LAST_RAID_TIME := 120.0     # the last raid counts as survived after this long, even if a raider got lost somewhere
+const MESSAGE_TOP := 112.0        # messages just under the goal scroll
 
 var gm: Node = null
 var spec: Dictionary
@@ -191,6 +192,9 @@ func _build_scroll() -> void:
 	p.custom_minimum_size = Vector2(250, 0)
 	ui.add_child(p)
 	ui.move_child(p, 0)  # under every other panel
+	if ui.resource_msg_panel:  # messages below the scroll, not over it
+		ui.resource_msg_panel.offset_top = MESSAGE_TOP
+		ui.resource_msg_panel.offset_bottom = MESSAGE_TOP
 	_label = Label.new()
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -306,10 +306,14 @@ var _spot := Vector2.INF
 func _build_target(type: int, text: String):
 	var bm = gm.build_manager
 	if bm.is_in_build_mode and bm.pending_building_type == type:
-		if not _spot.is_finite() or not bm._can_place_at(_spot):
+		if not _spot.is_finite() or not bm._can_place_at(_spot) or _taken(_spot):
 			_spot = _free_spot(bm)
 		return _spot if _spot.is_finite() else null
 	return _button_or(text, _nearest("villagers"))
+
+## Has a unit stopped at `p` since the spot was chosen? One that only walks past doesn't count, or the arrow would jump about.
+func _taken(p: Vector2) -> bool:
+	return _all("player_units").any(func(u): return u.waypoints.is_empty() and u.global_position.distance_to(p) <= 40.0)
 
 ## Free, visible ground with nobody on it, so the arrow doesn't seem to point at a unit; if possible not close to another
 ## building or behind the Town Center, so they don't hide each other.

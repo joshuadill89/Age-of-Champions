@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "dead_caster_armor", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "campaign_map", "campaign_camps", "campaign_survive", "campaign_base", "campaign_squad", "campaign_rescue", "campaign_race", "campaign_final", "campaign_late_levels", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "dead_caster_armor", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "campaign_map", "campaign_camps", "campaign_survive", "campaign_base", "campaign_squad", "campaign_rescue", "campaign_race", "campaign_final", "campaign_late_levels", "tap_building_behind_tree", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -339,7 +339,7 @@ func tap_world(world: Vector2):
 	await tap_screen(world_to_screen(world))
 
 ## Taps a building where the building gets the tap: on its picture, clear of every unit standing in front of it (those win
-## the tap, D-053) and of buildings drawn over it. Its middle if that is clear, else the clearest spot found. Units hold still
+## the tap, D-053) and of buildings, trees and deposits drawn over it. Its middle if that is clear, else the clearest spot found. Units hold still
 ## from choosing the spot until the tap has landed: at 13 fps and 4x speed one walks 40 px in between (#263).
 func tap_building(b: Node2D):
 	var held := (get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("enemy_units")).filter(func(u): return u.is_processing())
@@ -357,6 +357,9 @@ func _building_tap_point(b: Node2D) -> Vector2:
 		var q: Vector2 = b.global_position + off
 		if gm._get_building_at(q) != b:
 			continue
+		if get_tree().get_nodes_in_group("resource_nodes").any(func(n): return is_instance_valid(n) and n.global_position.y > b.global_position.y \
+				and n.global_position.distance_to(q) < 200.0 and gm._on_resource_picture(n, q)):
+			continue  # with a villager selected, a tree or deposit in front takes the tap (D-053, #321)
 		var clear := INF
 		for u in get_tree().get_nodes_in_group("player_units") + get_tree().get_nodes_in_group("enemy_units"):
 			if u.visible and u.global_position.y >= b.global_position.y:
@@ -10187,7 +10190,7 @@ func scenario_tutorial():
 		check(await tap_button(row[1]), "D-068", "tap %s" % row[1])
 		await frames(5)
 		check(t._spot.is_finite() and gm.build_manager._can_place_at(t._spot), "D-068", "the arrow shows free ground for the %s" % row[1])
-		check(get_tree().get_nodes_in_group("player_units").all(func(u): return u.global_position.distance_to(t._spot) > 40.0), "D-068", "with nobody on it")
+		check(get_tree().get_nodes_in_group("player_units").all(func(u): return not u.waypoints.is_empty() or u.global_position.distance_to(t._spot) > 40.0), "D-068", "with nobody standing on it")
 		camera.position = town_center().global_position
 		await frames(20)
 		await snap("tutorial_place_" + row[1].to_lower())
@@ -10198,8 +10201,13 @@ func scenario_tutorial():
 		if not await _qa_step(t, row[2] + 1, 120.0):
 			return
 		Engine.time_scale = 1.0
-	await tap_building(t._building(Building.BuildingType.BARRACKS))
-	check(await tap_button("Train Knight"), "D-068", "tap Train Knight")
+	var barracks = t._building(Building.BuildingType.BARRACKS)
+	var tap_at := _building_tap_point(barracks)
+	await tap_building(barracks)
+	if not check(await tap_button("Train Knight"), "D-068", "tap Train Knight (tapped %s on screen, barracks at %s, now selected: %s, units near: %s)" % [
+			(get_viewport().get_canvas_transform() * tap_at).round(), barracks.global_position.round(), gm.get_selected_units().map(func(u): return u.name),
+			get_tree().get_nodes_in_group("player_units").filter(func(u): return u.global_position.distance_to(barracks.global_position) < 120.0).map(func(u): return "%s %s" % [u.name, (u.global_position - barracks.global_position).round()])]):
+		await snap("tutorial_no_train_button")
 	if not await _qa_step(t, 11):
 		return
 	Engine.time_scale = speed
@@ -11265,6 +11273,12 @@ func scenario_campaign_camps() -> void:
 		for h in camps[i].alive_huts():
 			h.take_damage(99999.0, null)
 		await wait(0.6)
+		if i == 0:
+			await frames(3)
+			var scroll: Control = ui.find_child("GoalScroll", true, false)
+			check(ui.resource_msg_panel.visible and not ui.resource_msg_panel.get_global_rect().intersects(scroll.get_global_rect()), "D-071",
+				"the message about the loot leaves the goal scroll free (%s, %s)" % [ui.resource_msg_panel.get_global_rect(), scroll.get_global_rect()])
+			await snap("campaign_loot_message")
 		check(gm.game_won == (i == 1), "D-071", "%d of 2 camps cleared: %s" % [i + 1, "won" if gm.game_won else "goes on"])
 	await frames(5)
 	check(ui.game_over_screen.visible and Campaign.stars(0) == 3 and find_button("New Game") == null, "D-071", "victory with two stars, kept")
@@ -11565,3 +11579,25 @@ func scenario_campaign_late_levels() -> void:
 	await wait_until(func(): return lv.raids_sent == 1, 5.0)
 	check(lv.raiders().size() == 5, "D-071", "one more raider in every raid (%d)" % lv.raiders().size())
 	_qa_campaign_end()
+
+func scenario_tap_building_behind_tree() -> void:
+	## #321: a tree in front of a building takes the taps on it when a villager is selected (D-053), but the rest of the building
+	## can still be tapped, and tap_building() finds such a spot.
+	Engine.time_scale = 1.0
+	var b = await _qa_building(Building.BuildingType.BARRACKS, 200)
+	var trees := get_tree().get_nodes_in_group("resource_nodes").filter(func(n): return n.get("resource_type") == ResourceNode.Type.TREE and not n.is_animal and not n.is_chopped and is_instance_valid(n.tree_sprite))
+	var tree = trees.reduce(func(m, n): return n if n.global_position.distance_to(b.global_position) < m.global_position.distance_to(b.global_position) else m)
+	var offset: Vector2 = tree.tree_sprite.global_position - tree.global_position
+	tree.global_position = b.global_position + Vector2(0, 14)
+	tree.tree_sprite.global_position = tree.global_position + offset
+	tree.tree_sprite.z_index = b.z_index + 1
+	var v = get_tree().get_nodes_in_group("villagers")[0]
+	gm._deselect_all()
+	gm._select_unit(v)
+	await frames(3)
+	check(gm._on_resource_picture(tree, b.global_position) and gm._get_building_at(b.global_position) == b, "#321", "setup: a tree covers the middle of the Barracks")
+	await tap_world(b.global_position)
+	check(v.current_resource == tree and gm.get_selected_units().has(v), "D-053", "a tap on the tree sends the villager to it")
+	await tap_building(b)
+	check(gm.get_selected_units() == [b], "#321", "tap_building() taps the Barracks beside the tree (%s)" % [gm.get_selected_units().map(func(u): return u.name)])
+	await snap("barracks_behind_tree")
