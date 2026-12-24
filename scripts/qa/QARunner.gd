@@ -3670,8 +3670,8 @@ func scenario_building_upgrade():
 	ub = await _upgrade_btn()
 	check(ub != null and not ub.disabled, "REQ-BLD-04", "Lumber Mill Upgrade enabled at TC L2")
 	var wood0: int = gm.resources["wood"]
-	var ordered: float = gm.game_time
 	await tap_button("Upgrade Lv")
+	var ordered: float = gm.game_time
 	check(gm.resources["wood"] == wood0 - 60, "REQ-BLD-05", "Lumber Mill L2 costs 60 wood (2x 30): %d -> %d" % [wood0, gm.resources["wood"]])
 	await frames(4)
 	check(find_button("Upgrade Lv") == null, "REQ-BLD-06", "No Upgrade button while an upgrade runs")
@@ -7518,8 +7518,18 @@ func long_press_drag(from: Vector2, to: Vector2, hold_s := 0.6, steps := 8):
 	settle_camera()
 	touch(from, true)
 	var t0 := Time.get_ticks_msec()
+	var shown_after := -1.0  # seconds from the moment the game registered the touch until the box showed
+	var slowest := 0.0       # longest frame meanwhile
+	var last := t0
 	while Time.get_ticks_msec() - t0 < int(hold_s * 1000.0) or (not ui.selection_box.visible and Time.get_ticks_msec() - t0 < 2000):
 		await frames(1)  # #244: on a slow machine the game may register the touch a frame or two late
+		slowest = maxf(slowest, (Time.get_ticks_msec() - last) / 1000.0)
+		last = Time.get_ticks_msec()
+		if shown_after < 0.0 and ui.selection_box.visible:
+			shown_after = last / 1000.0 - main.touch_start_time
+	if shown_after >= 0.0:
+		check(shown_after >= 0.39 and shown_after <= 0.4 + 3.0 * slowest + 0.05, "D-045",
+			"the box shows ~0.4 s after the touch (%.2f s, slowest frame %.2f s)" % [shown_after, slowest])
 	var armed: bool = ui.selection_box.visible
 	var prev := from
 	for i in range(1, steps + 1):
