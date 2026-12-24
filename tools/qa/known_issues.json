@@ -1,18 +1,5 @@
 {
   "_comment": "QA checks that are known to fail and are tracked by an open issue. Remove the entry in the PR that fixes the issue. scenario '*invariant*' matches invariant violations by message.",
-  "known": [
-    {
-      "scenario": "attack_animation",
-      "req": "REQ-CMB-05",
-      "msg_contains": "swings are spaced by its attack interval",
-      "issue": "#212"
-    },
-    {
-      "scenario": "goblin_attack_animation",
-      "req": "REQ-CMB-05",
-      "msg_contains": "swings are spaced by its attack interval",
-      "issue": "#212"
-    }
-  ],
+  "known": [],
   "script_errors": []
 }
