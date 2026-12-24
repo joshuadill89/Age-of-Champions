@@ -10520,7 +10520,7 @@ func _map_state() -> Dictionary:
 	var ground := 0
 	for x in gm.MAP_WIDTH:
 		for y in gm.MAP_HEIGHT:
-			# a destroyed hut's tile stays blocked until a load, so what can be walked on is left out around cleared outposts
+			# a ruin blocks its tile until it is gone, and a load has no ruins: what can be walked on is left out around cleared outposts
 			var t := Vector2i(x, y)
 			var open: bool = gm.map_generator.walkable[x][y] or ruins.any(func(c): return maxi(absi(c.x - t.x), absi(c.y - t.y)) <= 3)
 			ground = hash([ground, gm.map_generator.map_data[x][y], open])
@@ -10535,29 +10535,89 @@ func _map_state() -> Dictionary:
 	}
 
 # ── Exploratory session 2026-12-23: side effects of the D-064 abilities ──────────────────────────────
-## The ground under a destroyed enemy hut can be walked on again at once, not only after saving and loading (REQ-FLOW-09).
+## The ground under a destroyed enemy hut or base can be walked on as soon as its ruin is gone, and stays so after a load
+## (REQ-FLOW-09), on every map. What else blocks a tile there (water, rock, a deposit) still does.
 func scenario_destroyed_hut_ground():
+	for id in Faction.ORDER:
+		if id != Faction.DEFAULT:
+			seed(rng.seed)
+			Faction.select(id)
+			var prev = get_tree().current_scene
+			get_tree().change_scene_to_file(GAME_SCENE)
+			if not check(await _await_game(prev), "D-051", "%s: the game starts" % id):
+				return
+			await wait_until(func(): return gm.setup_done, 5.0)
+		await _check_destroyed_ground(id)
+
+func _check_destroyed_ground(id: String):
 	var mg = gm.map_generator
 	for u in get_tree().get_nodes_in_group("enemy_units"):
 		u.set_process(false)
-	var tiles := {}
-	for row in [["an outpost hut", _outposts()[0].alive_huts()[0]], ["a hut of the hall", get_tree().get_nodes_in_group("goblin_huts")[0]]]:
-		tiles[row[0]] = mg.world_to_tile(row[1].global_position)
-		check(not mg.is_walkable(tiles[row[0]]), "REQ-ENEMY-02", "%s blocks its tile while it stands" % row[0])
-		row[1].take_damage(1.0e9, null)
-	await wait_game(3.0)  # the ruin goes after 2 s
-	var before: Array = tiles.values().map(func(t): return mg.is_walkable(t))
-	for what in tiles:
-		check(mg.is_walkable(tiles[what]), "REQ-ENEMY-02", "the ground under %s is free once it is destroyed" % what)
-	var sname := "qa_hut_ground"
-	SaveGame.remove(sname)
-	gm.save_game(sname)
-	var old_scene = get_tree().current_scene
-	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "saved and loaded"):
+	# Move the base to a place with trees and with water, rock or a deposit in its 3x3 tiles.
+	get_tree().get_nodes_in_group("enemy_base")[0].free()
+	var site := _qa_mixed_base_site()
+	if not check(site.x >= 0, "REQ-ENEMY-02", "%s: setup: found a place with trees and other blocked ground" % id):
 		return
-	SaveGame.remove(sname)
-	var after: Array = tiles.values().map(func(t): return gm.map_generator.is_walkable(t))
-	check(after == [true, true], "REQ-FLOW-09", "after a load it is free (before %s, after %s)" % [before, after])
+	var trees := _qa_tree_tiles(site)
+	var spots := range(9).map(func(i): return site + Vector2i(i % 3 - 1, i / 3 - 1))
+	var expected := spots.map(func(t): return mg.is_walkable(t) or t in trees)
+	var hall = gm._place_goblin_base(site)
+	var grid := func(m) -> Array: return spots.map(func(t): return m.is_walkable(t))
+	check(not true in grid.call(mg), "REQ-ENEMY-02", "%s: the base blocks its 3x3 tiles while it stands" % id)
+	var tiles := {}
+	var targets := {"an outpost hut": _outposts()[0].alive_huts()[0], "a hut of the hall": get_tree().get_nodes_in_group("goblin_huts")[0]}
+	for what in targets:
+		tiles[what] = mg.world_to_tile(targets[what].global_position)
+		check(not mg.is_walkable(tiles[what]), "REQ-ENEMY-02", "%s: %s blocks its tile while it stands" % [id, what])
+		targets[what].take_damage(1.0e9, null)
+	hall.take_damage(1.0e9, null)
+	var ruins := "qa_hut_ruins"  # saved while the ruins are still there
+	SaveGame.remove(ruins)
+	check(is_instance_valid(hall) and gm.save_game(ruins) == "", "REQ-FLOW-08", "%s: saved while the ruins are there" % id)
+	await wait_game(4.0)  # a hut's ruin goes after 2 s, the base's after 3 s
+	for what in tiles:
+		check(mg.is_walkable(tiles[what]), "REQ-ENEMY-02", "%s: the ground under %s is free once it is destroyed" % [id, what])
+	check(grid.call(mg) == expected, "REQ-ENEMY-02", "%s: the ground under the base is free once it is destroyed, except where something else blocks it (%s, expected %s)" % [id, grid.call(mg), expected])
+	var region: Dictionary = gm.walk_region_from(mg.tile_to_world(tiles["an outpost hut"]))
+	check(region.has(tiles["an outpost hut"]) and region.size() > 100, "REQ-ENEMY-02", "%s: units can walk there" % id)
+	var gone := "qa_hut_ground"
+	SaveGame.remove(gone)
+	check(gm.save_game(gone) == "", "REQ-FLOW-08", "%s: saved without ruins" % id)
+	# The last load is of a game that was itself loaded.
+	for sname in [ruins, gone, gone]:
+		var old_scene = get_tree().current_scene
+		if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "%s: %s loaded" % [id, sname]):
+			return
+		mg = gm.map_generator
+		check(tiles.values().all(func(t): return mg.is_walkable(t)), "REQ-FLOW-09", "%s: the ground under the huts is free after a load (%s)" % [id, sname])
+		check(grid.call(mg) == expected, "REQ-FLOW-09", "%s: the ground under the base is the same after a load (%s: %s, expected %s)" % [id, sname, grid.call(mg), expected])
+		gm.save_game(gone)
+	SaveGame.remove(ruins)
+	SaveGame.remove(gone)
+
+## Tiles of the 3x3 around `c` with a tree on them.
+func _qa_tree_tiles(c: Vector2i) -> Array:
+	var out := []
+	for n in gm.map_generator.resource_nodes:
+		if is_instance_valid(n) and not n.is_queued_for_deletion() and not n.is_animal and n.resource_type == ResourceNode.Type.TREE and n.has_meta("tile_x"):
+			var t := Vector2i(int(n.get_meta("tile_x")), int(n.get_meta("tile_y")))
+			if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= 1:
+				out.append(t)
+	return out
+
+## The middle of 3x3 tiles with free ground, trees and something else that blocks. (-1, -1) if there is none.
+func _qa_mixed_base_site() -> Vector2i:
+	var mg = gm.map_generator
+	for x in range(3, gm.MAP_WIDTH - 3):
+		for y in range(3, gm.MAP_HEIGHT - 3):
+			var c := Vector2i(x, y)
+			var blocked := range(9).filter(func(i): return not mg.is_walkable(c + Vector2i(i % 3 - 1, i / 3 - 1))).size()
+			if blocked < 2 or blocked > 6 or not mg.is_walkable(c) or mg.tile_to_world(c).distance_to(town_center().global_position) < 500.0:
+				continue
+			var trees := _qa_tree_tiles(c).size()
+			if trees > 0 and trees < blocked:
+				return c
+	return Vector2i(-1, -1)
 
 ## Abilities that touch the same enemy don't spoil each other, and a frightened raider goes back to its raid.
 func scenario_ability_side_effects():

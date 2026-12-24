@@ -2,12 +2,6 @@
   "_comment": "QA checks that are known to fail and are tracked by an open issue. Remove the entry in the PR that fixes the issue. scenario '*invariant*' matches invariant violations by message.",
   "known": [
     {
-      "scenario": "destroyed_hut_ground",
-      "req": "REQ-ENEMY-02",
-      "msg_contains": "is free once it is destroyed",
-      "issue": "#294"
-    },
-    {
       "scenario": "ability_side_effects",
       "req": "REQ-ENEMY-01",
       "msg_contains": "the frightened raider goes back to its raid",
