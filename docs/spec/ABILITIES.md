@@ -11,7 +11,7 @@ Abilities unlock when the champion's level **in that Role** reaches the listed l
 | REQ-ABL-MAGE-DPS-L3 | 3 | Protective Shield | absorbs 100% of enemy damage equivalent to 30% of Mage's total HP | 15 s |
 | REQ-ABL-MAGE-DPS-L5 | 5 | Fireballs | larger fire damage to up to 3 targets at once | 10 s |
 | REQ-ABL-MAGE-DPS-L7 | 7 | Icy Wind | medium ice damage to cone shaped area in front of Mage, also slows enemies for a short time after | 15 s |
-| REQ-ABL-MAGE-DPS-L10 | 10 | Lightning Storm | medium electric damage to circle of affected area that the mage can control where the storm is cast | 20 s |
+| REQ-ABL-MAGE-DPS-L10 | 10 | Lightning Storm | medium electric damage to circle of affected area that the mage can control where the storm is cast (it aims itself at the most enemies in reach: D-064) | 20 s |
 
 ## Knight
 ### Tank
