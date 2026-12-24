@@ -16,6 +16,7 @@ var wave_number: int   = 0
 
 # Building state
 var is_destroyed: bool = false
+var ground: Array[Vector2i] = []  # the map tiles it blocks (MapGenerator.block_tiles)
 
 # Visuals
 var health_bar: ColorRect    = null
@@ -145,7 +146,10 @@ func _destroy():
 	if fire_node:
 		fire_node.visible = true
 	get_tree().create_timer(3.0, false).timeout.connect(func():
-		if is_instance_valid(self): queue_free()
+		if is_instance_valid(self):
+			if game_manager and game_manager.map_generator:
+				game_manager.map_generator.free_tiles(ground)  # units can walk here again (#294)
+			queue_free()
 	)
 
 # Footprint (width, height) of the base diamond drawn in _setup_visual; used for tap picking.

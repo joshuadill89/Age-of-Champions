@@ -475,6 +475,22 @@ func clear_plants(center: Vector2i, r: int):
 		if (c.has_meta("deco_type") or c.has_meta("stump")) and near.call(c):
 			c.queue_free()
 
+## Blocks the tiles within `r` tiles of `center` for a building. Returns the ones it blocked, for free_tiles: tiles that
+## something else already blocks (water, rock, a deposit) are left out.
+func block_tiles(center: Vector2i, r: int) -> Array[Vector2i]:
+	var blocked: Array[Vector2i] = []
+	for x in range(center.x - r, center.x + r + 1):
+		for y in range(center.y - r, center.y + r + 1):
+			if is_walkable(Vector2i(x, y)):
+				walkable[x][y] = false
+				blocked.append(Vector2i(x, y))
+	return blocked
+
+## The building that blocked these tiles is gone (#294).
+func free_tiles(tiles: Array[Vector2i]):
+	for t in tiles:
+		walkable[t.x][t.y] = true
+
 func _ensure_starting_area():
 	# Clear decorations and water near start, guarantee walkable grass
 	for dx in range(-6, 7):

@@ -11,6 +11,7 @@ var vision_radius: float = 0.0
 var level: int         = 1
 var armor_type: String = ""
 var is_destroyed: bool = false
+var ground: Array[Vector2i] = []  # the map tiles it blocks (MapGenerator.block_tiles)
 
 var health_bar: ColorRect    = null
 var health_bar_bg: ColorRect = null
@@ -86,7 +87,10 @@ func _destroy():
 		gm.check_win_condition()
 	modulate = Color(0.3, 0.3, 0.3, 0.8)
 	get_tree().create_timer(2.0, false).timeout.connect(func():
-		if is_instance_valid(self): queue_free()
+		if is_instance_valid(self):
+			if gm and gm.map_generator:
+				gm.map_generator.free_tiles(ground)  # units can walk here again (#294)
+			queue_free()
 	)
 
 # One map tile; used for tap picking and melee reach.

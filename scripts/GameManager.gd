@@ -28,6 +28,7 @@ var game_lost: bool = false
 # REQ-FLOW-08/09: the map is generated from this seed, so a save stores it and a load rebuilds the same map.
 var map_seed: int = 0
 var _load_data: Dictionary = {}
+var goblin_base_tile := Vector2i(-1, -1)  # where the enemy base stands or stood (#294)
 var setup_done: bool = false  # starting entities spawned or save restored
 
 # Enemy wave state
@@ -216,14 +217,9 @@ func _place_goblin_base(target_tile: Vector2i) -> Node:
 	goblin_base.base_destroyed.connect(_on_enemy_base_destroyed)
 	main_scene.get_buildings_layer().add_child(goblin_base)
 	goblin_base.global_position = base_pos
+	goblin_base_tile = target_tile
 	map_generator.clear_plants(target_tile, 2)
-	# Mark a small footprint (3x3) as unwalkable around the base
-	for fx in range(-1, 2):
-		for fy in range(-1, 2):
-			var tx = target_tile.x + fx
-			var ty = target_tile.y + fy
-			if tx >= 0 and tx < MAP_WIDTH and ty >= 0 and ty < MAP_HEIGHT:
-				map_generator.walkable[tx][ty] = false
+	goblin_base.ground = map_generator.block_tiles(target_tile, 1)  # 3x3, until its ruin is gone (#294)
 	return goblin_base
 
 # Tile offsets (from the hall's tile) tried in order for the 3 huts around it (D-024).
@@ -263,9 +259,7 @@ func _place_goblin_hut(pos: Vector2, outpost: Node = null) -> Node:
 		outpost.add_hut(hut)
 	main_scene.get_buildings_layer().add_child(hut)
 	hut.global_position = pos
-	var t: Vector2i = map_generator.world_to_tile(pos)
-	if t.x >= 0 and t.x < MAP_WIDTH and t.y >= 0 and t.y < MAP_HEIGHT:
-		map_generator.walkable[t.x][t.y] = false
+	hut.ground = map_generator.block_tiles(map_generator.world_to_tile(pos), 0)
 	return hut
 
 # ── Goblin outposts (#224, D-049) ─────────────────────────────────────────
@@ -1159,6 +1153,8 @@ func build_save_data() -> Dictionary:
 			d["goblin_base"] = {"pos": _v2(base.global_position), "health": base.health,
 				"wave_timer": base.wave_timer, "wave_number": base.wave_number}
 			break
+	if goblin_base_tile.x >= 0:
+		d["goblin_base_tile"] = [goblin_base_tile.x, goblin_base_tile.y]
 	var huts: Array = []
 	for hut in get_tree().get_nodes_in_group("goblin_huts"):
 		if _alive(hut) and not hut.is_destroyed:
@@ -1281,6 +1277,10 @@ func _restore_game(d: Dictionary):
 				if int(e.get("type", 0)) == int(Faction.data()["boss"]):
 					has_boss = true
 			base.spawn_garrison(not has_boss)
+	elif d.has("goblin_base_tile"):
+		# The base is gone, but its ground stays clear: without this, the trees removed for it block their tiles again (#294).
+		goblin_base_tile = Vector2i(int(d["goblin_base_tile"][0]), int(d["goblin_base_tile"][1]))
+		map_generator.clear_plants(goblin_base_tile, 2)
 
 	var outposts := {}  # index -> GoblinOutpost (#224)
 	for o in d.get("outposts", []):
