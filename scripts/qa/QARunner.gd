@@ -3722,6 +3722,8 @@ func _check_fresh_game(where: String):
 	var r: Dictionary = gm.get_resources()
 	check(get_tree().get_nodes_in_group("town_centers").size() == 1, "REQ-START-01", "%s: exactly one Town Center" % where)
 	check(r["food"] == 20 and r["wood"] == 20 and r["gold"] == 20 and r["stone"] == 20, "REQ-START-03", "%s: 20 of each resource (got %s)" % [where, r])
+	var shown := ui.get_node("ResourceBar/HBoxContainer").get_children().map(func(l): return l.text if l is Label else "")
+	check(["Food: 20", "Wood: 20", "Gold: 20", "Stone: 20"].all(func(t): return shown.has(t)), "REQ-START-03", "%s: the resource bar shows them (%s)" % [where, shown])
 	check(_count_in(main, "villagers") == 2 and get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "%s: 2 villagers, no leftover units" % where)
 	# The only goblins are the new game's base garrison: 8 guards + the boss (D-024), and the outposts' guards (#224).
 	var en := get_tree().get_nodes_in_group("enemy_units")
