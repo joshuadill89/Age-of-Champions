@@ -82,7 +82,7 @@ const ALL := {
 		"base_art": "citadel", "hut_art": "shrine",
 		"trees": ["vtree1", "vtree2"], "bush": ["voids"], "tuft": "voids", "rock": "rock3", "deposit": "",
 		"tint": Color(0.62, 0.56, 0.80), "light": Color(0.94, 0.90, 1.0),
-		"grass": Color(0.27, 0.24, 0.36), "dirt": Color(0.50, 0.46, 0.74), "sand": Color(0.32, 0.27, 0.42),
+		"grass": Color(0.35, 0.31, 0.46), "dirt": Color(0.50, 0.46, 0.74), "sand": Color(0.32, 0.27, 0.42),
 		"water_a": Color(0.86, 0.52, 1.0), "water_b": Color(0.48, 0.18, 0.74), "water_c": Color(0.22, 0.06, 0.42),
 		"wet": 0.0, "rocky": 0.06,
 	},
