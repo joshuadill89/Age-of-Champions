@@ -49,6 +49,7 @@ func _ready() -> void:
 	var sea := ColorRect.new()
 	sea.color = Color("#1f74c8")
 	sea.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sea.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(sea)
 	_world = Control.new()
 	_world.size = PICTURE
@@ -81,9 +82,9 @@ func _ready() -> void:
 	if fresh:
 		_reveal(open_land)
 
-## Fills the screen with the picture. A phone wider or narrower than 16:9 sees more or less sea.
+## Fills the screen with the picture. A wide phone sees more sea at the sides, a squarer screen sees it above and below.
 func _fit() -> void:
-	var k := maxf(maxf(size.y / PICTURE.y, size.x / PICTURE.x), 0.01)
+	var k := maxf(minf(maxf(size.y / PICTURE.y, size.x / PICTURE.x), size.x / 1280.0), 0.01)
 	_world.scale = Vector2(k, k)
 	_world.position = (size - PICTURE * k) / 2.0
 
@@ -118,7 +119,7 @@ func _process(d: float) -> void:
 	if won < nodes.size():
 		nodes[won].queue_redraw()
 
-func _unhandled_input(e: InputEvent) -> void:
+func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed:
 		close_scroll()  # a tap beside the scroll
 
@@ -275,8 +276,8 @@ func open_level(i: int) -> void:
 	var l := _label("%s.  Enemy: %s" % [Campaign.LANDS[lv["land"]], lv["enemy"]], 17, Color("#6b4524"))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
-	if i > won or not lv["ready"]:
-		var why := _label("Win level %d first." % i if i > won else "This level comes with the next update.", 19)
+	if i > won:
+		var why := _label("Win level %d first." % i, 19)
 		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(why)
 		return

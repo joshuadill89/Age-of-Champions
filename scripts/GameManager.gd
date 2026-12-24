@@ -113,6 +113,7 @@ func _setup_fog_of_war():
 	if map_generator:
 		var start_pos = map_generator.get_start_position()
 		main_scene.get_camera().position = start_pos
+		main_scene.get_camera().reset_smoothing()  # start there instead of gliding in from the map's corner
 		fog_of_war.reveal_starting_area(start_pos, map_generator.START_REVEAL_RADIUS)
 		explored_regions[region_at(start_pos)] = true  # #226: the starting region gives no bonus
 	_setup_minimap()
@@ -126,6 +127,9 @@ func _setup_fog_of_war():
 func _spawn_starting_entities():
 	var start_pos = map_generator.get_start_position() if map_generator else Vector2.ZERO
 
+	if not Campaign.squad().is_empty():
+		_spawn_squad(start_pos)
+		return
 	# Town Center
 	var BuildingScript = load("res://scripts/Building.gd")
 	var tc = BuildingScript.new()
@@ -159,6 +163,30 @@ func _spawn_starting_entities():
 		_spawn_goblin_base(start_pos)
 	_start_campaign_level()
 	setup_done = true
+
+const SQUAD_LEVEL := 3  # champions a campaign level gives the player
+
+## D-071: a campaign level without a town: only its champions, standing where the Town Center would be.
+func _spawn_squad(start_pos: Vector2):
+	var squad := Campaign.squad()
+	for i in squad.size():
+		add_campaign_champion(squad[i], exit_spot(start_pos, Vector2(70, 0).rotated(TAU * i / squad.size())))
+	_setup_build_manager()
+	await get_tree().process_frame
+	_spawn_goblin_outposts(Vector2.INF)
+	_start_campaign_level()
+	setup_done = true
+
+func add_campaign_champion(cls: int, pos: Vector2) -> Node:
+	var c := Champion.new()
+	c.champion_class = cls
+	c.unit_name = Champion.class_name_from_enum(cls)
+	c.position = pos
+	main_scene.get_units_layer().add_child(c)
+	c.apply_progress(c.current_role, {c.current_role: SQUAD_LEVEL}, {})
+	c.health = c.max_health
+	update_population(1)
+	return c
 
 ## D-071: the rules of the campaign level being played, or nothing in a normal game.
 func _start_campaign_level(saved := {}):
@@ -316,12 +344,13 @@ func _spawn_goblin_outposts(hall_pos: Vector2):  # INF = there is no hall
 				break
 			if map_generator.is_walkable(t + off):
 				_place_goblin_hut(map_generator.tile_to_world(t + off), op)
-		var n_guards := randi_range(GoblinOutpost.GUARDS_MIN, GoblinOutpost.GUARDS_MAX)
+		var more: int = Campaign.level().get("camp_guards", 0)  # D-071
+		var n_guards := randi_range(GoblinOutpost.GUARDS_MIN, GoblinOutpost.GUARDS_MAX) + more
 		for g in n_guards:
 			var angle := (float(g) / float(n_guards)) * TAU + 0.5
 			var post := GoblinOutpost.walkable_near(map_generator,
 				centers[i] + Vector2(cos(angle), sin(angle) * 0.5) * GoblinOutpost.GUARD_RING)
-			_spawn_outpost_guard(op, post)
+			_spawn_outpost_guard(op, post, "heavy" if more > 0 and g == n_guards - 1 else "grunt")
 
 ## Centre tile walkable, room for the most huts around it, and reachable on foot from the Town Center.
 func _outpost_site_ok(t: Vector2i, tc_w: Vector2) -> bool:
@@ -368,9 +397,9 @@ func _create_outpost(i: int, center: Vector2) -> Node:
 	op.outpost_cleared.connect(_on_outpost_cleared)
 	return op
 
-func _spawn_outpost_guard(op: Node, post: Vector2) -> Node:
+func _spawn_outpost_guard(op: Node, post: Vector2, kind := "grunt") -> Node:
 	var e = Enemy.new()
-	e.enemy_type = Faction.data()["grunt"]
+	e.enemy_type = Faction.data()[kind]
 	main_scene.get_units_layer().add_child(e)
 	e.global_position = post
 	e.make_guard(post)

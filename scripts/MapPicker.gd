@@ -72,7 +72,7 @@ func open(on_start: Callable, on_back := Callable()) -> void:
 			on_back.call()
 		queue_free())
 	_add_button(buttons, "Start Game", func(): _start_cb.call())
-	_pick(Faction.current)
+	_pick(Faction.current if Faction.current in Faction.ORDER else Faction.DEFAULT)  # the campaign has lands of its own
 	_pick_level(Difficulty.current)
 
 func _add_button(parent: Node, text: String, cb: Callable) -> void:

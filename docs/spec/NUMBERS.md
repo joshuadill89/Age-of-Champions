@@ -69,7 +69,34 @@ A level uses the numbers of the picked difficulty, times these. Camps are the ou
 | 3 Night of the Dead | survive 6 raids (no base) | 2 | 6, at the normal times and sizes, from the east and the west in turn | ×1 | ×1 |
 | 4 The Forsaken Crypt | destroy the base | 3 | as in a normal game | ×1.1 | ×1.1 |
 
-The last raid of level 3 also counts as survived after 2 minutes, even if a raider is still alive somewhere.
+| 5 Lost in the Snow | clear 4 camps with 5 champions of level 3 (Knight, Priest, Archer, Mage, Rogue); no town | 4, each with 2 more guards, one of them a Yeti | none | ×1 | ×1 |
+| 6 The Ice Keep | destroy the base | 3 | as in a normal game | ×1.1 | ×1.1 |
+| 7 Captives of the Canyon | clear all camps; each frees a champion of level 3 (Paladin, Warlock, Treant), who adds 1 to the population limit | 3 | as in a normal game, from the east and the west in turn, until the camps are cleared | ×1.1 | ×1.1 |
+| 8 The Labyrinth Gate | destroy the base | 3 | as in a normal game | ×1.15 | ×1.15 |
+| 9 Race to the Temple | destroy the base within 20 minutes | 3 | as in a normal game | ×1.15 | ×1.15 |
+| 10 Rain of Ash | survive 8 raids (no base) | 2 | 8, one raider more in each | ×1.1 | ×1.1 |
+| 11 The Dragon Lair | destroy the base | 3 | as in a normal game | ×1.2 | ×1.2 |
+| 12 The Shadow Citadel | destroy the base | 3 | as in a normal game; each raid comes from the next of the seven enemies | ×1.25 | ×1.25 |
+
+Stars for speed: level 5 within 8 minutes (instead of the Town Center star), level 9 within 15 minutes (instead of the champions star).
+
+The last raid of levels 3 and 10 also counts as survived after 2 minutes, even if a raider is still alive somewhere.
+
+### Enemies of the campaign (D-071): starting values, to tune
+Only in the campaign: Frostborn in levels 5, 6 and 12, The Shadow in level 12.
+
+| Unit | HP | Damage | Speed | Notes |
+|---|---|---|---|---|
+| Frost Raider | 62 | 9 | 48 | melee |
+| Spear Hunter | 48 | 11 | 54 | range 150 |
+| Ice Witch | 56 | 13 (magic) | 45 | range 150 |
+| Yeti | 125 | 16 | 46 | melee; leather armor |
+| Frost Titan (boss) | 700 | 32 | 40 | melee; plate armor |
+| Shade | 58 | 10 | 54 | melee |
+| Shadow Stalker | 52 | 11 | 74 | melee |
+| Void Caller | 60 | 14 (magic) | 46 | range 150 |
+| Dread Knight | 130 | 17 | 46 | melee; plate armor |
+| Shadow King (boss) | 900 | 36 | 42 | melee; plate armor |
 
 ### Enemies of the other maps (D-051): starting values, to tune
 

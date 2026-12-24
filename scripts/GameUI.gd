@@ -794,6 +794,10 @@ func _show_level_result(won: bool):
 	$GameOverScreen.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.add_theme_constant_override("separation", 8)
 	$GameOverScreen/VBox/GameOverMessage.text = "%s, %s" % [Campaign.level()["name"], Difficulty.data()["name"]] if won else "Your Town Center was destroyed."
+	if won and Campaign.current == Campaign.LEVELS.size() - 1:
+		$GameOverScreen/VBox/GameOverMessage.text = "The crown is whole again. You have won the campaign!"
+	if not won and game_manager.campaign_level and game_manager.campaign_level.defeat_reason() != "":
+		$GameOverScreen/VBox/GameOverMessage.text = game_manager.campaign_level.defeat_reason()
 	var bits: int = game_manager.campaign_level.star_bits() if won and game_manager.campaign_level else 0
 	var at: int = $GameOverScreen/VBox/GameOverMessage.get_index() + 1
 	if won:

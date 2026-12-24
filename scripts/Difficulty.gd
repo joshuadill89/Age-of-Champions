@@ -33,12 +33,14 @@ static func select(id: String) -> void:
 	current = id if ALL.has(id) else DEFAULT
 	_stronger = {}
 
-## Multiplies numbers of the picked difficulty for the current game, until the next select().
-static func strengthen(times: Dictionary) -> void:
+## Multiplies numbers (and adds raiders to every raid) of the picked difficulty for the current game, until the next select().
+static func strengthen(times: Dictionary, more_raiders := 0) -> void:
 	_stronger = {}
-	if times.is_empty():
+	if times.is_empty() and more_raiders == 0:
 		return
 	var d := data().duplicate()
 	for k in times:
 		d[k] = d[k] * times[k]
+	for k in ["wave_extra", "wave_max", "alive_max"]:
+		d[k] += more_raiders
 	_stronger = d

@@ -73,12 +73,14 @@ func _spawn_wave():
 ## Sends raid number `wave` from `from` to `march_target`. Also used by campaign levels without a base (D-071), which give the
 ## map, so that every raider starts on free ground.
 static func send_raid(parent: Node, from: Vector2, wave: int, march_target: Node, mg = null) -> void:
+	var horde: Array = Campaign.level().get("horde", [])  # D-071: the last level's raids come from every enemy in turn
+	var sender: String = horde[(wave - 1) % horde.size()] if not horde.is_empty() else ""
 	Sound.play("horn")  # a wave is on its way
 	var spawn_count: int = mini(3 + wave + Difficulty.data()["wave_extra"], Difficulty.data()["wave_max"])
 
 	for i in range(spawn_count):
 		var e = Enemy.new()
-		e.enemy_type = Faction.raider(wave, i)  # the mix scales up over time
+		e.enemy_type = Faction.raider(wave, i, sender)  # the mix scales up over time
 
 		var angle = (float(i) / float(spawn_count)) * TAU
 		var offset = Vector2(cos(angle), sin(angle)) * (60.0 + randf() * 40.0)
