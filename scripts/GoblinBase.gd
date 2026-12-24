@@ -9,12 +9,10 @@ var level: int         = 1
 var armor_type: String = ""  # No armor reduction
 
 # Wave spawning
-const FIRST_WAVE_DELAY: float    = 300.0  # first wave at 5 min (REQ-ENEMY-01, D-013)
-const WAVE_SPAWN_INTERVAL: float = 90.0   # then one every 90 s (REQ-ENEMY-01, D-013)
-const MAX_ENEMIES_ALIVE: int     = 16
-var wave_timer: float  = FIRST_WAVE_DELAY
+# Wave times and sizes, the raid cap and the number of guards depend on the level (Difficulty.gd, D-067); on Easy the first
+# wave comes at 5 min, then one every 90 s (REQ-ENEMY-01, D-013).
+var wave_timer: float  = Difficulty.data()["first_wave"]
 var wave_number: int   = 0
-const GUARD_COUNT: int   = 8   # goblins standing guard at the base from the start (D-024)
 
 # Building state
 var is_destroyed: bool = false
@@ -33,6 +31,8 @@ signal base_destroyed()
 
 func _ready():
 	unit_name = Faction.data()["base"]
+	max_health *= Difficulty.data()["health"]
+	health = max_health
 	add_to_group("enemy_buildings")
 	add_to_group("enemy_base")
 	game_manager = get_node_or_null("/root/Main/GameManager")
@@ -44,7 +44,7 @@ func _process(delta):
 		return
 	wave_timer -= delta
 	if wave_timer <= 0:
-		wave_timer = WAVE_SPAWN_INTERVAL
+		wave_timer = Difficulty.data()["wave_every"]
 		_spawn_wave()
 	_update_visuals()
 
@@ -61,12 +61,12 @@ func _spawn_wave():
 	# Giant rats (#227) are wildlife with their own cap (RatSpawner.gd) and don't count either.
 	var alive = get_tree().get_nodes_in_group("enemy_units").filter(func(e): return not e.get("is_guard") \
 			and e.get("enemy_type") != Enemy.EnemyType.GIANT_RAT).size()
-	if alive >= MAX_ENEMIES_ALIVE:
+	if alive >= Difficulty.data()["alive_max"]:
 		return
 
 	wave_number += 1
 	Sound.play("horn")  # a wave is on its way
-	var spawn_count = min(3 + wave_number, 8)
+	var spawn_count: int = mini(3 + wave_number + Difficulty.data()["wave_extra"], Difficulty.data()["wave_max"])
 
 	# Find player's Town Center to set as march target
 	var march_target = _find_player_target()
@@ -102,18 +102,19 @@ func _find_player_target() -> Node:
 			return pb
 	return null
 
-## The base's garrison from the start (D-024): about 8 goblins standing guard around the hall
+## The base's garrison from the start (D-024): 8 goblins (more on the harder levels) standing guard around the hall
 ## and the goblin boss loitering near it. None of them join raids.
 func spawn_garrison(include_boss: bool = true):
 	var parent = spawn_layer if spawn_layer else get_parent()
 	if parent == null:
 		return
 	var mg = game_manager.get("map_generator") if game_manager else null
-	for i in range(GUARD_COUNT + (1 if include_boss else 0)):
-		var boss := i == GUARD_COUNT
+	var guards: int = Difficulty.data()["guards"]
+	for i in range(guards + (1 if include_boss else 0)):
+		var boss := i == guards
 		var e = Enemy.new()
 		e.enemy_type = Faction.data()["boss" if boss else "grunt"]
-		var angle = (float(i) / float(GUARD_COUNT)) * TAU + 0.3
+		var angle = (float(i) / float(guards)) * TAU + 0.3
 		var post = _walkable_near(mg, global_position + Vector2(cos(angle), sin(angle) * 0.5) * (75.0 if boss else 110.0))
 		parent.add_child(e)
 		e.global_position = post

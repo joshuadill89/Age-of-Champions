@@ -45,6 +45,20 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 | Goblin hut | 250 HP | | | 3 around the hall (D-024) |
 | Base guards | | | | 8 Goblins, stand within 60 px of their post, give up a chase 320 px from it, never raid (D-024) |
 
+### Difficulty levels (D-067)
+The tables on this page are Easy. `scripts/Difficulty.gd` holds the values.
+
+| | Easy | Medium | Hard |
+|---|---|---|---|
+| Enemy health (units and buildings) | ×1 | ×1.6 | ×2.2 |
+| Enemy damage | ×1 | ×1.4 | ×1.8 |
+| First raid after | 300 s | 270 s | 240 s |
+| Then every | 90 s | 80 s | 70 s |
+| More raiders in each raid | 0 | +2 | +3 |
+| Raiders in one raid, at most | 8 | 11 | 14 |
+| No new raid while this many raiders live | 16 | 22 | 28 |
+| Guards at the base | 8 | 10 | 12 |
+
 ### Enemies of the other maps (D-051): starting values, to tune
 
 Base, huts, guards, raids and outposts work exactly as for the goblins.

@@ -764,13 +764,14 @@ func show_game_over(won: bool):
 	else:
 		get_tree().paused = true
 	$GameOverScreen/VBox/GameOverTitle.text = "VICTORY!" if won else "DEFEAT"
-	$GameOverScreen/VBox/GameOverMessage.text = "You defeated all enemies!" if won else "Your town center was destroyed!"
+	$GameOverScreen/VBox/GameOverMessage.text = ("You defeated all enemies on %s!" % Difficulty.data()["name"]) if won else "Your town center was destroyed!"
 
 func _on_game_over(won: bool): show_game_over(won)
 func _on_pause_pressed():
 	if _is_game_over():
 		return
 	_close_spells(true)
+	$PauseMenu/PauseVBox/LevelLabel.text = "%s, %s" % [Faction.data()["map"], Difficulty.data()["name"]]
 	pause_menu.visible = true
 	if game_manager: game_manager.pause_game()
 func _on_resume_pressed():
@@ -804,12 +805,15 @@ func _on_load_pressed():
 ## New Game on the end screen asks for a map too, starting from the one just played (D-065). Back returns here.
 func _on_new_game_pressed():
 	var played: String = Faction.current
+	var level: String = Difficulty.current
 	var picker := MapPicker.new()
 	picker.process_mode = Node.PROCESS_MODE_ALWAYS  # the finished game is paused (#215)
 	add_child(picker)
 	picker.open(func():
 		get_tree().paused = false  # the new game must run
-		get_tree().reload_current_scene(), func(): Faction.select(played))
+		get_tree().reload_current_scene(), func():
+			Faction.select(played)
+			Difficulty.select(level))
 func _on_exit_pressed():
 	if QA.exit_requested("game-over Exit", true):
 		return

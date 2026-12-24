@@ -1,12 +1,14 @@
 extends Control
 class_name MapPicker
 ## Map choice for a new game (#228, D-051), shown by New Game on the start screen and the end screen. One card per map; each map comes
-## with its own enemy, so picking a card picks both. Touch only: the whole card is the button.
+## with its own enemy, so picking a card picks both. Touch only: the whole card is the button. Under the cards the player
+## picks how strong the enemy is (D-067).
 
-const CARD := Vector2(228, 380)
+const CARD := Vector2(228, 304)
 const PREVIEW_DIR := "res://assets/ui/maps/"
 
 var cards: Dictionary = {}  # faction id -> Button
+var levels: Dictionary = {}  # difficulty id -> Button
 var _start_cb: Callable
 var _summary: Label = null
 
@@ -38,6 +40,25 @@ func open(on_start: Callable, on_back := Callable()) -> void:
 		var card := _make_card(id, group)
 		cards[id] = card
 		row.add_child(card)
+	var level_row := HBoxContainer.new()
+	level_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	level_row.add_theme_constant_override("separation", 12)
+	col.add_child(level_row)
+	var level_title := Label.new()
+	level_title.text = "Difficulty"
+	level_title.add_theme_font_size_override("font_size", 22)
+	level_row.add_child(level_title)
+	var level_group := ButtonGroup.new()
+	for id in Difficulty.ORDER:
+		var b := Button.new()
+		b.name = "Level_" + id
+		b.text = Difficulty.data(id)["name"]
+		b.toggle_mode = true
+		b.button_group = level_group
+		b.custom_minimum_size = Vector2(170, 56)
+		b.pressed.connect(_pick_level.bind(id))
+		levels[id] = b
+		level_row.add_child(b)
 	_summary = Label.new()
 	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary.add_theme_font_size_override("font_size", 20)
@@ -52,6 +73,7 @@ func open(on_start: Callable, on_back := Callable()) -> void:
 		queue_free())
 	_add_button(buttons, "Start Game", func(): _start_cb.call())
 	_pick(Faction.current)
+	_pick_level(Difficulty.current)
 
 func _add_button(parent: Node, text: String, cb: Callable) -> void:
 	var b := Button.new()
@@ -74,7 +96,7 @@ func _make_card(id: String, group: ButtonGroup) -> Button:
 	box.add_theme_constant_override("separation", 4)
 	b.add_child(box)
 	var pic := TextureRect.new()
-	pic.custom_minimum_size = Vector2(0, 268)
+	pic.custom_minimum_size = Vector2(0, 220)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -95,4 +117,14 @@ func _pick(id: String) -> void:
 	for k in cards:
 		cards[k].set_pressed_no_signal(k == id)
 		cards[k].modulate = Color.WHITE if k == id else Color(0.86, 0.86, 0.90)
-	_summary.text = "%s: %s" % [Faction.data(id)["map"], Faction.data(id)["about"].to_lower()]
+	_update_summary()
+
+func _pick_level(id: String) -> void:
+	Difficulty.select(id)
+	for k in levels:
+		levels[k].set_pressed_no_signal(k == id)
+		levels[k].modulate = Color.WHITE if k == id else Color(0.80, 0.80, 0.84)
+	_update_summary()
+
+func _update_summary() -> void:
+	_summary.text = "%s: %s.  %s: %s." % [Faction.data()["map"], Faction.data()["about"].to_lower(), Difficulty.data()["name"], Difficulty.data()["about"]]

@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -120,6 +120,7 @@ func _fresh_game():
 	seed(rng.seed)  # same map for every scenario in a run
 	var old_scene = get_tree().current_scene
 	Faction.select(Faction.DEFAULT)  # each scenario starts on the green map (#228)
+	Difficulty.select(Difficulty.DEFAULT)  # ... on Easy (D-067)
 	get_tree().change_scene_to_file(GAME_SCENE)  # deferred: wait until the old scene is really gone
 	if not await _await_game(old_scene):
 		push_error("[QA] game did not start")
@@ -3745,7 +3746,7 @@ func _check_fresh_game(where: String):
 	check(_count_in(main, "villagers") == 2 and get_tree().get_nodes_in_group("villagers").size() == 2, "REQ-START-02", "%s: 2 villagers, no leftover units" % where)
 	# The only goblins are the new game's base garrison: 8 guards + the boss (D-024), and the outposts' guards (#224).
 	var en := get_tree().get_nodes_in_group("enemy_units")
-	var want := 9 + _outpost_guard_count()
+	var want: int = Difficulty.data()["guards"] + 1 + _outpost_guard_count()
 	check(en.size() == want and _count_in(main, "enemy_units") == want and en.all(func(e): return e.is_guard), "REQ-FLOW-10",
 		"%s: no leftover goblins, only the base and outpost garrisons (%d enemies, expected %d)" % [where, en.size(), want])
 	check(not get_tree().paused and not gm.is_paused, "REQ-FLOW-10", "%s: game not paused" % where)
@@ -9840,6 +9841,89 @@ func scenario_map_picker():
 	await wait(0.5)
 	_check_fresh_game("Ember Peaks")
 	check(get_tree().get_nodes_in_group("enemy_base")[0].unit_name == "Dragon Lair", "D-051", "the dragons' base is on the map")
+
+func scenario_difficulty_levels():
+	## D-067: Easy is the game as it was. The player picks the level with the map; it changes only the enemy, and a save keeps it.
+	var base = get_tree().get_nodes_in_group("enemy_base")[0]
+	var gob = _qa_dummy_goblin(town_center().global_position + Vector2(300, 0))
+	check(base.max_health == 600.0 and gob.base_attack_damage == 8.0 and base.wave_timer > 280.0 and base.wave_timer <= 300.0
+		and _qa_guards() == 8, "D-067", "Easy: hall 600 health, goblins hit for 8, first wave at 5 min, 8 guards")
+	check(_qa_wave_sizes(base) == [4, 5, 6, 7, 8, 8, 8], "D-067", "Easy: waves of 4 to 8")
+	get_tree().change_scene_to_file(START_SCENE)
+	if not check(await _await_start_screen(), "REQ-FLOW-10", "start screen loads"):
+		return
+	await tap_button("New Game")
+	await frames(3)
+	var picker: MapPicker = get_tree().current_scene.find_children("*", "MapPicker", true, false)[0]
+	check(picker.levels.keys() == ["easy", "medium", "hard"] and picker.levels["easy"].button_pressed, "D-067", "three levels, Easy picked at first")
+	check(await tap_button("Hard") and Difficulty.current == "hard" and picker.levels["hard"].button_pressed and not picker.levels["easy"].button_pressed,
+		"D-067", "tapping Hard picks it")
+	_check_touch_targets("map picker with levels")
+	await snap("difficulty_hard")
+	var old_scene = get_tree().current_scene
+	await tap_button("Start Game")
+	if not check(await _await_game(old_scene), "D-067", "a Hard game starts"):
+		return
+	await wait(0.5)
+	_check_fresh_game("Hard")
+	base = get_tree().get_nodes_in_group("enemy_base")[0]
+	var hard := Difficulty.data("hard")
+	check(is_equal_approx(base.max_health, 600.0 * hard["health"]) and base.health == base.max_health and base.wave_timer <= hard["first_wave"]
+		and _qa_guards() == hard["guards"], "D-067", "Hard: hall %.0f health, first wave in %.0f s, %d guards" % [base.max_health, base.wave_timer, _qa_guards()])
+	var grunt = get_tree().get_nodes_in_group("enemy_units").filter(func(e): return e.enemy_type == Enemy.EnemyType.GOBLIN)[0]
+	check(is_equal_approx(grunt.max_health, 45.0 * hard["health"]) and is_equal_approx(grunt.base_attack_damage, 8.0 * hard["damage"])
+		and grunt.kill_xp_value == 25.0, "D-067", "Hard: a goblin has %.0f health and hits for %.0f, same XP" % [grunt.max_health, grunt.base_attack_damage])
+	var hut = get_tree().get_nodes_in_group("goblin_huts")[0]
+	check(is_equal_approx(hut.max_health, 250.0 * hard["health"]), "D-067", "Hard: a hut has %.0f health" % hut.max_health)
+	check(_qa_wave_sizes(base) == [7, 8, 9, 10, 11, 12, 13], "D-067", "Hard: 3 more raiders in every wave")
+	base.wave_timer = 0.01
+	await wait_until(func(): return base.wave_timer > 1.0, 5.0)
+	check(base.wave_timer <= hard["wave_every"] and base.wave_timer > hard["wave_every"] - 5.0, "D-067", "Hard: the next wave comes %.0f s later" % base.wave_timer)
+	await tap_button("Pause")
+	await frames(3)
+	check(ui.pause_menu.get_node("PauseVBox/LevelLabel").text == "Greenwood, Hard", "D-067", "the pause menu names the map and the level")
+	_check_touch_targets("pause menu with the level")
+	await snap("difficulty_pause")
+	await tap_button("Resume")
+	var sname := "qa_save_level"
+	SaveGame.remove(sname)
+	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved")
+	Difficulty.select("easy")
+	old_scene = get_tree().current_scene
+	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "loaded"):
+		return
+	base = get_tree().get_nodes_in_group("enemy_base")[0]
+	check(Difficulty.current == "hard" and is_equal_approx(base.max_health, 600.0 * hard["health"]) and _qa_guards() == hard["guards"], "D-067", "the loaded game is still on Hard")
+	var old := SaveGame.read(sname)
+	SaveGame.remove(sname)
+	old.erase("difficulty")
+	SaveGame.write(sname, old)
+	old_scene = get_tree().current_scene
+	SaveGame.load_game(get_tree(), sname)
+	check(await _await_loaded(old_scene) and Difficulty.current == "easy", "D-067", "a save from before the levels is an Easy game")
+	base = get_tree().get_nodes_in_group("enemy_base")[0]
+	check(base.max_health == 600.0 and base.health <= 600.0, "D-067", "with nobody above full health (hall %.0f/%.0f)" % [base.health, base.max_health])
+	SaveGame.remove(sname)
+
+func _qa_guards() -> int:
+	return get_tree().get_nodes_in_group("enemy_units").filter(func(e): return e.is_guard and not e.is_boss() and _qa_outpost_of(e) == null).size()
+
+func _qa_outpost_of(e: Node):
+	return gm._outpost_of(e)
+
+## Raiders in waves 1 to 7. The raiders are removed again.
+func _qa_wave_sizes(base: Node) -> Array:
+	var out: Array = []
+	for i in 7:
+		var before := get_tree().get_nodes_in_group("enemy_units")
+		base._spawn_wave()
+		var raiders := get_tree().get_nodes_in_group("enemy_units").filter(func(e): return not before.has(e))
+		out.append(raiders.size())
+		for e in raiders:
+			e.remove_from_group("enemy_units")
+			e.queue_free()
+	base.wave_number = 0
+	return out
 
 func scenario_map_zombies():
 	await _check_map("zombies")
