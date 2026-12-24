@@ -11530,6 +11530,14 @@ func scenario_campaign_final() -> void:
 	check(await _await_start_screen() and _qa_campaign_map() != null and _qa_campaign_map().won == 12, "D-071", "the finished map opens")
 	await wait(0.5)
 	await snap("campaign_all_done")
+	await tap_button("Back")
+	await frames(3)
+	var old_scene = get_tree().current_scene
+	await tap_button("New Game")
+	await frames(3)
+	await tap_button("Start Game")
+	check(await _await_game(old_scene) and await wait_until(func(): return gm.setup_done, 10.0) and Faction.current == Faction.DEFAULT, "D-071",
+		"New Game after the last level starts on the green map, not in the campaign's own land (%s)" % Faction.current)
 	_qa_campaign_end()
 
 func scenario_campaign_late_levels() -> void:
