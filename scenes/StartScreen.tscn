@@ -123,24 +123,44 @@ theme_override_font_sizes/font_size = 48
 text = "AGE OF CHAMPIONS"
 horizontal_alignment = 1
 
+[node name="NewHere" type="Label" parent="Center/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.165, 0.063, 1)
+theme_override_colors/font_outline_color = Color(0.953, 0.89, 0.722, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 22
+text = "New here? Start with the tutorial."
+horizontal_alignment = 1
+
 [node name="MenuScroll" type="PanelContainer" parent="Center/VBox"]
 layout_mode = 2
 
-[node name="Buttons" type="VBoxContainer" parent="Center/VBox/MenuScroll"]
+[node name="Buttons" type="GridContainer" parent="Center/VBox/MenuScroll"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 12
+columns = 2
 
 [node name="NewGameButton" type="Button" parent="Center/VBox/MenuScroll/Buttons"]
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(230, 64)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "New Game"
 
-[node name="LoadButton" type="Button" parent="Center/VBox/MenuScroll/Buttons"]
-custom_minimum_size = Vector2(0, 64)
+[node name="TutorialButton" type="Button" parent="Center/VBox/MenuScroll/Buttons"]
+custom_minimum_size = Vector2(230, 64)
 layout_mode = 2
+size_flags_horizontal = 3
+text = "Tutorial"
+
+[node name="LoadButton" type="Button" parent="Center/VBox/MenuScroll/Buttons"]
+custom_minimum_size = Vector2(230, 64)
+layout_mode = 2
+size_flags_horizontal = 3
 text = "Load Game"
 
 [node name="ExitButton" type="Button" parent="Center/VBox/MenuScroll/Buttons"]
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(230, 64)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Exit"
