@@ -1021,11 +1021,14 @@ func _check_not_enough_resources_msg():
 	give_resources(0)
 	var v = get_tree().get_nodes_in_group("villagers")[0]
 	await tap_world(v.global_position)
+	var p: Control = ui.resource_msg_panel
+	var times := {}
+	if p != null:
+		p.visibility_changed.connect(func(): times["shown" if p.visible else "hidden"] = Time.get_ticks_msec())
 	if not check(await tap_button("Lumber"), "REQ-CORE-02", "Lumber Mill button visible with a villager selected"):
 		return
 	await frames(3)
 	await snap("not_enough_resources")
-	var p: Control = ui.resource_msg_panel
 	var l: Label = ui.resource_msg_label
 	if not check(p != null and p.is_visible_in_tree(), "REQ-CORE-02", "not-enough-resources message shown after tapping an unaffordable building"):
 		return
@@ -1047,10 +1050,11 @@ func _check_not_enough_resources_msg():
 	check(ratio >= 4.5, "REQ-CORE-02", "message contrast >= 4.5:1 (%.1f)" % ratio)
 	check("Wood" in l.text and "30" in l.text, "REQ-CORE-02", "message says what is missing ('%s')" % l.text)
 	check(not gm.build_manager.is_in_build_mode, "REQ-CORE-02", "no build mode for an unaffordable building")
-	await get_tree().create_timer(2.0, true, false, true).timeout
-	check(p.is_visible_in_tree(), "REQ-CORE-02", "message still readable after 2 s")
-	await get_tree().create_timer(1.5, true, false, true).timeout
-	check(not p.visible, "REQ-CORE-02", "message hides itself after about 3 s")
+	# Real time between showing and hiding, from the panel itself: the screenshot and slow frames take time too.
+	await wait_until(func(): return times.has("hidden"), 6.0)
+	check(times.has("hidden") and not p.visible, "REQ-CORE-02", "message hides itself")
+	var shown: float = (times.get("hidden", Time.get_ticks_msec()) - times.get("shown", 0)) / 1000.0
+	check(shown >= 2.5 and shown <= 4.5, "REQ-CORE-02", "message stays about 3 s, long enough to read (%.1f s)" % shown)
 
 func scenario_build_house():
 	await _check_not_enough_resources_msg()
@@ -6679,6 +6683,7 @@ func scenario_spell_save_load():
 	await _qa_building_at_level(9, 260, 3)
 	await _qa_building_at_level(7, 420, 2)
 	await _open_spells()
+	var before_cast: float = gm.game_time
 	check(await tap_button("Mana Surge"), "REQ-WIZ-03", "cast Mana Surge")
 	await _open_spells()
 	check(await tap_button("Arcane Might"), "REQ-WIZ-02", "cast Arcane Might")
@@ -6686,7 +6691,7 @@ func scenario_spell_save_load():
 	Engine.time_scale = 1.0
 	var might: float = sm.effect_left("arcane_might")
 	var left: float = sm.cooldown_left("mana_surge")
-	check(left > 170.0 and left < 180.0 and sm.cooldown_left("rally") == 0.0, "REQ-WIZ-03", "Mana Surge cooling (%.1f s), Rally ready" % left)
+	check(left < 180.0 and left >= 179.0 - (gm.game_time - before_cast) and sm.cooldown_left("rally") == 0.0, "REQ-WIZ-03", "Mana Surge cooling (%.1f s), Rally ready" % left)
 	check(gm.save_game(sname) == "", "REQ-FLOW-08", "saved '%s'" % sname)
 	var old_scene = get_tree().current_scene
 	if not check(SaveGame.load_game(get_tree(), sname), "REQ-FLOW-09", "load '%s'" % sname):
