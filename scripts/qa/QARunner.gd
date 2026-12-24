@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "dead_caster_armor", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -6309,6 +6309,55 @@ func scenario_spell_arcane_might_dead_caster():
 		check(absf(got[who] - plain * 1.5) < 0.2, "D-070", "Dark Matter, its Priest %s: %.1f -> %.1f with Arcane Might (x1.5)" % [who, plain, got[who]])
 	gm.combat_manager.even_rolls = false
 	await _qa_done([near], 0)
+	town_center().set_process(true)
+
+func scenario_dead_caster_armor():
+	## NUMBERS.md, armor table (#311): magic ignores 30% of armor, also when the caster of Shadow Rift or Dark Matter died.
+	var C := Champion.ChampionClass
+	var spot := _qa_ability_spot()
+	gm.combat_manager.even_rolls = true
+	for dead in [false, true]:
+		var who: String = "dead" if dead else "alive"
+		# Two targets take the same damage: one without armor, one in plate, which blocks 21% of magic (30% of the rest).
+		var w = await _qa_ability_champion(spot, C.WARLOCK, "DPS")
+		var foes := _qa_foes(spot, [Vector2(60, 0), Vector2(60, 20)])
+		foes[0].armor_type = ""
+		foes[1].armor_type = "Plate"
+		var hp: Array = foes.map(func(e): return e.health)
+		w._use_ability(_qa_ability(w, "shadow_rift"), foes[0])
+		if dead:
+			w.die()
+		await wait_game_since(gm.game_time, 6.0)
+		var got: Array = range(2).map(func(i): return hp[i] - foes[i].health)
+		check(is_instance_valid(w) != dead, "NUMBERS-ARMOR", "setup: the Warlock is %s" % who)
+		check(got[0] > 1.0 and absf(got[1] / got[0] - 0.79) < 0.005, "NUMBERS-ARMOR",
+			"Shadow Rift, its Warlock %s: plate blocks 21%% (%.2f without armor, %.2f in plate)" % [who, got[0], got[1]])
+		await _qa_done([] if dead else [w], 0 if dead else 1)
+
+		var p = await _qa_ability_champion(spot, C.PRIEST, "DPS")
+		var marked = _qa_dummy_goblin(spot + Vector2(60, 10))
+		p._use_ability(_qa_ability(p, "dark_matter"), marked)
+		if dead:
+			p.die()
+			await frames(3)
+		check(is_instance_valid(p) != dead, "NUMBERS-ARMOR", "setup: the Priest is %s" % who)
+		hp = foes.map(func(e): return e.health)
+		marked.health = 1.0
+		marked.take_damage(5.0, null)
+		got = range(2).map(func(i): return hp[i] - foes[i].health)
+		check(got[0] > 1.0 and absf(got[1] / got[0] - 0.79) < 0.005, "NUMBERS-ARMOR",
+			"Dark Matter, its Priest %s: plate blocks 21%% (%.2f without armor, %.2f in plate)" % [who, got[0], got[1]])
+		await _qa_done(foes if dead else foes + [p], 0 if dead else 1)
+	# Hits of a living champion go by its own damage type: Paladins and Treants are melee against armor.
+	var plate = _qa_dummy_goblin(spot + Vector2(60, 0))
+	plate.armor_type = "Plate"
+	for row in [[C.PALADIN, 70.0], [C.TREANT, 70.0], [C.WARLOCK, 79.0]]:
+		var c = await _qa_ability_champion(spot, row[0], "DPS")
+		var dealt: float = gm.combat_manager.resolve_attack(c, plate, 100.0)
+		check(absf(dealt - row[1]) < 0.01, "NUMBERS-ARMOR", "a living %s's hit of 100 does %.1f to plate (%.1f)" % [Champion.class_name_from_enum(row[0]), row[1], dealt])
+		await _qa_done([c], 1)
+	gm.combat_manager.even_rolls = false
+	await _qa_done([plate], 0)
 	town_center().set_process(true)
 
 ## Damage of each burn, of the Solar Brand explosion and of one Void Lord hit, each on its own target.
