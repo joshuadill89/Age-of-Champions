@@ -1645,6 +1645,8 @@ func die():
 	# Free up the population slot
 	if game_manager and game_manager.has_method("update_population"):
 		game_manager.update_population(-1)
+	if game_manager and game_manager.get("campaign_level"):
+		game_manager.campaign_level.champion_fell()  # D-071
 	# Clear active effects so any pending callbacks no-op
 	buffs.clear()
 	debuffs.clear()

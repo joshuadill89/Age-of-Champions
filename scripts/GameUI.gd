@@ -784,13 +784,48 @@ func show_game_over(won: bool):
 		get_tree().paused = true
 	$GameOverScreen/VBox/GameOverTitle.text = "VICTORY!" if won else "DEFEAT"
 	$GameOverScreen/VBox/GameOverMessage.text = ("You defeated all enemies on %s!" % Difficulty.data()["name"]) if won else "Your town center was destroyed!"
+	if Campaign.active():
+		_show_level_result(won)
+
+## D-071: the end of a campaign level: its stars, then back to the campaign map or the same level again.
+func _show_level_result(won: bool):
+	var box: VBoxContainer = $GameOverScreen/VBox
+	$GameOverScreen.grow_vertical = Control.GROW_DIRECTION_BOTH
+	$GameOverScreen.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.add_theme_constant_override("separation", 8)
+	$GameOverScreen/VBox/GameOverMessage.text = "%s, %s" % [Campaign.level()["name"], Difficulty.data()["name"]] if won else "Your Town Center was destroyed."
+	var bits: int = game_manager.campaign_level.star_bits() if won and game_manager.campaign_level else 0
+	var at: int = $GameOverScreen/VBox/GameOverMessage.get_index() + 1
+	if won:
+		for i in 3:
+			var row := CampaignMap.goal_row(Campaign.goals(Campaign.current)[i], bool(bits & (1 << i)))
+			box.add_child(row)
+			box.move_child(row, at + i)
+	$GameOverScreen/VBox/NewGameButton.visible = false
+	for b in [["Campaign Map", _to_campaign_map], ["Play Again" if won else "Try Again", _replay_level]]:
+		var btn := Button.new()
+		btn.text = b[0]
+		btn.custom_minimum_size = Vector2(0, 52)
+		btn.pressed.connect(b[1])
+		box.add_child(btn)
+		box.move_child(btn, $GameOverScreen/VBox/ExitButton.get_index())
+
+func _to_campaign_map():
+	Campaign.show_map = true
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/StartScreen.tscn")
+
+func _replay_level():
+	Campaign.begin(Campaign.current, Difficulty.current)
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 func _on_game_over(won: bool): show_game_over(won)
 func _on_pause_pressed():
 	if _is_game_over():
 		return
 	_close_spells(true)
-	$PauseMenu/PauseVBox/LevelLabel.text = "%s, %s" % [Faction.data()["map"], Difficulty.data()["name"]]
+	$PauseMenu/PauseVBox/LevelLabel.text = "%s, %s" % [Campaign.level()["name"] if Campaign.active() else Faction.data()["map"], Difficulty.data()["name"]]
 	pause_menu.visible = true
 	if game_manager: game_manager.pause_game()
 func _on_resume_pressed():
@@ -798,6 +833,7 @@ func _on_resume_pressed():
 	pause_menu.visible = false
 func _on_quit_pressed():
 	# Pause-menu Quit returns to the start screen (REQ-FLOW-10, D-014); the old game is freed with its scene.
+	Campaign.show_map = Campaign.active()  # D-071: from a level it returns to the campaign map
 	QA.exit_requested("pause-menu Quit to Menu", false)
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/StartScreen.tscn")

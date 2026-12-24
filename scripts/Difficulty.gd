@@ -22,8 +22,23 @@ const ALL := {
 ## The level of the current game. Set by the map picker, or from a save when one is loaded.
 static var current: String = DEFAULT
 
+static var _stronger: Dictionary = {}  # the current game's numbers when a campaign level changes them (D-071)
+
 static func data(id: String = "") -> Dictionary:
+	if id == "" and not _stronger.is_empty():
+		return _stronger
 	return ALL.get(current if id == "" else id, ALL[DEFAULT])
 
 static func select(id: String) -> void:
 	current = id if ALL.has(id) else DEFAULT
+	_stronger = {}
+
+## Multiplies numbers of the picked difficulty for the current game, until the next select().
+static func strengthen(times: Dictionary) -> void:
+	_stronger = {}
+	if times.is_empty():
+		return
+	var d := data().duplicate()
+	for k in times:
+		d[k] = d[k] * times[k]
+	_stronger = d

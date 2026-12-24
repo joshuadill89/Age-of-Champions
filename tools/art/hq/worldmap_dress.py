@@ -1,7 +1,7 @@
 """Puts bases and scenery (rendered sprites) on the campaign island. Usage: worldmap_dress.py <terrain.png> <sprite dir> [<sprite dir>...] <out.png>"""
 import sys,json,random,math,os,numpy as np
 from PIL import Image,ImageEnhance
-T=Image.open(sys.argv[1]).convert('RGBA'); DIRS=sys.argv[2:-1]; OUT=sys.argv[-1]; K=T.width/1280; Z=np.load(sys.argv[1][:-4]+'.npz'); H=Z['H'].astype(float)
+T=Image.open(sys.argv[1]).convert('RGBA'); DIRS=sys.argv[2:-1]; OUT=sys.argv[-1]; K=T.width/1600; Z=np.load(sys.argv[1][:-4]+'.npz'); H=Z['H'].astype(float)
 import re
 src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'worldmap.py')).read(); PTS=eval(re.search(r'^PTS=(.*)$',src,re.M)[1]); LANDS=eval(re.search(r'^LANDS=(.*)$',src,re.M)[1]); EXTRA=eval(re.search(r'^EXTRA=(.*)$',src,re.M)[1])
 def h(x,y): return H[int((x+160)/2.6),int((y+190)/2.6)]
@@ -14,7 +14,7 @@ C={}
 def put(n,x,y,w,flip=False,dim=1):
     """w: how wide the whole picture is, in screen px"""
     if n not in C: C[n]=spr(n)
-    i,m=C[n]; k=w*K/i.width; q=i.resize((max(1,round(i.width*k)),max(1,round(i.height*k))),Image.LANCZOS); X=x*K-m['ax']*k; Y=(y-max(0,h(x,y))*61.6)*K-m['ay']*k
+    i,m=C[n]; k=w*K/i.width; q=i.resize((max(1,round(i.width*k)),max(1,round(i.height*k))),Image.LANCZOS); X=(x+160)*K-m['ax']*k; Y=(y-max(0,h(x,y))*61.6)*K-m['ay']*k
     T.alpha_composite(q,(max(0,round(X)),max(0,round(Y))))
 items=[('castle',112,585,176),('hall',402,482,118),('hut',300,470,42),('hut',392,545,42),('crypt',300,225,128),('grave',172,262,44),('grave',232,350,44),('icekeep',610,205,140),('icehut',470,245,44),('icehut',428,335,42),('gate',668,560,128),('tent',560,480,46),('tent',560,625,44),('temple',895,520,128),('stilt',800,520,46),('stilt',905,600,46),('lair',1185,500,120),('eggs',1060,560,38),('eggs',1085,520,34),('citadel',972,232,168)]
 B=[(x,y,w*.42) for n,x,y,w in items]
@@ -25,7 +25,7 @@ def spl(p,n=14):
     for i in range(1,len(p)-2):
         for k in range(n): t=k/n; o.append(tuple(.5*((2*p[i][j])+(-p[i-1][j]+p[i+1][j])*t+(2*p[i-1][j]-5*p[i][j]+4*p[i+1][j]-p[i+2][j])*t*t+(-p[i-1][j]+3*p[i][j]-3*p[i+1][j]+p[i+2][j])*t**3) for j in(0,1)))
     return o
-RD=spl(PTS); px=np.array(T.resize((1280,720)).convert('RGB')).astype(int); cnt={k:0 for k in NUM}
+RD=spl(PTS); px=np.array(T.resize((1600,720)).crop((160,0,1440,720)).convert('RGB')).astype(int); cnt={k:0 for k in NUM}
 for _ in range(9000):
     x=r.uniform(50,1235); y=r.uniform(80,665); k=min(seeds,key=lambda s:math.hypot(s[0][0]-x,(s[0][1]-y)*1.15))[1]
     if cnt[k]>=NUM[k]: continue
@@ -41,8 +41,8 @@ for i in sorted(items,key=lambda i:i[2]): put(*i)
 im=ImageEnhance.Color(T.convert('RGB')).enhance(1.05); im.save(OUT)
 # which land each pixel belongs to (for greying out the locked ones); 255 = sea. Mountains cover what is behind them.
 ids=list(LANDS); gx,gy=np.meshgrid(np.arange(-160,1441,2.6)[:H.shape[0]],np.arange(-190,900,2.6)[:H.shape[1]],indexing='ij'); wx=gx+8*np.sin(gy/23.); wy=gy+8*np.sin(gx/27.)
-d=np.stack([np.min([np.hypot(wx-s[0][0],(wy-s[0][1])*1.15) for s in seeds if s[1]==k],0) for k in ids]).argmin(0); M=np.full((721,1281),255,np.uint8)
+d=np.stack([np.min([np.hypot(wx-s[0][0],(wy-s[0][1])*1.15) for s in seeds if s[1]==k],0) for k in ids]).argmin(0); M=np.full((721,1610),255,np.uint8)
 for j in range(H.shape[1]):
-    ok=(H[:,j]>.012)&(gx[:,j]>=0)&(gx[:,j]<1280); X=gx[ok,j].astype(int); top=np.clip(gy[ok,j]-H[ok,j]*61.6,0,720).astype(int); bot=np.clip(gy[ok,j]+3,0,720).astype(int); v=(d[ok,j]*32+16).astype(np.uint8)
+    ok=(H[:,j]>.012); X=(gx[ok,j]+160).astype(int); top=np.clip(gy[ok,j]-H[ok,j]*61.6,0,720).astype(int); bot=np.clip(gy[ok,j]+3,0,720).astype(int); v=(d[ok,j]*32+16).astype(np.uint8)
     for a,t,b,q in zip(X,top,bot,v): M[t:b,a:a+4]=q
-Image.fromarray(M[:720,:1280]).save(OUT[:-4]+'_lands.png')
+Image.fromarray(M[:720,:1600]).save(OUT[:-4]+'_lands.png')

@@ -59,6 +59,18 @@ The tables on this page are Easy. `scripts/Difficulty.gd` holds the values.
 | No new raid while this many raiders live | 16 | 22 | 28 |
 | Guards at the base | 8 | 10 | 12 |
 
+### Campaign levels (D-071)
+A level uses the numbers of the picked difficulty, times these. Camps are the outposts of a normal game. Every level has a fixed map.
+
+| Level | Goal | Camps | Raids | Enemy health | Enemy damage |
+|---|---|---|---|---|---|
+| 1 Smoke over Greenwood | clear both camps | 2 | none | ×1 | ×1 |
+| 2 The Goblin King | destroy the base | 3 | as in a normal game | ×1 | ×1 |
+| 3 Night of the Dead | survive 6 raids (no base) | 2 | 6, at the normal times and sizes, from the east and the west in turn | ×1 | ×1 |
+| 4 The Forsaken Crypt | destroy the base | 3 | as in a normal game | ×1.1 | ×1.1 |
+
+The last raid of level 3 also counts as survived after 2 minutes, even if a raider is still alive somewhere.
+
 ### Enemies of the other maps (D-051): starting values, to tune
 
 Base, huts, guards, raids and outposts work exactly as for the goblins.

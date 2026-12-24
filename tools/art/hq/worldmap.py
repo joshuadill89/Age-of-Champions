@@ -1,4 +1,4 @@
-"""The campaign map's island (terrain only). Usage: worldmap.py <scale> <samples> <out.png>. Screen is 1280x720; 100 px = 1 unit."""
+"""The campaign map's island (terrain only). Usage: worldmap.py <scale> <samples> <out.png>. The picture is 1600x720 (a wide phone); level positions count from its middle 1280x720; 100 px = 1 unit."""
 import sys; from kit import *
 S,SM,OUT=float(sys.argv[1]),int(sys.argv[2]),sys.argv[3]; EL=52; se,ce=math.sin(math.radians(EL)),math.cos(math.radians(EL))
 # lands: screen centres; first three numbers are the ground colour, then the second colour
@@ -57,7 +57,7 @@ col=m(col,C('#9db4d8'),st(.75,1.3,slope)*w['frost']); col=m(col,C('#35262f'),st(
 sand=st(.0,.03,coast)*(1-st(.07,.16,coast)); col=m(col,C('#f0d79a'),sand*(1-.8*w['ember']-.7*w['void']-.6*w['frost'])); shore=(1-st(13,19,riv)); col=m(col,C('#d9c98a'),shore*(1-wet)*.8)
 col=m(col,C('#d9b67a'),(1-st(6.5,10.5,road))*.9*(1-.35*w['frost']))
 emit=np.zeros_like(col); emit=m(emit,C('#ff7a1c')*1.5,lv); emit=m(emit,C('#d94dff')*1.2,rf); col=m(col,C('#3a0a00'),np.maximum(lv,rf))
-s=reset((int(1280*S),int(720*S)),12.8,(6.4,0,0),SM,False,EL)
+s=reset((int(1600*S),int(720*S)),16.0,(6.4,0,0),SM,False,EL)
 cam=s.camera; # ground point of screen (x,y): X=x/100, Yw=(360-y)/100/sin
 nx,ny=X.shape; co=np.stack([X/100,(360-Y)/100/se,H],-1).reshape(-1,3); i=np.arange(nx*ny).reshape(nx,ny); f=np.stack([i[:-1,:-1],i[:-1,1:],i[1:,1:],i[1:,:-1]],-1).reshape(-1,4)
 me=bpy.data.meshes.new('t'); me.vertices.add(nx*ny); me.vertices.foreach_set('co',co.ravel()); me.loops.add(f.size); me.loops.foreach_set('vertex_index',f.ravel()); me.polygons.add(len(f)); me.polygons.foreach_set('loop_start',np.arange(0,f.size,4)); me.update(calc_edges=True); me.polygons.foreach_set('use_smooth',[True]*len(f))
