@@ -326,6 +326,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-066: Short tunes fade out when the background music starts (owner, 2026-12-23, in chat, [#280](https://github.com/joshuadill89/Age-of-Champions/issues/280))
 - **Decision:** the studio logo's jingle and the victory and defeat music fade out (0.4 s) when the background track starts, instead of playing over it.
 
+### D-067: Three difficulty levels (owner, 2026-12-23, in chat)
+- **Decision:** Easy, Medium and Hard. **Easy is the enemy exactly as it was before there were levels.** The other numbers are in [`spec/NUMBERS.md`](spec/NUMBERS.md) and need the owner's OK before they are merged.
+- The level is picked with the map, for every new game. A save keeps its level; saves from before the levels are Easy.
+- Only the enemy changes: health and damage of all enemies (rats and outposts too), health of enemy buildings, when raids come and how big they are, and the guards at the base. The player's units, prices, XP and loot are the same on every level.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
