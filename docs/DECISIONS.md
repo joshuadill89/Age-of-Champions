@@ -338,6 +338,12 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - The tutorial isn't saved: a game saved halfway loads as a normal game on Easy.
 - Until the tutorial has been opened once, the start screen says "New here? Start with the tutorial."
 
+### D-069: A level-up keeps running cooldowns (owner, 2026-12-23, in chat, [#292](https://github.com/joshuadill89/Age-of-Champions/issues/292))
+- **Decision:** a level-up doesn't make abilities ready again: running cooldowns carry on. It still heals fully, and a newly unlocked ability is ready.
+
+### D-070: Arcane Might raises all magic damage (owner, 2026-12-23, in chat, [#293](https://github.com/joshuadill89/Age-of-Champions/issues/293))
+- **Decision:** Arcane Might's +50% also counts for magic burns and for the Warlock's Void Lord, not only for direct hits.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
