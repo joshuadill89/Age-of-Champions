@@ -12,12 +12,14 @@ GODOT="${GODOT:-godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 mkdir -p "$OUT"
 LOG="$OUT/godot.log"
+# The whole suite takes 19 to 24 minutes on GitHub (160 scenarios); the limit only stops a run that hangs.
+LIMIT="${QA_TIMEOUT:-2700}"
 
 ARGS=(--path "$ROOT" --resolution 1280x720 ${QA_MAX_FPS:+--max-fps "$QA_MAX_FPS"} -- --qa="$SCEN" --qa-out="$OUT" --qa-seed="$SEED" --qa-speed="${QA_SPEED:-4}")
 if command -v xvfb-run >/dev/null 2>&1 && [ -z "${QA_HEADLESS:-}" ]; then
-  timeout 1500 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --rendering-driver opengl3 "${ARGS[@]}" >"$LOG" 2>&1
+  timeout "$LIMIT" xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --rendering-driver opengl3 "${ARGS[@]}" >"$LOG" 2>&1
 else
-  timeout 1500 "$GODOT" --headless "${ARGS[@]}" >"$LOG" 2>&1
+  timeout "$LIMIT" "$GODOT" --headless "${ARGS[@]}" >"$LOG" 2>&1
 fi
 CODE=$?
 
