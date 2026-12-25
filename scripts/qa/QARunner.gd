@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "dead_caster_armor", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "campaign_map", "campaign_camps", "campaign_survive", "campaign_base", "campaign_squad", "campaign_rescue", "campaign_race", "campaign_final", "campaign_late_levels", "tap_building_behind_tree", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "tap_after_death", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "dead_caster_armor", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "campaign_map", "campaign_camps", "campaign_survive", "campaign_base", "campaign_squad", "campaign_rescue", "campaign_race", "campaign_final", "campaign_late_levels", "tap_building_behind_tree", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -1743,6 +1743,48 @@ func scenario_combat():
 	if is_instance_valid(k):
 		var xp: Dictionary = k.get("role_xp")
 		check(xp != null and (xp.get("Tank", 0.0) + xp.get("DPS", 0.0) + xp.get("Healer", 0.0)) > 0.0, "REQ-CMB-03", "champion gained XP from combat")
+
+func scenario_tap_after_death():
+	## #323: a selected unit dies, and the player taps before the next frame is processed. The dead unit is freed
+	## but was still in the selection, and the tap crashed the game. The other selected unit gets the order (REQ-CMB-02).
+	var tc := town_center()
+	gm.update_population_cap(8)
+	for how in ["ground", "enemy"]:
+		var spot := _spot_clear_of_enemies(tc.global_position, 260, 1200, 500.0)
+		var a = _qa_champion(spot)
+		var b = _qa_champion(spot + Vector2(40, 0))
+		for c in [a, b]:
+			c.set_process(false)  # they only stand there: no fight, no XP
+		var g = load("res://scripts/Enemy.gd").new()
+		main.get_units_layer().add_child(g)
+		g.max_health = 100000.0; g.health = 100000.0
+		g.set_process(false)  # until the tap is ready
+		g.global_position = spot + Vector2(-40, 0)
+		var goal: Vector2 = g.global_position if how == "enemy" else walkable_spot(spot, 120, 260, true)
+		camera.position = goal
+		await frames(5)
+		settle_camera()
+		gm._deselect_all()
+		gm._select_unit(a)
+		gm._select_unit(b)
+		a.health = 1.0
+		g.set_forced_target(a, 60.0)
+		g.state = Enemy.State.CHASE
+		g.set_process(true)
+		var n := 0
+		while is_instance_valid(a) and n < 2000:  # process_frame comes after a frame's touches and before every _process
+			await get_tree().process_frame
+			n += 1
+		check(not is_instance_valid(a) and gm.selected_units.size() == 2, "REQ-CMB-02",
+			"#323 test setup (%s): the goblin killed a selected champion that is still in the selection" % how)
+		await tap_screen_raw(world_to_screen(goal))
+		var ordered: bool = b._ordered_move if how == "ground" else b._ordered_target == g
+		check(ordered, "REQ-CMB-02", "#323: a tap on the %s right after a selected champion died orders the other one" % how)
+		check(gm.selected_units == [b], "REQ-CMB-02", "#323 (%s): only the living champion is still selected" % how)
+		gm._deselect_all()
+		for u in [b, g]:
+			u.queue_free()
+		await frames(3)
 
 func scenario_champion_orders():
 	## Owner playtest: a champion ordered to attack must walk up and actually hit
