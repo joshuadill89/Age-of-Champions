@@ -2149,6 +2149,8 @@ func scenario_role_behaviour():
 	await wait(3.0)
 	check(g.health == ghp0 and not is_instance_valid(dps.current_target), "REQ-ROLE-DPS",
 		"an Aggressive melee DPS with a Tank nearby doesn't pull a goblin within its aggro distance (goblin hp %.0f -> %.0f)" % [ghp0, g.health])
+	if not _qa_all_alive([tank, dps, g]):
+		return
 	tank.current_target = g
 	var ok := await wait_until(func(): return g.health < ghp0, 10.0)
 	check(ok, "REQ-ROLE-DPS", "it attacks the goblin the Tank holds")
@@ -2163,6 +2165,8 @@ func scenario_role_behaviour():
 	archer.set_stance("Hold")
 	g = _qa_dummy_goblin(spot + Vector2(40, 0))
 	await wait(2.0)
+	if not _qa_all_alive([archer, g]):
+		return
 	check(archer.global_position.distance_to(spot) < 16.0, "REQ-ROLE-DPS", "a ranged DPS on Hold doesn't step back (moved %d px)" % int(archer.global_position.distance_to(spot)))
 	archer.set_stance("Defensive")
 	var stepped := await wait_until(func(): return archer.global_position.distance_to(g.global_position) >= archer.attack_range * 0.7, 8.0)
@@ -2188,12 +2192,16 @@ func scenario_healer_step_back():
 	priest.set_stance("Hold")
 	var g = _qa_dummy_goblin(spot + Vector2(40, 0))
 	await wait(2.0)
+	if not _qa_all_alive([priest, tank, g]):
+		return
 	check(priest.global_position.distance_to(spot) < 16.0, "REQ-ROLE-HEALER",
 		"#180: a Healer on Hold doesn't step back (moved %d px)" % int(priest.global_position.distance_to(spot)))
 	priest.set_stance("Defensive")
 	var hp0: float = tank.health
 	var stepped := await wait_until(func(): return priest.global_position.distance_to(g.global_position) >= 100.0 and priest.state != Champion.State.MOVING, 8.0)
 	await snap("healer_step_back")
+	if not _qa_all_alive([priest, tank, g]):
+		return
 	check(stepped, "REQ-ROLE-HEALER", "#180: a Healer steps back from a goblin within 60 px (now %d px from it)" % int(priest.global_position.distance_to(g.global_position)))
 	var d_tank: float = priest.global_position.distance_to(tank.global_position)
 	check(d_tank <= Champion.HEAL_RANGE + 8.0, "REQ-ROLE-HEALER",
@@ -2232,12 +2240,16 @@ func scenario_healer_retreat():
 			check(priest.global_position.distance_to(spot) < 16.0, "REQ-ROLE-HEALER",
 				"#199: a Healer on Hold doesn't retreat when hit (moved %d px)" % int(priest.global_position.distance_to(spot)))
 			await wait(Champion.HEALER_HIT_ALERT)  # let the hit alert run out
+			if not _qa_all_alive([priest, tank, g]):
+				return
 			priest.set_stance("Defensive")
 			await wait(1.5)
 			check(priest.global_position.distance_to(spot) < 16.0, "REQ-ROLE-HEALER",
 				"#199: a Healer that isn't hit doesn't retreat from a goblin 90 px away (moved %d px)" % int(priest.global_position.distance_to(spot)))
 		else:
 			priest.set_stance("Defensive")
+		if not _qa_all_alive([priest, tank, g]):
+			return
 		var d0: float = priest.global_position.distance_to(g.global_position)
 		var hp0: float = tank.health
 		var ticks := [0]
@@ -2248,6 +2260,8 @@ func scenario_healer_retreat():
 			ticks[0] += 1
 			return away and priest.state != Champion.State.MOVING, 6.0)
 		await snap("healer_retreat")
+		if not _qa_all_alive([priest, tank, g]):
+			return
 		check(retreated, "REQ-ROLE-HEALER", "#199 (%s): a Healer that takes damage retreats from its attacker (%d -> %d px from it)" % [layout[1], int(d0), int(priest.global_position.distance_to(g.global_position))])
 		var d_tank: float = priest.global_position.distance_to(tank.global_position)
 		if layout[1] == "can keep healing":
@@ -6005,16 +6019,38 @@ func _arrow_clearance(p: Vector2) -> float:
 			best = minf(best, p.distance_to(b.global_position) - b.arrow_range())
 	return best
 
+## Distance from `p` to the nearest goblin, goblin hut or hall; INF if none.
+func _enemy_clearance(p: Vector2) -> float:
+	var best := INF
+	for e in get_tree().get_nodes_in_group("enemy_units") + get_tree().get_nodes_in_group("enemy_buildings"):
+		if is_instance_valid(e):
+			best = minf(best, p.distance_to(e.global_position))
+	return best
+
+## Far enough from an outpost that its guards don't join a test fight: they leave their post by up to 320 px (#319).
+const CLEAR_OF_GOBLINS := 500.0
+
 ## A walkable spot `min_d`..`max_d` from `near` that is more than `clear` px outside every building's
-## arrow range (not necessarily explored yet: a unit placed there reveals it).
+## arrow range and CLEAR_OF_GOBLINS px from every goblin and goblin building (not necessarily explored yet: a unit
+## placed there reveals it).
 func _spot_clear_of_arrows(near: Vector2, min_d: float, max_d: float, clear: float) -> Vector2:
 	var mg = gm.map_generator
-	for ring in range(int(min_d), int(max_d), 20):
-		for ang in range(0, 360, 20):
-			var p := near + Vector2(ring, 0).rotated(deg_to_rad(ang))
-			if mg.is_walkable(mg.world_to_tile(p)) and _arrow_clearance(p) > clear:
-				return p
+	for goblins_near in [false, true]:
+		if goblins_near:
+			print("[QA]   ! no spot clear of arrows is %d px from every goblin; taking one nearer" % int(CLEAR_OF_GOBLINS))
+		for ring in range(int(min_d), int(max_d), 20):
+			for ang in range(0, 360, 20):
+				var p := near + Vector2(ring, 0).rotated(deg_to_rad(ang))
+				if mg.is_walkable(mg.world_to_tile(p)) and _arrow_clearance(p) > clear \
+						and (goblins_near or _enemy_clearance(p) >= CLEAR_OF_GOBLINS):
+					return p
 	return walkable_spot(near, min_d, max_d)
+
+## False, with a failed check, if one of the test's units is gone: calling a function on a freed unit crashes Godot (#319).
+func _qa_all_alive(units: Array) -> bool:
+	if units.all(func(u): return is_instance_valid(u)):
+		return true
+	return check(false, "HARNESS", "the units of this test are still alive")
 
 func _qa_champion(pos: Vector2, cls := Champion.ChampionClass.KNIGHT) -> Node:
 	var c = Champion.new()
