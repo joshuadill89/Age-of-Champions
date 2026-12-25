@@ -893,7 +893,7 @@ func setup_build_manager(bm: Node):
 			_is_in_build_mode = false
 			if cancel_build_button: cancel_build_button.visible = false
 			# Only hide if no villagers selected
-			var has_vil = game_manager and game_manager.get_selected_units().any(func(u): return u.is_in_group("villagers"))
+			var has_vil = game_manager and game_manager.get_selected_units().any(func(u): return is_instance_valid(u) and u.is_in_group("villagers"))
 			if build_panel and not has_vil:
 				build_panel.visible = false
 		)

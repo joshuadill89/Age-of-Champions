@@ -580,6 +580,7 @@ func _on_enemy_base_destroyed():
 const UNIT_TAP_RADIUS: float = 32.0  # about a villager sprite; taps on a unit pick the unit
 
 func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
+	_cleanup_selection()  # a unit that died in the last frame is freed but still selected: touches come before _process (#323)
 	# D-030: while an area spell is being aimed, a tap on the map casts it there.
 	if spell_manager and spell_manager.is_aiming():
 		spell_manager.aim_tap(world_pos)
@@ -717,6 +718,7 @@ func _tap_prefers_resource(resource: Node, world_pos: Vector2, tapped_unit, tapp
 	return true
 
 func handle_right_click(world_pos: Vector2):
+	_cleanup_selection()  # as in handle_tap (#323)
 	if selected_units.size() > 0:
 		var resource = _get_resource_at(world_pos)
 		var building = _get_building_at(world_pos)
