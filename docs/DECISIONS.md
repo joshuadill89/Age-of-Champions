@@ -352,6 +352,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - Level 5 gives a star for winning within 8 minutes instead of the Town Center star; level 9 for 15 minutes instead of the champions star. Freed champions (level 7) add their own place to the population limit.
 - Built in steps: the map and levels 1 to 4 first. The two new enemies (Frostborn, The Shadow) need the owner's OK on their pictures before levels 5 to 12.
 
+### D-072: The main session merges when the pipeline is blocked (owner, 2026-12-24, in chat)
+- **Decision:** when a permission check stops a pipeline cycle from approving or merging a bug fix or a test repair, the session the owner chats with merges it. The conditions of D-002 and D-028 stay: green CI and a review by a session that didn't write the change. Features, balance and look still wait for the owner.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
