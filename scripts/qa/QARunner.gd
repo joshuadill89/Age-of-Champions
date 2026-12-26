@@ -11679,3 +11679,52 @@ func scenario_tap_building_behind_tree() -> void:
 	await tap_building(b)
 	check(gm.get_selected_units() == [b], "#321", "tap_building() taps the Barracks beside the tree (%s)" % [gm.get_selected_units().map(func(u): return u.name)])
 	await snap("barracks_behind_tree")
+
+
+## Plays campaign level 5 by itself, to measure its difficulty; checks nothing and isn't a default scenario. Run with
+## tools/qa/run_qa.sh play_level5_hard <out> <seed> and read the [P5] lines in godot.log. Results vary from run to run.
+func _play_level5(diff: String) -> void:
+	_qa_campaign_progress([7, 7, 7, 7])
+	Campaign.begin(4, diff)
+	Faction.select("frostborn")
+	var old_scene = get_tree().current_scene
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+	await _await_game(old_scene)
+	await wait_until(func(): return gm.setup_done, 10.0)
+	Engine.time_scale = 3.0
+	var pos: Vector2 = gm.map_generator.get_start_position()
+	var left := get_tree().get_nodes_in_group("goblin_outposts")
+	var alive := func(): return get_tree().get_nodes_in_group("champions")
+	var out := []
+	while not left.is_empty() and not gm.game_lost:
+		left.sort_custom(func(a, b): return a.center.distance_to(pos) < b.center.distance_to(pos))
+		var camp = left.pop_front()
+		var stage: Vector2 = gm.map_generator.find_nearest_walkable_world(camp.center + (pos - camp.center).normalized() * 330.0, 5)
+		for c in alive.call():
+			c.set_stance("Defensive")
+			c.move_to(gm.exit_spot(stage, Vector2(randf_range(-40, 40), randf_range(-30, 30))))
+		await wait_until(func(): return alive.call().all(func(c): return c.global_position.distance_to(stage) < 110.0) or gm.game_lost, 90.0)
+		var t0: float = gm.game_time
+		while not camp.cleared and not gm.game_lost and gm.game_time - t0 < 150.0:
+			for c in alive.call():
+				if c.stance != "Aggressive" and c.current_role != "Healer":
+					c.set_stance("Aggressive")
+				if c.current_target == null or not is_instance_valid(c.current_target):
+					var g: Array = camp.alive_guards()
+					if g.is_empty(): g = camp.alive_huts()
+					if not g.is_empty() and c.global_position.distance_to(g[0].global_position) > 200.0:
+						c.move_to(gm.exit_spot(g[0].global_position, Vector2(0, 60)))
+					elif not g.is_empty() and c.current_role != "Healer":
+						c.set_attack_target(g[0])
+			await wait(1.5)
+		out.append("camp %s t=%d fight=%d alive=%d hp=%s lv=%s" % [camp.cleared, gm.game_time, gm.game_time - t0, alive.call().size(), alive.call().map(func(c): return int(100 * c.health / c.max_health)), alive.call().map(func(c): return c.role_levels[c.current_role])])
+		print("[P5] ", diff, " ", out.back())
+		pos = camp.center
+		await wait_until(func(): return gm.game_won or gm.game_lost or alive.call().all(func(c): return c.health > 0.85 * c.max_health), 40.0)
+	print("[P5] ", diff, " END won=", gm.game_won, " lost=", gm.game_lost, " t=", int(gm.game_time), " dead=", gm.campaign_level.champions_lost)
+	Engine.time_scale = 1.0
+	Campaign.leave()
+
+func scenario_play_level5_easy() -> void: await _play_level5("easy")
+func scenario_play_level5_medium() -> void: await _play_level5("medium")
+func scenario_play_level5_hard() -> void: await _play_level5("hard")
