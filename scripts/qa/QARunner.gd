@@ -10,7 +10,7 @@ extends Node
 ## frame, take screenshots (when a display is available), and write qa_report.json.
 ## Exit code: 0 = all passed, 1 = at least one failure.
 
-const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "tap_after_death", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "dead_caster_armor", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "campaign_map", "campaign_camps", "campaign_survive", "campaign_base", "campaign_squad", "campaign_rescue", "campaign_race", "campaign_final", "campaign_late_levels", "tap_building_behind_tree", "monkey"]
+const DEFAULT_SCENARIOS := ["boot", "building_depth", "grave_depth", "resource_bar", "gather", "food_gather_speed", "carcass_gather_speed", "carry_tree_runs_out", "tree_stump", "reassign_gather", "train_villager", "build_house", "build_existing_site", "garrison_touch", "garrison_freed_unit", "auto_garrison", "panel_reselect", "panel_live_update", "combat", "champion_orders", "tap_after_death", "goblin_raid_attacks", "villager_hurt", "villager_death_population", "damage_numbers", "damage_numbers_fog", "ranged_vision", "win_condition", "game_over_pause", "raid_timing", "touch_targets", "touch_targets_more", "building_upgrade", "start_screen", "boot_screen", "sound", "champion_cap", "population_cap_msg", "building_fire_and_builders", "repair", "save_load", "save_load_raid", "fog_of_war", "fog_goblin_base", "fog_gold_mine", "fog_map_edge", "fog_building_names", "minimap_goblin_base", "hunting", "hunting_herd", "defensive_arrows", "goblin_base", "goblin_base_distance", "defensive_stance", "defensive_fight_back_all_classes", "defensive_ranged_dps", "defensive_tank_guard", "other_stances_unchanged", "healer_priority", "role_behaviour", "healer_step_back", "healer_retreat", "cosmic_rebirth", "stances", "role_levels", "spells_unlock", "spell_mana_surge", "spell_arcane_might", "spell_arcane_might_burns", "spell_arcane_might_dead_caster", "dead_caster_armor", "spell_far_sight", "spell_rally", "spell_unyielding", "spell_thieves_den", "spell_grove", "spell_sanctum", "spell_save_load", "spell_icons", "dropoff_buildings", "touch_reliability", "building_tap_area", "building_tap_area_maps", "start_resources", "crit_miss_rates", "champion_classes", "attack_animation", "ui_text_fit", "goblin_attack_animation", "game_over_freeze", "deselect_button", "long_press_box_select", "quick_drag_pans", "box_select_with_selection", "victory_freeze", "game_over_panels_locked", "game_over_ends_build_placement", "rat_spawn", "rat_cap", "rat_raid", "rat_attacks_villager", "rat_kill_xp", "rat_save_load", "rat_corpse_ignored", "ability_rules", "dot_kill_xp", "indirect_kill_xp", "ability_effects", "great_awakening", "abilities_all_cast", "abilities_defensive", "abilities_taunts", "abilities_support", "abilities_tank_shields", "abilities_healer_shields", "abilities_heals", "abilities_mage_knight", "abilities_paladin_priest", "abilities_warlock_archer", "abilities_rogue_treant", "abilities_on_buildings", "explore_xp_tiles", "explore_xp_region", "explore_xp_villager", "explore_xp_save_load", "perf_guard", "map_80x80", "outposts_placement", "outpost_guards_defend", "outpost_loot", "outpost_save_load", "map_picker", "difficulty_levels", "tutorial", "tutorial_skip", "map_zombies", "map_minotaurs", "map_lizardfolk", "map_dragons", "long_walks", "walk_animations", "new_maps_session", "sound_flow", "spell_areas_drawn", "destroyed_hut_ground", "huts_outlive_base", "ability_side_effects", "haunting_terror_flee", "ability_cooldowns_kept", "ability_long_fight", "campaign_map", "campaign_camps", "campaign_survive", "campaign_base", "campaign_squad", "campaign_rescue", "campaign_race", "campaign_final", "campaign_late_levels", "campaign_retry", "campaign_midlevel_save", "tap_building_behind_tree", "monkey"]
 const GAME_SCENE := "res://scenes/Main.tscn"
 const START_SCENE := "res://scenes/StartScreen.tscn"
 const BOOT_SCENE := "res://scenes/BootScreen.tscn"
@@ -69,12 +69,12 @@ func exit_requested(source: String, closes_app: bool) -> bool:
 			check(false, "REQ-CORE-02", "unexpected " + msg)
 	return closes_app
 
-## Quit to Menu is expected in the start_screen and save_load scenarios. The game-over Exit is expected
+## Quit to Menu is expected in the start_screen, save_load and campaign_midlevel_save scenarios. The game-over Exit is expected
 ## in the monkey scenario once the game has ended: a gesture that is under way when the Defeat screen
 ## appears can land on Exit (#68). That is the deliberate end-of-game exit, not an unexpected quit.
 func _exit_expected(source: String, closes_app: bool) -> bool:
 	var scen: String = current.get("scenario", "")
-	if not closes_app and scen in ["start_screen", "save_load"]:
+	if not closes_app and scen in ["start_screen", "save_load", "campaign_midlevel_save"]:
 		return true
 	if scen == "game_over_freeze" and source == "game-over Exit":
 		_game_over_exit_taps += 1
@@ -11656,6 +11656,149 @@ func scenario_campaign_late_levels() -> void:
 	lv.raid_timer = 0.01
 	await wait_until(func(): return lv.raids_sent == 1, 5.0)
 	check(lv.raiders().size() == 5, "D-071", "one more raider in every raid (%d)" % lv.raiders().size())
+	_qa_campaign_end()
+
+## What a level looks like when it starts, to compare two tries.
+func _qa_level_start() -> Dictionary:
+	var lv: CampaignLevel = gm.campaign_level
+	return {"camps": get_tree().get_nodes_in_group("goblin_outposts").map(func(c): return [Vector2i(c.center), c.huts.size(), c.guards.size()]),
+		"base": get_tree().get_nodes_in_group("enemy_base").map(func(b): return [Vector2i(b.global_position), b.max_health, b.wave_number]),
+		"enemies": get_tree().get_nodes_in_group("enemy_units").size(), "raiders": lv.raiders().size(), "raids": lv.raids_sent,
+		"champions": get_tree().get_nodes_in_group("champions").size(), "graves": get_tree().get_nodes_in_group("graves").size(),
+		"population": [gm.population, gm.population_cap], "resources": gm.get_resources().duplicate(),
+		"star bits": lv.star_bits(), "difficulty": Difficulty.current, "health": Difficulty.data()["health"]}
+
+func _qa_destroy_base() -> void:
+	for b in get_tree().get_nodes_in_group("enemy_base") + get_tree().get_nodes_in_group("goblin_huts"):
+		b.take_damage(99999.0, null)
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if e.is_boss():
+			e.take_damage(99999.0, null)
+
+func scenario_campaign_retry() -> void:
+	## D-071 / REQ-FLOW-16: a lost level leaves nothing behind for the next try, and a replay adds stars but never takes one away.
+	_qa_campaign_progress([7, 7, 7, 7, 7])
+	Difficulty.select("hard")  # the campaign map starts with the difficulty played last
+	if not await _qa_play_level(5):
+		return
+	_set_rats(false)
+	var first := _qa_level_start()
+	check(first["difficulty"] == "hard" and is_equal_approx(first["health"], 2.42), "D-071", "level 6 on Hard, x1.1 (%s)" % first["health"])
+	get_tree().get_nodes_in_group("enemy_base")[0]._spawn_wave()
+	give_resources(300)
+	for n in 3:
+		var c = _qa_champion(town_center().global_position + Vector2(120 + 40 * n, 120))
+		await frames(2)
+		c.die()
+	town_center().take_damage(300.0, null)
+	await wait(0.5)
+	check(gm.campaign_level.star_bits() == 1, "D-071", "the first try has lost two stars")
+	town_center().take_damage(99999.0, null)
+	check(await wait_until(func(): return gm.game_lost, 5.0) and Campaign.stars(5) == 0 and Campaign.levels_won() == 5, "D-071", "a lost level gives no star and opens nothing")
+	await frames(5)
+	await tap_button("Try Again")
+	if not check(await _await_game(main) and await wait_until(func(): return gm.setup_done and gm.campaign_level != null, 10.0), "D-071", "Try Again starts it anew"):
+		return
+	_set_rats(false)
+	var second := _qa_level_start()
+	check(second == first and gm.game_time < 10.0, "D-071", "nothing is left of the lost try (%s, %s)" % [first, second])
+	# Won with the Town Center star missing, then again with the champions star missing: all three are kept.
+	town_center().take_damage(300.0, null)
+	await wait(0.5)
+	_qa_destroy_base()
+	check(await wait_until(func(): return gm.game_won, 8.0) and Campaign.stars(5) == 5 and Campaign.levels_won() == 6, "D-071", "won without the Town Center star, level 7 opens")
+	await frames(5)
+	await tap_button("Play Again")
+	if not check(await _await_game(main) and await wait_until(func(): return gm.setup_done and gm.campaign_level != null, 10.0), "D-071", "Play Again"):
+		return
+	gm.campaign_level.champions_lost = 3
+	_qa_destroy_base()
+	check(await wait_until(func(): return gm.game_won, 8.0) and Campaign.stars(5) == 7, "D-071", "the replay adds its star and takes none away (%d)" % Campaign.stars(5))
+	await frames(5)
+	await snap("campaign_replay_won")
+	await tap_button("Campaign Map")
+	check(await _await_start_screen() and _qa_campaign_map().won == 6 and _qa_campaign_map().nodes.size() == 12, "D-071", "only level 7 is open now")
+	_qa_campaign_end()
+
+## The parts of a campaign level that a save has to keep.
+func _qa_level_state() -> Dictionary:
+	var lv: CampaignLevel = gm.campaign_level
+	return {"level": Campaign.current, "difficulty": Difficulty.current, "numbers": Difficulty.data().duplicate(), "status": lv.status(),
+		"raids": lv.raids_sent, "timer": snappedf(lv.raid_timer, 0.1), "raiders": lv.raiders().size(), "lost": lv.champions_lost,
+		"lowest": snappedf(lv.tc_lowest, 0.001), "cages": get_tree().get_nodes_in_group("captive_cages").map(func(c): return c.champion_class),
+		"camps": get_tree().get_nodes_in_group("goblin_outposts").map(func(c): return [c.cleared, c.alive_huts().size(), c.alive_guards().size()]),
+		"champions": get_tree().get_nodes_in_group("champions").size(), "population": [gm.population, gm.population_cap]}
+
+func _qa_load_level(sname: String, req_msg: String, want: Dictionary) -> bool:
+	var old_scene = get_tree().current_scene
+	_arm_load_freeze()
+	await _tap_save_row(sname)
+	if not check(await _await_loaded(old_scene, true), "REQ-FLOW-09", "loaded " + req_msg):
+		return false
+	var got := _qa_level_state() if gm.campaign_level != null else {}
+	get_tree().paused = _paused_before_freeze
+	return check(got == want, "REQ-FLOW-09", "%s the level goes on as saved%s" % [req_msg, "" if got == want else " (%s, now %s)" % [want, got]])
+
+func scenario_campaign_midlevel_save() -> void:
+	## D-071 / REQ-FLOW-09: level 7 on Hard saved halfway by touch and loaded from the pause menu and the start screen. The
+	## tutorial and a New Game in between have nothing of the level.
+	_qa_campaign_progress([7, 7, 7, 7, 7, 7])
+	Difficulty.select("hard")
+	if not await _qa_play_level(6):
+		return
+	_set_rats(false)
+	Engine.time_scale = 1.0
+	var c = _qa_champion(town_center().global_position + Vector2(120, 120))
+	await frames(2)
+	c.die()
+	town_center().take_damage(300.0, null)
+	await wait(0.4)
+	town_center().health = 450.0  # repaired: the lowest point has to be remembered
+	_qa_clear_camp(get_tree().get_nodes_in_group("goblin_outposts")[0])
+	gm.campaign_level.raid_timer = 0.01
+	await wait(1.0)
+	var sname := "qa_save_level7"
+	SaveGame.remove(sname)
+	await tap_button("Pause")
+	await frames(3)
+	check(await _save_via_dialog(sname) == "", "REQ-FLOW-08", "saved from the pause menu")
+	var saved := _qa_level_state()
+	check(saved["raids"] == 1 and saved["lost"] == 1 and saved["cages"].size() == 2 and saved["lowest"] < 0.5 and saved["difficulty"] == "hard", "D-071", "halfway: %s" % saved)
+	await tap_button("Resume")
+	_qa_clear_camp(get_tree().get_nodes_in_group("goblin_outposts")[1])
+	await wait(1.0)
+	await tap_button("Pause")
+	await tap_button("Load Game")
+	if not await _qa_load_level(sname, "from the pause menu", saved):
+		return
+	await tap_button("Pause")
+	await tap_button("Quit")
+	check(await _await_start_screen() and _qa_campaign_map() != null and _qa_campaign_map().won == 6 and not Campaign.active(), "D-071",
+		"leaving halfway goes to the campaign map and wins nothing")
+	await tap_button("Back")
+	if await _qa_start_tutorial() == null:
+		return
+	check(gm.campaign_level == null and Difficulty.data() == Difficulty.ALL["easy"] and ui.find_child("GoalScroll", true, false) == null, "D-068", "the tutorial has nothing of the level")
+	get_tree().change_scene_to_file(START_SCENE)
+	await _await_start_screen()
+	var old_scene = get_tree().current_scene
+	await tap_button("New Game")
+	await tap_button("Hard")
+	await tap_button("Start Game")
+	check(await _await_loaded(old_scene) and gm.campaign_level == null and Difficulty.data() == Difficulty.ALL["hard"]
+		and get_tree().get_nodes_in_group("enemy_base").size() == 1 and ui.find_child("GoalScroll", true, false) == null, "REQ-FLOW-11", "New Game on Hard has nothing of the level")
+	get_tree().change_scene_to_file(START_SCENE)
+	await _await_start_screen()
+	await tap_button("Load Game")
+	if not await _qa_load_level(sname, "from the start screen", saved):
+		return
+	SaveGame.remove(sname)
+	await wait(0.5)
+	await snap("campaign_loaded_level7")
+	for camp in get_tree().get_nodes_in_group("goblin_outposts"):
+		if not camp.cleared:
+			_qa_clear_camp(camp)
+	check(await wait_until(func(): return gm.game_won, 5.0) and Campaign.stars(6) == 5, "D-071", "won from the save, without the Town Center star (%d)" % Campaign.stars(6))
 	_qa_campaign_end()
 
 func scenario_tap_building_behind_tree() -> void:
