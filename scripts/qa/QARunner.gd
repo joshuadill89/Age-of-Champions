@@ -11420,11 +11420,14 @@ func scenario_campaign_base() -> void:
 		return
 	var base = get_tree().get_nodes_in_group("enemy_base")[0]
 	check(is_equal_approx(base.max_health, 660.0) and get_tree().get_nodes_in_group("goblin_outposts").size() == 3, "D-071", "the crypt has 660 health, three camps")
+	var goal: Callable = func(): return ui.get_node("GoalScroll").get_child(0).text
+	check(goal.call() == "Destroy the Forsaken Crypt", "D-073", "the scroll names the crypt (%s)" % goal.call())
 	base.take_damage(99999.0, null)
 	for h in get_tree().get_nodes_in_group("goblin_huts"):
 		h.take_damage(99999.0, null)
 	await wait(1.0)
 	check(not gm.game_won, "D-071", "not won while the boss lives")
+	check(goal.call().begins_with("Defeat the "), "D-073", "then the boss (%s)" % goal.call())
 	for e in get_tree().get_nodes_in_group("enemy_units"):
 		if e.is_boss():
 			e.take_damage(99999.0, null)
@@ -11573,6 +11576,20 @@ func scenario_campaign_race() -> void:
 	check(gm.campaign_level.status().begins_with("Sun-Step Temple: 19:") or gm.campaign_level.status() == "Sun-Step Temple: 20:00 left", "D-071", "the scroll shows the time left (%s)" % gm.campaign_level.status())
 	check(gm.campaign_level.star_bits() == 7, "D-071", "three stars so far")
 	await snap("campaign_race")
+	# D-073: the huts count, and the scroll says what is left of the base; huts of the camps don't count.
+	var goal: Callable = func(): return ui.get_node("GoalScroll").get_child(0).text
+	get_tree().get_nodes_in_group("enemy_base")[0].take_damage(99999.0, null)
+	await wait(0.6)
+	check(goal.call().begins_with("Defeat the Croc King  (19:"), "D-073", "without the temple the scroll names the boss (%s)" % goal.call())
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if e.is_boss():
+			e.take_damage(99999.0, null)
+	await wait(0.6)
+	check(goal.call().begins_with("Destroy the last huts: 3  (19:") and not gm.game_won, "D-073", "then the huts (%s)" % goal.call())
+	await snap("campaign_huts_left")
+	get_tree().get_nodes_in_group("enemy_buildings").filter(func(b): return not b.is_in_group("outpost_huts"))[0].take_damage(99999.0, null)
+	await wait(0.6)
+	check(goal.call().begins_with("Destroy the last huts: 2  ("), "D-073", "and counts them down (%s)" % goal.call())
 	gm.game_time = 901.0
 	check(gm.campaign_level.star_bits() == 3, "D-071", "after 15 minutes the third star is gone")
 	gm.game_time = 1199.0

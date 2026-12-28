@@ -119,9 +119,16 @@ func status() -> String:
 			if raids_sent >= spec["raids"]:
 				return "Beat the last raid!"
 			return "Raid %d of %d in %s" % [raids_sent + 1, spec["raids"], _clock(raid_timer)]
-	if spec.has("limit"):
-		return "%s: %s left" % [Faction.data()["base"], _clock(spec["limit"] - gm.game_time)]
-	return "Destroy the " + Faction.data()["base"]  # short: the messages at the top need the room
+	# An enemy base: first its main building, then what is left of it (D-073). Short: the messages at the top need the room.
+	var time: String = _clock(spec["limit"] - gm.game_time) + " left" if spec.has("limit") else ""
+	var left := "  (%s)" % time if time else ""
+	if not get_tree().get_nodes_in_group("enemy_base").is_empty():
+		return "%s: %s" % [Faction.data()["base"], time] if time else "Destroy the " + Faction.data()["base"]
+	for e in get_tree().get_nodes_in_group("enemy_units"):
+		if e.is_boss():
+			return "Defeat the " + e.unit_name + left
+	var huts := get_tree().get_nodes_in_group("enemy_buildings").filter(func(b): return not b.is_in_group("outpost_huts")).size()
+	return "Destroy the last huts: %d" % huts + left if huts > 0 else "The enemy base has fallen!"
 
 func _clock(seconds: float) -> String:
 	var s := ceili(maxf(seconds, 0.0))

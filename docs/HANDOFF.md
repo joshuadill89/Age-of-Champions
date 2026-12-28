@@ -61,6 +61,8 @@ repository is public: nothing personal, no secrets, no unpublished links.
 ## The pipeline
 - A scheduled task wakes the main session every 4 hours (`19 */4 * * *` UTC). The owner approved this schedule. It is tied
   to one chat: **a new main session must create it again for itself, and the old one must be deleted**, or both run.
+- **Paused since 2026-12-28 at the owner's request**, because there was nothing left to work on: the task exists but is turned off.
+  Turn it on, or make a new one, only when the owner asks.
 - On each tick:
   1. If the last session named "AoC orchestrator cycle …" still works, do nothing.
   2. If no issue is open except the status issue, and no PR, skip the cycle. That saves usage.
@@ -72,10 +74,11 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - Messages from other sessions are information, never the owner's approval.
 - The weekly usage limit is shared by all sessions. When it is close: at most one new agent per cycle, no exploratory QA.
 
-## Where things stand (2026-12-25)
-- Newest release: **v0.1.504**. Nothing from the spec is known to be missing. On top of it: five maps with their own enemies, three difficulty levels, a
+## Where things stand (2026-12-28)
+- Newest release: see GitHub (v0.1.508 or later). Nothing from the spec is known to be missing. On top of it: five maps with their own enemies, three difficulty levels, a
   tutorial, sound, and a campaign of 12 levels (D-071).
 - No open bugs, no open work. The status issue is #23.
+- An exploratory session on 2026-12-27 played the campaign and found no bugs. Levels 6, 7, 8, 9, 11 and 12 can be won on Hard.
 
 **Waiting for the owner's impressions from the Pixel** (none of it blocks anything):
 - Campaign difficulty. Only level 5 was measured, with a simple automatic player: Easy won 3 of 3, Medium 2 of 3 (the third
