@@ -355,6 +355,9 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-072: The main session merges when the pipeline is blocked (owner, 2026-12-24, in chat)
 - **Decision:** when a permission check stops a pipeline cycle from approving or merging a bug fix or a test repair, the session the owner chats with merges it. The conditions of D-002 and D-028 stay: green CI and a review by a session that didn't write the change. Features, balance and look still wait for the owner.
 
+### D-073: The huts of an enemy base count in the campaign too (owner, 2026-12-27, in chat, [#328](https://github.com/joshuadill89/Age-of-Champions/issues/328))
+- **Decision:** in levels with an enemy base, its 3 huts have to fall as well, as in a normal game (D-007). The goal scroll says what is left: the main building, then the boss, then "Destroy the last huts: 3". Level 9 shows the time beside it.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 
