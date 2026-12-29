@@ -177,13 +177,14 @@ func _spawn_squad(start_pos: Vector2):
 	_start_campaign_level()
 	setup_done = true
 
-func add_campaign_champion(cls: int, pos: Vector2) -> Node:
+## A champion the player doesn't train: in the campaign (level 3) and in the tutorial (level 1).
+func add_campaign_champion(cls: int, pos: Vector2, level := SQUAD_LEVEL) -> Node:
 	var c := Champion.new()
 	c.champion_class = cls
 	c.unit_name = Champion.class_name_from_enum(cls)
 	c.position = pos
 	main_scene.get_units_layer().add_child(c)
-	c.apply_progress(c.current_role, {c.current_role: SQUAD_LEVEL}, {})
+	c.apply_progress(c.current_role, {c.current_role: level}, {})
 	c.health = c.max_health
 	update_population(1)
 	return c

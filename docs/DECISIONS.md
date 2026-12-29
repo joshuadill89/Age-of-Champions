@@ -333,7 +333,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 
 ### D-068: A tutorial for new players (owner, 2026-12-23, in chat)
 - **Decision:** the start screen has a **Tutorial** button. It starts a real game on Greenwood, on Easy, with a scroll that says what to do next and an arrow that points at it. The owner approved the look and the steps on 2026-12-23.
-- Steps: look around, select a villager, chop wood, train a villager, build a House and a Barracks, train a Knight and send it out, then how to win. A step ends when the player has done it.
+- Steps: look around, select a villager, chop wood, train a villager, build a House and a Barracks, train a Knight and send it out, roles and raid parties (D-075), then how to win. A step ends when the player has done it.
 - No raids and no rats come during the tutorial, and the player is given the resources a step needs (again up to 3 times if they are spent on something else). When it is over or is ended early, the game goes on and the first raid comes 5 minutes later.
 - The button to leave early says **End tutorial** (owner, 2026-12-28, in chat; it was "Skip", which looked like it skipped one step). It asks first, because it ends all the steps: "Yes, end it" or "Keep learning". The steps wait for the answer.
 - The tutorial isn't saved: a game saved halfway loads as a normal game on Easy.
@@ -363,6 +363,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** when a group is told to attack, the Healers in it go along and keep healing instead of attacking. They attack only when no other kind of champion is selected with them.
 - Before, a Healer attacked like the others and stopped healing until the enemy was dead. In test fights on Hard (4 each, raids for up to 100 seconds), a Knight, Priest, Archer, Mage and Rogue beat 46 enemies on average and always fell; now they beat 90.
 - **Not specified by the owner, starting values to tune:** the Healer stays about 110 to 130 px behind the party's Tank (or the nearest fighter if there is no Tank). It stops following 3 seconds after the last of them has an enemy, or at the player's next order. Retreating from an attacker (D-037) still comes first.
+
+### D-075: The tutorial teaches roles and raid parties (owner, 2026-12-28, in chat)
+- **Decision:** after the Knight is sent out, a card explains Tank, Healer and DPS and how to use each. Then a Priest and an Archer join for free; the player draws a box around the three, moves them together and makes the Knight Aggressive. A second card suggests three raid parties: 1 Tank, 1 Healer, 1 DPS to start with; 1 Tank, 1 Healer, 3 DPS as the best all-round one; 1 Tank, 2 Healers, 2 DPS as the safest. It says never to raid without a Healer. The owner approved the look and the steps on 2026-12-28.
+- The suggestions come from test fights with parties of 5 on Hard (raids for up to 100 seconds, 4 fights each): 1-1-3 and 1-2-2 beat about 90 enemies, with 0 to 4 and 4 to 5 champions left. 1 Tank and 4 DPS beat 48, 5 DPS 37, and none of them survived. 1-1-3 destroys an enemy base a little faster.
+- **Not specified by the owner:** the two who join are on level 1 and bring their own room in the population limit, like the freed captives of the campaign (D-071). If the Knight has fallen, a new one comes with them.
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
