@@ -80,6 +80,20 @@ func setup(cls: String, custom_scale: float = DEFAULT_SCALE) -> void:
 	play_anim("idle")
 
 
+## A still picture of a unit (its first idle frame, trimmed), for cards on the screen.
+static func portrait(unit: String) -> AtlasTexture:
+	if _cells.is_empty():
+		_cells = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites/units/hq/cells.json"))
+	var c: Dictionary = _cells[unit]["idle"]
+	var at := AtlasTexture.new()
+	at.atlas = load("res://assets/sprites/units/hq/%s.png" % unit)
+	at.region = Rect2(c["cells"][0][0], c["cells"][0][1], c["size"][0], c["size"][1])
+	# The shadow falls to the right; room on the left keeps the unit itself in the middle.
+	var left: float = 120.0 - c["at"][0]
+	var right: float = c["size"][0] - left
+	at.margin = Rect2(maxf(right - left, 0.0), 0, absf(right - left), 0)
+	return at
+
 static var _cells: Dictionary = {}
 static var _sheet_frames: Dictionary = {}  # "sheet/anim" -> Array[AtlasTexture], shared by every unit
 

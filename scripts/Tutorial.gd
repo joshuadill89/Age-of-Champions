@@ -21,6 +21,7 @@ var text_label: Label
 var count_label: Label
 var next_button: Button
 var end_button: Button
+var card: Control = null      # a step's large card (roles, raid parties), instead of the scroll
 var confirm: Control = null   # the "End the tutorial?" question while it is open
 var _cam_start := Vector2.ZERO
 var _time := 0.0
@@ -123,7 +124,16 @@ func _make_steps() -> Array:
 			"enter": _show_champion,
 			"at": func(): return null if _selected("champions") else _nearest("champions"),
 			"done": func(): return _all("champions").any(func(c): return c._ordered_move or c._ordered_target != null)},
-		{"text": "With units selected, drag to draw a box and select several at once. Deselect lets you move the map again."},
+		{"text": "Champion roles", "card": _roles_card},
+		{"text": "A Priest and an Archer join your Knight! Drag over the map to draw a box around all three.",
+			"enter": _friends_join,
+			"done": func(): return _selected_champions() >= 3},
+		{"text": "Now they move together: tap the ground. In a fight, send the Tank in first.",
+			"done": func(): return _all("champions").filter(func(c): return c._ordered_move).size() >= 3},
+		{"text": "New champions only fight back. Tap your Knight and choose Aggressive: then it attacks by itself.",
+			"at": func(): return _button_or("Aggressive", _nearest("champions")), "below": true,
+			"done": func(): return _all("champions").any(func(c): return c.stance == "Aggressive")},
+		{"text": "Raid parties", "card": _parties_card},
 		{"text": "To win, find the enemy base and destroy its buildings and its boss. Raids start in 5 minutes, so train more champions!",
 			"button": "Play"},
 	]
@@ -135,6 +145,7 @@ func _go(i: int) -> void:
 	if i > 0:
 		Sound.play("click")
 	step = i
+	arrow_at = Vector2.INF
 	_gifts_again = 0
 	var s: Dictionary = steps[i]
 	count_label.text = "Step %d of %d" % [i + 1, steps.size()]
@@ -145,6 +156,11 @@ func _go(i: int) -> void:
 	if s.has("enter"):
 		s["enter"].call()
 	_give(s.get("gift", {}))
+	if card != null:
+		card.queue_free()
+		card = null
+	if s.has("card"):
+		card = s["card"].call()
 
 ## Tops the player's resources up to what the step needs.
 func _give(gift: Dictionary) -> void:
@@ -152,6 +168,139 @@ func _give(gift: Dictionary) -> void:
 		var short: int = gift[r] - int(gm.get_resources()[r])
 		if short > 0:
 			gm.add_resource(r, short, true)
+
+# ── The cards ──────────────────────────────────────────────────────────────
+const CARD_LEFT := 204.0  # right of the minimap, which is drawn over everything
+const TIP_COLOR := Color("8b1a10")  # dark red on parchment, like the save dialog's messages
+
+## A large parchment in the middle of the screen, with End tutorial and Next below. Returns [the card, the box to fill].
+func _new_card(title: String) -> Array:
+	gm._deselect_all()  # its panel and the Deselect button would be in the way
+	var c := Control.new()
+	c.name = "Card"
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(c)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(dim)
+	var box := PanelContainer.new()
+	box.anchor_right = 1.0
+	box.anchor_top = 0.5
+	box.anchor_bottom = 0.5
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.offset_left = CARD_LEFT
+	box.offset_right = panel.offset_right
+	box.offset_top = 24
+	box.offset_bottom = 24
+	c.add_child(box)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	box.add_child(col)
+	_card_label(col, count_label.text, 14)
+	_card_label(col, title, 28)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 12)
+	col.add_child(body)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 24)
+	col.add_child(row)
+	for b in [_button(row, "End tutorial", _ask_end), _button(row, "Next", func(): _go(step + 1))]:
+		b.custom_minimum_size.x = 220
+		b.add_theme_font_size_override("font_size", 20)
+	return [c, body]
+
+func _card_label(to: Node, text: String, font: int, color = null) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", font)
+	if color != null:
+		l.add_theme_color_override("font_color", color)
+	to.add_child(l)
+	return l
+
+func _portrait(to: Node, unit: String, px: float) -> void:
+	var t := TextureRect.new()
+	t.texture = UnitSpriteView.portrait(unit)
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(px * 1.5, px)
+	t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	to.add_child(t)
+
+func _roles_card() -> Control:
+	var made := _new_card("Every champion has a role")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 26)
+	made[1].add_child(row)
+	for d in [["knight", "Tank", "Takes the hits. It has the most health and armor, and enemies go for it first.", "Send it in first.", "Knight, Paladin, Treant"],
+			["priest", "Healer", "Heals hurt champions close to it, the Tank first. It has little health.", "Keep it behind the Tank.", "Priest, Paladin, Treant"],
+			["archer", "DPS", "Deals the damage. It has less health and armor than a Tank.", "Attack what the Tank fights.", "Archer, Mage, Rogue, Warlock"]]:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.size_flags_stretch_ratio = 1.0
+		col.custom_minimum_size.x = 290
+		col.add_theme_constant_override("separation", 4)
+		row.add_child(col)
+		_portrait(col, d[0], 136)
+		_card_label(col, d[1], 24)
+		_card_label(col, d[2], 17).custom_minimum_size.y = 92
+		_card_label(col, d[3], 18, TIP_COLOR)
+		_card_label(col, d[4], 15)
+	_card_label(made[1], "Some champions can change their role: tap one and look under Set Role.", 17)
+	return made[0]
+
+func _parties_card() -> Control:
+	var made := _new_card("Build a raid party")
+	for d in [["First party", "1 Tank, 1 Healer, 1 DPS", ["knight", "priest", "archer"]],
+			["Best all-round party", "1 Tank, 1 Healer, 3 DPS", ["knight", "priest", "archer", "mage", "rogue"]],
+			["Safest party", "1 Tank, 2 Healers, 2 DPS", ["knight", "priest", "priest", "archer", "rogue"]]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		made[1].add_child(row)
+		var col := VBoxContainer.new()
+		col.custom_minimum_size.x = 350
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_theme_constant_override("separation", 0)
+		row.add_child(col)
+		_card_label(col, d[0], 22)
+		_card_label(col, d[1], 17)
+		for u in d[2]:
+			var one := VBoxContainer.new()
+			one.custom_minimum_size.x = 122
+			one.add_theme_constant_override("separation", 0)
+			row.add_child(one)
+			_portrait(one, u, 80)
+			_card_label(one, u.capitalize(), 15)
+	_card_label(made[1], "Never raid without a Healer. Without one, your party falls much sooner.", 18, TIP_COLOR)
+	_card_label(made[1], "Sanctum: Priest.  Archery Range: Archer.  Wizard's Tower: Mage.  Thieves Den: Rogue.", 15)
+	return made[0]
+
+func _friends_join() -> void:
+	var k = _nearest("champions")
+	if k == null:
+		return
+	gm._select_unit(k)  # with a unit selected, a drag draws the box
+	_camera().position = k.global_position + Vector2(-90, -20)
+	var i := 0
+	for cls in [Champion.ChampionClass.PRIEST, Champion.ChampionClass.ARCHER]:
+		var c := Champion.new()
+		c.champion_class = cls
+		c.unit_name = Champion.class_name_from_enum(cls)
+		c.position = gm.exit_spot(k.global_position, Vector2(-62 + 124 * i, 34))
+		gm.main_scene.get_units_layer().add_child(c)
+		gm.update_population(1)
+		i += 1
+	Sound.play("train_ready")
+
+func _selected_champions() -> int:
+	return gm.get_selected_units().filter(func(u): return is_instance_valid(u) and u.is_in_group("champions")).size()
 
 ## End tutorial asks first, because it ends all the steps and there is no way back to them in this game.
 func _ask_end() -> void:
@@ -229,7 +378,7 @@ func _process(delta: float) -> void:
 		s = steps[step]
 	_give_again(s)
 	# The list of spells and the aiming banner are drawn where the scroll is.
-	panel.visible = not (ui.spells_panel and ui.spells_panel.visible) and not (ui.aim_banner and ui.aim_banner.visible)
+	panel.visible = card == null and not (ui.spells_panel and ui.spells_panel.visible) and not (ui.aim_banner and ui.aim_banner.visible)
 	panel.offset_right = -12.0 + minf(0.0, ui.pause_button.offset_right + 8.0)  # clear of a camera cutout, like the Pause button
 	arrow_at = _screen_point(s["at"].call()) if s.has("at") and panel.visible else Vector2.INF
 	queue_redraw()
@@ -250,6 +399,8 @@ func _give_again(s: Dictionary) -> void:
 
 # ── The arrow ──────────────────────────────────────────────────────────────
 func _screen_point(target) -> Vector2:
+	if target is Button and steps[step].has("below"):
+		return Vector2(target.get_global_rect().get_center().x, target.get_global_rect().end.y + 6.0)
 	if target is Button:
 		return Vector2(target.get_global_rect().end.x + 6.0, target.get_global_rect().get_center().y)
 	var world := Vector2.INF
@@ -268,6 +419,8 @@ func _draw() -> void:
 	var target = s["at"].call()
 	var tip := arrow_at
 	var dir := Vector2.LEFT if target is Button else Vector2.DOWN  # the way the arrow points
+	if target is Button and s.has("below"):
+		dir = Vector2.UP
 	if not target is Button:
 		var view := Rect2(Vector2(40, PANEL_TOP + 130.0), size - Vector2(80, PANEL_TOP + 170.0))
 		if not view.has_point(tip):  # off screen: point towards it from the edge
