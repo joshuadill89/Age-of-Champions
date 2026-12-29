@@ -622,10 +622,7 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 		_deselect_all()
 		_select_unit(tapped_unit)
 	elif tapped_unit != null and tapped_unit.is_in_group("enemy_units"):
-		if selected_units.size() > 0:
-			for unit in selected_units:
-				if unit.has_method("set_attack_target"):
-					unit.set_attack_target(tapped_unit)
+		_order_attack(tapped_unit)
 	elif tapped_building != null and tapped_building.is_in_group("player_buildings") \
 			and tapped_building.get("build_state") == 1 and _selection_can_build():
 		# With villagers selected, a tap on your own construction site sends them
@@ -640,19 +637,15 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 		_select_building(tapped_building)
 	elif tapped_building != null and tapped_building.is_in_group("enemy_buildings"):
 		# Attack enemy building
-		if selected_units.size() > 0:
-			for unit in selected_units:
-				if unit.has_method("set_attack_target"):
-					unit.set_attack_target(tapped_building)
+		_order_attack(tapped_building)
 	else:
 		var resource = _get_resource_at(world_pos)
 		if resource and selected_units.size() > 0:
-			# Villagers gather; champions can't, so they walk to the spot.
+			# Villagers gather; champions can't, so they walk to the spot, each to its own place as on open ground.
 			for unit in selected_units:
 				if unit.has_method("command_gather"):
 					unit.command_gather(resource)
-				elif is_instance_valid(unit) and unit.has_method("move_to"):
-					unit.move_to(world_pos)
+			_move_units(selected_units.filter(func(u): return not u.has_method("command_gather")), world_pos)
 		elif _selection_can_move():
 			# A tap on open ground moves the selected units there; on a phone
 			# there is no right-click, so this is the only move order
@@ -660,6 +653,16 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 			_move_selected_units(world_pos)
 		else:
 			_deselect_all()
+
+## The selected champions attack `target`. D-074: Healers go along and heal instead, unless only Healers are selected.
+func _order_attack(target: Node):
+	var able := selected_units.filter(func(u): return is_instance_valid(u) and u.has_method("set_attack_target"))
+	var fighters := able.filter(func(u): return u.current_role != "Healer")
+	for unit in able:
+		if unit.current_role == "Healer" and not fighters.is_empty():
+			unit.support(fighters)
+		else:
+			unit.set_attack_target(target)
 
 func _selection_can_move() -> bool:
 	for unit in selected_units:
@@ -724,13 +727,9 @@ func handle_right_click(world_pos: Vector2):
 		var building = _get_building_at(world_pos)
 		var enemy = _get_unit_at(world_pos, building if _on_building_picture(building, world_pos) else null)
 		if enemy != null and (enemy.is_in_group("enemy_units")):
-			for unit in selected_units:
-				if unit.has_method("set_attack_target"):
-					unit.set_attack_target(enemy)
+			_order_attack(enemy)
 		elif building != null and building.is_in_group("enemy_buildings"):
-			for unit in selected_units:
-				if unit.has_method("set_attack_target"):
-					unit.set_attack_target(building)
+			_order_attack(building)
 		elif resource != null:
 			for unit in selected_units:
 				if unit.has_method("command_gather"):
@@ -848,6 +847,10 @@ func garrison_selected_villagers() -> int:
 	return sent
 
 func _move_selected_units(target_pos: Vector2):
+	_move_units(selected_units, target_pos)
+
+## Sends the units to `target_pos`, each to a tile of its own, so that they don't stand on top of each other.
+func _move_units(units: Array, target_pos: Vector2):
 	if map_generator:
 		var tile = map_generator.world_to_tile(target_pos)
 		if not map_generator.is_walkable(tile):
@@ -856,12 +859,30 @@ func _move_selected_units(target_pos: Vector2):
 			if alt_tile.x < 0:
 				return  # Truly unreachable
 			target_pos = map_generator.tile_to_world(alt_tile)
-	var count = selected_units.size()
+	var count = units.size()
+	var taken := {}
 	for i in range(count):
-		var offset = _get_formation_offset(i, count)
-		var unit = selected_units[i]
+		var unit = units[i]
 		if unit.has_method("move_to"):
-			unit.move_to(target_pos + offset)
+			unit.move_to(_free_tile_pos(target_pos + _get_formation_offset(i, count), taken))
+
+## `pos`, or the middle of the nearest walkable tile that isn't in `taken` yet; adds its tile to `taken`.
+func _free_tile_pos(pos: Vector2, taken: Dictionary) -> Vector2:
+	if map_generator == null:
+		return pos
+	var origin: Vector2i = map_generator.world_to_tile(pos)
+	var best := origin
+	if taken.has(origin) or not map_generator.is_walkable(origin):
+		var best_dist := INF
+		for dx in range(-3, 4):
+			for dy in range(-3, 4):
+				var t := origin + Vector2i(dx, dy)
+				var d: float = map_generator.tile_to_world(t).distance_to(pos)
+				if d < best_dist and not taken.has(t) and map_generator.is_walkable(t):
+					best = t
+					best_dist = d
+	taken[best] = true
+	return pos if best == origin else map_generator.tile_to_world(best)
 
 func _get_formation_offset(index: int, total: int) -> Vector2:
 	if total == 1: return Vector2.ZERO
