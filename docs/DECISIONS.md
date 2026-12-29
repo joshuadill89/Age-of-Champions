@@ -359,6 +359,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-073: The huts of an enemy base count in the campaign too (owner, 2026-12-27, in chat, [#328](https://github.com/joshuadill89/Age-of-Champions/issues/328))
 - **Decision:** in levels with an enemy base, its 3 huts have to fall as well, as in a normal game (D-007). The goal scroll says what is left: the main building, then the boss, then "Destroy the last huts: 3". Level 9 shows the time beside it.
 
+### D-074: A Healer in a group heals during an attack (owner, 2026-12-28, in chat)
+- **Decision:** when a group is told to attack, the Healers in it go along and keep healing instead of attacking. They attack only when no other kind of champion is selected with them.
+- Before, a Healer attacked like the others and stopped healing until the enemy was dead. In test fights on Hard (4 each, raids for up to 100 seconds), a Knight, Priest, Archer, Mage and Rogue beat 46 enemies on average and always fell; now they beat 90.
+- **Not specified by the owner, starting values to tune:** the Healer stays about 110 to 130 px behind the party's Tank (or the nearest fighter if there is no Tank). It stops following 3 seconds after the last of them has an enemy, or at the player's next order. Retreating from an attacker (D-037) still comes first.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

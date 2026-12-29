@@ -68,6 +68,7 @@ var is_moving_to_target: bool = false
 var _stepping_back: bool   = false   # ranged DPS or Healer walking away from a goblin (D-037, #180)
 var _fight_back_target: Node = null  # the enemy that last hit this champion while it was its target (REQ-STANCE-DEF, #198)
 const STEP_BACK_TRIGGER: float = 60.0    # D-037: "about 60 px"
+const HEAL_REACH: float = 170.0          # a Healer looks for hurt allies within this distance
 const HEAL_RANGE: float = 150.0          # a Healer walks to its heal target when farther than this (#180)
 const TANK_NEARBY_RADIUS: float = 300.0  # how close a Tank must be to count as present (D-037)
 # #199: a Healer that takes damage retreats from its attacker; for HEALER_HIT_ALERT s after a hit it
@@ -78,6 +79,12 @@ var _hit_alert: float = 0.0
 const TANK_GUARD_RADIUS: float = 300.0   # a Defensive Tank protects allies within this distance (#201)
 var _ordered_move: bool    = false   # player tapped a spot: walk there, AI waits
 var _ordered_target: Node  = null    # player tapped an enemy: chase and fight it
+var _party: Array = []               # D-074: whom this Healer goes along with after a group's attack order
+var _party_idle: float = 0.0
+var _following: bool = false
+const FOLLOW_START := 130.0  # it walks after its party's Tank when farther than this ...
+const FOLLOW_STOP := 110.0   # ... until it is this close, so it stays behind it
+const PARTY_IDLE_TIME := 3.0 # the fight is over when nobody in the party has had an enemy for this long
 var arrival_radius: float     = 36.0
 var _map_gen: Node            = null
 var base_move_speed: float    = 75.0   # original speed before slows
@@ -367,10 +374,11 @@ func _ai_healer():
 	var heal_target: Node = current_target if (current_target != null and is_instance_valid(current_target) and current_target.is_in_group("player_units")) else null
 	if heal_target == null or ai_search_timer <= 0.0:
 		ai_search_timer = AI_SEARCH_INTERVAL
-		heal_target = _find_lowest_ally(170.0)
+		heal_target = _find_lowest_ally(HEAL_REACH)
 		current_target = heal_target
 	_hit_alert = maxf(0.0, _hit_alert - get_process_delta_time())
 	var stepping_back := _step_back_from_goblin(heal_target)
+	var following := not stepping_back and _hit_alert <= 0.0 and _follow_party(heal_target)
 
 	# Base heals using attack timer
 	attack_timer -= get_process_delta_time()
@@ -390,7 +398,7 @@ func _ai_healer():
 		var ab = _pick_heal_ability(heal_target)
 		if ab:
 			_use_ability(ab, heal_target)
-		elif not is_rooted and not stepping_back and _hit_alert <= 0.0:  # #199: no walking back while under attack
+		elif not is_rooted and not stepping_back and not following and _hit_alert <= 0.0:  # #199: no walking back while under attack
 			var dist = global_position.distance_to(heal_target.global_position)
 			if dist > HEAL_RANGE:
 				_chase_pos(heal_target.global_position)
@@ -399,6 +407,48 @@ func _ai_healer():
 				waypoints.clear(); waypoint_index = 0; is_moving_to_target = false
 				if state == State.MOVING:
 					set_state(State.IDLE)
+
+## D-074: a group is told to attack and this Healer is in it: it goes along with the others and heals them.
+func support(party: Array):
+	current_target = null
+	_ordered_target = null
+	_ordered_move = false
+	_stepping_back = false
+	waypoints.clear(); waypoint_index = 0; is_moving_to_target = false
+	if state != State.DEAD:
+		set_state(State.IDLE)
+	_party = party.duplicate()
+	_party_idle = 0.0
+	_following = false
+
+func _fighting() -> bool:
+	return is_instance_valid(_ordered_target) or _target_valid_enemy()
+
+## Stays behind the party's Tank, or behind the nearest one that fights when there is none, until the fight is over.
+## Returns true while it walks there. A hurt ally in reach comes first, unless the Tank itself is out of reach.
+func _follow_party(heal_target: Node) -> bool:
+	if _party.is_empty() or is_rooted:
+		return false
+	_party = _party.filter(func(c): return is_instance_valid(c) and c.state != State.DEAD)
+	var fighters := _party.filter(func(c): return c._fighting())
+	_party_idle = 0.0 if not fighters.is_empty() else _party_idle + get_process_delta_time()
+	if _party_idle > PARTY_IDLE_TIME:
+		_party = []
+	var lead: Node = null
+	for c in (fighters if not fighters.is_empty() else _party):
+		if lead == null or (c.current_role == "Tank" and lead.current_role != "Tank") or (c.current_role == lead.current_role
+				and global_position.distance_to(c.global_position) < global_position.distance_to(lead.global_position)):
+			lead = c
+	var dist := global_position.distance_to(lead.global_position) if lead != null else 0.0
+	var busy := is_instance_valid(heal_target) and heal_target != self and heal_target != lead and dist <= HEAL_REACH
+	if lead != null and not busy and dist > (FOLLOW_STOP if _following else FOLLOW_START):
+		_following = true
+		_chase_pos(lead.global_position)
+		return true
+	if _following:
+		_following = false
+		waypoints.clear(); waypoint_index = 0; is_moving_to_target = false
+	return false
 
 ## #272 (D-062): champions that attack from a distance see everything they can shoot, in every direction.
 ## Champions that fight up close keep their normal vision (0 = no extra reach).
@@ -1617,6 +1667,7 @@ func move_to(world_pos: Vector2):
 			world_pos = map_gen.tile_to_world(alt)
 	current_target = null
 	_ordered_target = null
+	_party = []
 	_ordered_move = true
 	set_state(State.MOVING)
 	_move_to_pos(world_pos)
@@ -1625,6 +1676,7 @@ func set_attack_target(target: Node):
 	if is_instance_valid(target):
 		current_target = target
 		_ordered_target = target
+		_party = []
 		if target != _channel_target:  # an order ends Essence Leech
 			_channel_left = 0
 		_ordered_move = false
