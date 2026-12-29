@@ -10319,7 +10319,7 @@ func scenario_tutorial():
 	check(base.wave_timer < 298.5, "D-068", "the first raid's countdown runs (%.0f s)" % base.wave_timer)
 
 func scenario_tutorial_skip():
-	## D-068: Skip ends the tutorial at any time; the next game has none. The start screen points new players to it once.
+	## D-068: End tutorial, after a question, ends it at any time; the next game has none. The start screen points new players to it once.
 	Engine.time_scale = 1.0
 	var t := await _qa_start_tutorial()
 	if t == null:
@@ -10339,9 +10339,22 @@ func scenario_tutorial_skip():
 	check(t.panel.visible and t.panel.get_global_rect().end.x <= get_viewport().get_visible_rect().size.x - 110.0, "D-068", "with a camera cutout on the right, the scroll stays clear of it")
 	ui.layout_resource_bar(0.0, 0.0)
 	await frames(3)
-	check(t.visible and await tap_button("Skip"), "D-068", "tap Skip")
+	await snap("tutorial_end_button")
+	check(t.visible and await tap_button("End tutorial"), "D-068", "tap End tutorial")
 	await frames(3)
-	check(get_tree().get_nodes_in_group("tutorial").is_empty() and gm.rat_spawner.enabled, "D-068", "Skip ends the tutorial")
+	check(t.confirm != null and t.is_in_group("tutorial"), "D-068", "it asks first")
+	_check_touch_targets("tutorial_end")
+	await snap("tutorial_end_question")
+	var cam_was: Vector2 = camera.position
+	await swipe(Vector2(1100, 600), Vector2(800, 450))
+	check(camera.position.distance_to(cam_was) < 1.0 and t.step == 0, "D-068", "behind the question the map stays still and the steps wait")
+	check(await tap_button("Keep learning"), "D-068", "tap Keep learning")
+	await frames(3)
+	check(t.confirm == null and t.is_in_group("tutorial") and not gm.rat_spawner.enabled and t.panel.visible, "D-068", "the tutorial goes on")
+	await tap_button("End tutorial")
+	check(await tap_button("Yes, end it"), "D-068", "tap Yes, end it")
+	await frames(3)
+	check(get_tree().get_nodes_in_group("tutorial").is_empty() and gm.rat_spawner.enabled, "D-068", "End tutorial ends it and the game goes on")
 	get_tree().change_scene_to_file(START_SCENE)
 	await _await_start_screen()
 	check(not get_tree().current_scene.get_node("Center/VBox/NewHere").visible, "D-068", "the hint for new players is gone")
