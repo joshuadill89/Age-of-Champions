@@ -334,7 +334,8 @@ recommendation → the owner answers in the issue → an agent copies the answer
 ### D-068: A tutorial for new players (owner, 2026-12-23, in chat)
 - **Decision:** the start screen has a **Tutorial** button. It starts a real game on Greenwood, on Easy, with a scroll that says what to do next and an arrow that points at it. The owner approved the look and the steps on 2026-12-23.
 - Steps: look around, select a villager, chop wood, train a villager, build a House and a Barracks, train a Knight and send it out, then how to win. A step ends when the player has done it.
-- No raids and no rats come during the tutorial, and the player is given the resources a step needs (again up to 3 times if they are spent on something else). When it ends or is skipped, the game goes on and the first raid comes 5 minutes later.
+- No raids and no rats come during the tutorial, and the player is given the resources a step needs (again up to 3 times if they are spent on something else). When it is over or is ended early, the game goes on and the first raid comes 5 minutes later.
+- The button to leave early says **End tutorial** (owner, 2026-12-28, in chat; it was "Skip", which looked like it skipped one step). It asks first, because it ends all the steps: "Yes, end it" or "Keep learning". The steps wait for the answer.
 - The tutorial isn't saved: a game saved halfway loads as a normal game on Easy.
 - Until the tutorial has been opened once, the start screen says "New here? Start with the tutorial."
 
