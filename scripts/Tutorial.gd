@@ -89,6 +89,7 @@ func _button(row: Node, text: String, cb: Callable) -> Button:
 	return b
 
 ## text: what the player reads. at: what the arrow points at (a node, a world position or a button), null = nothing.
+## again: another text while the player has to repeat something, "" = the step's own text.
 ## done: true once the player has done it; steps without it have a Next button. gift: resources topped up to this much.
 func _make_steps() -> Array:
 	return [
@@ -131,8 +132,9 @@ func _make_steps() -> Array:
 			"at": func(): return null if _selected("champions") else _knight(),
 			"done": func(): return _party_did(_selected_champions())},
 		{"text": "They move together: tap the ground. To attack, tap an enemy: the Healer goes along and heals.",
+			"again": func(): return "Only part of your party is selected. Draw a box around all three again, then tap the ground." if not _party_did(_selected_champions()) else "",
 			"at": func(): return null if _selected("champions") else _knight(),
-			"done": func(): return _party_did(_all("champions").filter(func(c): return c._ordered_move or c._ordered_target != null or not c._party.is_empty()).size())},
+			"done": func(): return _party_did(_all("champions").filter(func(c): return c._ordered_move or c._ordered_target != null or not c._party.is_empty()).size(), 2)},  # one may stand on its new place already
 		{"text": "New champions only fight back. Tap your Knight and choose Aggressive: then it attacks by itself.",
 			"at": func(): return _button_or("Aggressive", _knight()), "below": true,
 			"done": func(): return _knight() == null or _all("champions").any(func(c): return c.stance == "Aggressive")},
@@ -339,9 +341,9 @@ func _knight() -> Node:
 	var knights := able.filter(func(c): return c.champion_class == Champion.ChampionClass.KNIGHT)
 	return _closest(able if knights.is_empty() else knights)
 
-## Has the whole party done it: all three, or as many as are still alive, so that the tutorial can't get stuck?
-func _party_did(count: int) -> bool:
-	return count >= mini(3, _all("champions").size())
+## Has the party done it: `need` champions, or as many as are still alive, so that the tutorial can't get stuck?
+func _party_did(count: int, need := 3) -> bool:
+	return count >= mini(need, _all("champions").size())
 
 func _selected_champions() -> int:
 	return gm.get_selected_units().filter(func(u): return is_instance_valid(u) and u.is_in_group("champions")).size()
@@ -424,6 +426,9 @@ func _process(delta: float) -> void:
 			_go(step + 1)
 			s = steps[step]
 	_give_again(s)
+	if s.has("again"):
+		var again: String = s["again"].call()
+		text_label.text = s["text"] if again == "" else again
 	# The list of spells and the aiming banner are drawn where the scroll is.
 	panel.visible = card == null and not (ui.spells_panel and ui.spells_panel.visible) and not (ui.aim_banner and ui.aim_banner.visible)
 	panel.offset_right = -12.0 + minf(0.0, ui.pause_button.offset_right + 8.0)  # clear of a camera cutout, like the Pause button

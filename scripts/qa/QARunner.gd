@@ -10335,14 +10335,22 @@ func _qa_tutorial_party(t: Tutorial, k: Node) -> void:
 	check(party.all(func(c): return not t._hidden_at(c.global_position) and c.get_current_level() == 1), "D-075", "all three stand in the open, the new ones on level 1")
 	check(t.card == null and t.panel.visible and gm.get_selected_units() == [k], "D-075", "the card is gone and the Knight is selected")
 	await snap("tutorial_party")
-	var at: Array = party.map(func(c): return world_to_screen(c.global_position))
-	var lo: Vector2 = at.reduce(func(a, b): return Vector2(minf(a.x, b.x), minf(a.y, b.y))) - Vector2(40, 60)
-	var hi: Vector2 = at.reduce(func(a, b): return Vector2(maxf(a.x, b.x), maxf(a.y, b.y))) + Vector2(40, 40)
-	check(lo.x > 380.0 and lo.y > 165.0 and hi.x < 1270.0 and hi.y < 710.0, "D-075", "there is room to draw the box (%s to %s)" % [lo.round(), hi.round()])
-	await swipe(lo, hi)
+	await _qa_box(party)
 	if not await _qa_step(t, 15):
 		return
-	await tap_world(walkable_spot(k.global_position, 100, 220, true))
+	# A tap on one of them selects only that one: the scroll says to draw the box again.
+	var text: String = t.text_label.text
+	gm.handle_tap(party[2].global_position, Vector2.ZERO)
+	await frames(4)
+	check(gm.get_selected_units().size() == 1 and t.step == 15 and t.text_label.text.contains("again"), "D-075", "with one champion selected it says what to do (%s)" % t.text_label.text)
+	check(t.panel.size.y <= 140.0, "D-075", "that text fits on the scroll (%.0f px)" % t.panel.size.y)
+	await _qa_box(party)
+	await frames(4)
+	check(t._selected_champions() == 3 and t.text_label.text == text, "D-075", "with all three selected the text is back")
+	var spot := walkable_spot(k.global_position, 100, 220, true)
+	camera.position = spot
+	settle_camera()  # while the view still glides, the tap lands beside the spot, maybe on a champion
+	await tap_world(spot)
 	if not await _qa_step(t, 16):
 		return
 	await wait_until(func(): return party.all(func(c): return c.waypoints.is_empty()), 15.0)
@@ -10354,6 +10362,16 @@ func _qa_tutorial_party(t: Tutorial, k: Node) -> void:
 		return
 	await _qa_tutorial_card(t, "parties")
 	check(await tap_button("Next"), "D-075", "tap Next on the card")
+
+## Draws a box around the units with a finger, like a player who has one of them selected.
+func _qa_box(units: Array) -> void:
+	settle_camera()
+	await frames(2)
+	var at: Array = units.map(func(c): return world_to_screen(c.global_position))
+	var lo: Vector2 = at.reduce(func(a, b): return Vector2(minf(a.x, b.x), minf(a.y, b.y))) - Vector2(40, 60)
+	var hi: Vector2 = at.reduce(func(a, b): return Vector2(maxf(a.x, b.x), maxf(a.y, b.y))) + Vector2(40, 40)
+	check(lo.x > 380.0 and lo.y > 165.0 and hi.x < 1270.0 and hi.y < 710.0, "D-075", "there is room to draw the box (%s to %s)" % [lo.round(), hi.round()])
+	await swipe(lo, hi)
 
 ## A card must fit beside the minimap, also with a camera cutout on the right, and cover the selection panels' buttons.
 func _qa_tutorial_card(t: Tutorial, label: String) -> void:
