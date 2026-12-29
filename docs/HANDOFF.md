@@ -47,6 +47,7 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - "Godot exit code 124" is the time limit (`QA_TIMEOUT`, 2700 s), not a crash.
 - The same seed doesn't give the same run every time. Check a fix on several seeds, more than once.
 - `play_level5_easy`, `_medium`, `_hard` play campaign level 5 by themselves, to measure its difficulty. Not part of the suite.
+- Taps sent by `tap_world()` don't reach the map in headless runs (`QA_HEADLESS=1`): call `gm.handle_tap()` there.
 - Speed, sound and touch feel on the Pixel can't be measured here; only the owner can tell.
 
 ## Art
@@ -84,7 +85,8 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - Campaign difficulty. Only level 5 was measured, with a simple automatic player: Easy won 3 of 3, Medium 2 of 3 (the third
   was cut off), Hard 1 of 3. The numbers of levels 6 to 12 are estimates.
 - Speed in the snow and shadow lands and in big fights; how dark the night in level 3 is; tapping the level circles.
-- How Hard feels, whether the tutorial is clear, and the sound volume.
+- How Hard feels, whether the tutorial is clear (new: roles and raid parties, D-075), and the sound volume.
+- Whether fights are too easy now that Healers heal during a group's attack (D-074).
 
 **Open questions, for when the owner has time:**
 - Eclipse Flare takes half of any enemy's remaining health, bosses too.
