@@ -20,7 +20,8 @@ var panel: PanelContainer
 var text_label: Label
 var count_label: Label
 var next_button: Button
-var skip_button: Button
+var end_button: Button
+var confirm: Control = null   # the "End the tutorial?" question while it is open
 var _cam_start := Vector2.ZERO
 var _time := 0.0
 
@@ -74,7 +75,7 @@ func _build_panel() -> void:
 	text_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(text_label)
 	next_button = _button(row, "Next", func(): _go(step + 1))
-	skip_button = _button(row, "Skip", finish)
+	end_button = _button(row, "End\ntutorial", _ask_end)
 
 func _button(row: Node, text: String, cb: Callable) -> Button:
 	var b := Button.new()
@@ -140,7 +141,7 @@ func _go(i: int) -> void:
 	text_label.text = s["text"]
 	next_button.visible = not s.has("done")
 	next_button.text = s.get("button", "Next")
-	skip_button.visible = i < steps.size() - 1
+	end_button.visible = i < steps.size() - 1
 	if s.has("enter"):
 		s["enter"].call()
 	_give(s.get("gift", {}))
@@ -151,6 +152,49 @@ func _give(gift: Dictionary) -> void:
 		var short: int = gift[r] - int(gm.get_resources()[r])
 		if short > 0:
 			gm.add_resource(r, short, true)
+
+## End tutorial asks first, because it ends all the steps and there is no way back to them in this game.
+func _ask_end() -> void:
+	if confirm != null:
+		return
+	confirm = Control.new()
+	confirm.name = "EndTutorial"
+	confirm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	confirm.mouse_filter = Control.MOUSE_FILTER_STOP  # taps around the question don't reach the game
+	add_child(confirm)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	confirm.add_child(dim)
+	var box := PanelContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.custom_minimum_size.x = 520
+	confirm.add_child(box)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	box.add_child(col)
+	for line in [["End the tutorial?", 28], ["Your game goes on without the hints, and the first raid comes in 5 minutes.", 20],
+			["You can start the tutorial again from the start screen.", 20]]:
+		var l := Label.new()
+		l.text = line[0]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_size_override("font_size", line[1])
+		col.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	col.add_child(row)
+	for b in [_button(row, "Yes, end it", finish), _button(row, "Keep learning", _close_ask)]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 20)
+
+func _close_ask() -> void:
+	if confirm != null:
+		confirm.queue_free()
+		confirm = null
 
 func finish() -> void:
 	queue_free()
@@ -175,6 +219,10 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_hold_enemies(true)
+	if confirm != null:  # the steps wait for the answer
+		arrow_at = Vector2.INF
+		queue_redraw()
+		return
 	var s: Dictionary = steps[step]
 	if s.has("done") and s["done"].call():
 		_go(step + 1)
