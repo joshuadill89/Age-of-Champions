@@ -12,7 +12,7 @@ const TC_SHARE := 0.5        # the Town Center's health may not fall below this 
 
 ## goal: "camps" (clear all camps; no base, no raids), "base" (destroy the enemy base and its boss) or "survive" (hold out
 ## against `raids` raids; no base) or "rescue" (free the captives; no base, raids go on until then). camps: small enemy camps on the map. seed: the level's own map. strength: times the numbers
-## of the picked difficulty (Difficulty.gd). more_raiders: added to every raid. night: the level is dark. pos: on the campaign map.
+## of the picked difficulty (Difficulty.gd, its MILD ones, D-076). more_raiders: added to every raid. night: the level is dark. pos: on the campaign map.
 ## squad: no town, only these champions; the level is lost when all of them have fallen. captives: one waits in a cage in every
 ## camp and joins when the camp is cleared. camp_guards: more guards in every camp, the last one heavy. limit: seconds until the
 ## level is lost. par: seconds for a star. horde: every raid is sent by the next of these factions.
@@ -92,7 +92,7 @@ static func begin(i: int, difficulty: String) -> void:
 	current = i
 	Faction.select(LEVELS[i]["faction"])
 	Difficulty.select(difficulty)
-	Difficulty.strengthen(LEVELS[i].get("strength", {}), int(LEVELS[i].get("more_raiders", 0)))
+	Difficulty.for_campaign(LEVELS[i].get("strength", {}), int(LEVELS[i].get("more_raiders", 0)))
 
 ## A normal game from here on.
 static func leave() -> void:

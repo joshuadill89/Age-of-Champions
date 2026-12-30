@@ -10169,6 +10169,13 @@ func scenario_difficulty_levels():
 		and grunt.kill_xp_value == 25.0, "D-067", "Hard: a goblin has %.0f health and hits for %.0f, same XP" % [grunt.max_health, grunt.base_attack_damage])
 	var hut = get_tree().get_nodes_in_group("goblin_huts")[0]
 	check(is_equal_approx(hut.max_health, 250.0 * hard["health"]), "D-067", "Hard: a hut has %.0f health" % hut.max_health)
+	var rat := Enemy.new()
+	rat.enemy_type = Enemy.EnemyType.GIANT_RAT
+	rat.position = grunt.position
+	gm.main_scene.get_units_layer().add_child(rat)
+	check(is_equal_approx(rat.max_health, Enemy.RAT_MAX_HEALTH * 2.2) and is_equal_approx(rat.base_attack_damage, Enemy.RAT_DAMAGE * 1.8), "D-076",
+		"Hard: rats stay milder, %.1f health and %.1f damage" % [rat.max_health, rat.base_attack_damage])
+	rat.queue_free()
 	check(_qa_wave_sizes(base) == [7, 8, 9, 10, 11, 12, 13], "D-067", "Hard: 3 more raiders in every wave")
 	base.wave_timer = 0.01
 	await wait_until(func(): return base.wave_timer > 1.0, 5.0)
@@ -10198,6 +10205,30 @@ func scenario_difficulty_levels():
 	base = get_tree().get_nodes_in_group("enemy_base")[0]
 	check(base.max_health == 600.0 and base.health <= 600.0, "D-067", "with nobody above full health (hall %.0f/%.0f)" % [base.health, base.max_health])
 	SaveGame.remove(sname)
+	# D-076: a normal game has the tougher numbers, the campaign keeps the milder ones
+	var got := {}
+	for land in Faction.ORDER:
+		Faction.select(land)
+		for level in Difficulty.ORDER:
+			Difficulty.select(level)
+			got[land + " " + level] = [Difficulty.data()["health"], Difficulty.data()["damage"], Difficulty.rats()["health"], Difficulty.rats()["damage"]]
+	var want := {}
+	for land in Faction.ORDER:
+		want[land + " easy"] = [1.0, 1.0, 1.0, 1.0]
+		want[land + " medium"] = [2.2, 1.8, 1.6, 1.4]
+		want[land + " hard"] = [2.6, 2.0, 2.2, 1.8] if land == "minotaurs" else [3.0, 2.2, 2.2, 1.8]
+	check(got == want, "D-076", "New Game: enemy health and damage, then the rats': %s" % got)
+	got = {}
+	for level in Difficulty.ORDER:
+		for i in [0, 7]:  # level 8 has the minotaurs, x1.15
+			Campaign.begin(i, level)
+			var d := Difficulty.data()
+			got["%d %s" % [i + 1, level]] = [d["health"], d["damage"], d["wave_extra"], d["guards"], Difficulty.rats() == d].map(func(v): return snappedf(v, 0.01) if v is float else v)
+	check(str(got) == str({"1 easy": [1.0, 1.0, 0, 8, true], "8 easy": [1.15, 1.15, 0, 8, true], "1 medium": [1.6, 1.4, 2, 10, true], "8 medium": [1.84, 1.61, 2, 10, true],
+		"1 hard": [2.2, 1.8, 3, 12, true], "8 hard": [2.53, 2.07, 3, 12, true]}), "D-076", "the campaign has the numbers it had: %s" % got)
+	Campaign.leave()
+	Faction.select(Faction.DEFAULT)
+	Difficulty.select(Difficulty.DEFAULT)
 
 func _qa_start_tutorial() -> Tutorial:
 	get_tree().change_scene_to_file(START_SCENE)

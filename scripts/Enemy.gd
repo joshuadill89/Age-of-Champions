@@ -182,8 +182,9 @@ func _configure_type():
 			attack_range = st["range"]; armor_type = st["armor"]
 			var sight := 200.0 if is_boss() else 160.0 if attack_range >= 130.0 else 140.0
 			vision_radius = sight; aggro_radius = sight - 10.0
-	max_health *= Difficulty.data()["health"]  # D-067
-	base_attack_damage *= Difficulty.data()["damage"]
+	var strength := Difficulty.rats() if is_rat() else Difficulty.data()  # D-067, D-076
+	max_health *= strength["health"]
+	base_attack_damage *= strength["damage"]
 	health = max_health
 
 func _process(delta):

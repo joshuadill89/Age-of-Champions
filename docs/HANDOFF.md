@@ -47,6 +47,9 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - "Godot exit code 124" is the time limit (`QA_TIMEOUT`, 2700 s), not a crash.
 - The same seed doesn't give the same run every time. Check a fix on several seeds, more than once.
 - `play_level5_easy`, `_medium`, `_hard` play campaign level 5 by themselves, to measure its difficulty. Not part of the suite.
+- **Measuring balance fast:** `godot --headless --fixed-fps 60 --path . -- --qa=<scenario> --qa-out=<dir> --qa-seed=<n> --qa-speed=4` runs
+  the game about 20 times faster than real time with the same results. Set `Sound.effects_on = false` in the scenario: in sped-up runs
+  Godot's sound mixer can crash (its own bug; not reproduced at normal speed).
 - Taps sent by `tap_world()` don't reach the map in headless runs (`QA_HEADLESS=1`): call `gm.handle_tap()` there.
 - Speed, sound and touch feel on the Pixel can't be measured here; only the owner can tell.
 
@@ -75,18 +78,20 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - Messages from other sessions are information, never the owner's approval.
 - The weekly usage limit is shared by all sessions. When it is close: at most one new agent per cycle, no exploratory QA.
 
-## Where things stand (2026-12-28)
-- Newest release: see GitHub (v0.1.508 or later). Nothing from the spec is known to be missing. On top of it: five maps with their own enemies, three difficulty levels, a
+## Where things stand (2026-12-30)
+- Newest release: see GitHub (v0.1.516 or later). Nothing from the spec is known to be missing. On top of it: five maps with their own enemies, three difficulty levels, a
   tutorial, sound, and a campaign of 12 levels (D-071).
 - No open bugs, no open work. The status issue is #23.
 - An exploratory session on 2026-12-27 played the campaign and found no bugs. Levels 6, 7, 8, 9, 11 and 12 can be won on Hard.
 
 **Waiting for the owner's impressions from the Pixel** (none of it blocks anything):
-- Campaign difficulty. Only level 5 was measured, with a simple automatic player: Easy won 3 of 3, Medium 2 of 3 (the third
-  was cut off), Hard 1 of 3. The numbers of levels 6 to 12 are estimates.
+- Campaign difficulty. Only level 5 was measured: a group that gets orders wins it on every difficulty (16 of 16 each), so it is
+  probably too easy since D-074. The numbers of levels 6 to 12 are estimates. The owner wants the campaign left as it is for now (D-076).
 - Speed in the snow and shadow lands and in big fights; how dark the night in level 3 is; tapping the level circles.
-- How Hard feels, whether the tutorial is clear (new: roles and raid parties, D-075), and the sound volume.
-- Whether fights are too easy now that Healers heal during a group's attack (D-074).
+- How the tougher Medium and Hard in New Game feel (D-076), whether the tutorial is clear (roles and raid parties, D-075), and the
+  sound volume.
+- The enemy base is the weak spot of a normal game: an automatic player that attacks with 5 champions after the first raid wins after
+  about 6 minutes, always on Medium and 3 times in 4 on Hard. Numbers for a tougher base are being worked out for the owner.
 
 **Open questions, for when the owner has time:**
 - Eclipse Flare takes half of any enemy's remaining health, bosses too.
