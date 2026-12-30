@@ -327,7 +327,7 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** the studio logo's jingle and the victory and defeat music fade out (0.4 s) when the background track starts, instead of playing over it.
 
 ### D-067: Three difficulty levels (owner, 2026-12-23, in chat)
-- **Decision:** Easy, Medium and Hard. **Easy is the enemy exactly as it was before there were levels.** On Hard, a group of 5 (1 Tank, 1 Healer, 3 DPS) that is played well can barely survive 6 raids and sometimes loses; Medium is in between. The other numbers are in [`spec/NUMBERS.md`](spec/NUMBERS.md); the owner approved them on 2026-12-23.
+- **Decision:** Easy, Medium and Hard. **Easy is the enemy exactly as it was before there were levels.** On Hard, a group of 5 (1 Tank, 1 Healer, 3 DPS) that is played well can barely survive 6 raids and sometimes loses; Medium is in between. The other numbers are in [`spec/NUMBERS.md`](spec/NUMBERS.md); the owner approved them on 2026-12-23. New Game got tougher ones on 2026-12-30 (D-076).
 - The level is picked with the map, for every new game. A save keeps its level; saves from before the levels are Easy.
 - Only the enemy changes: health and damage of all enemies (rats and outposts too), health of enemy buildings, when raids come and how big they are, and the guards at the base. The player's units, prices, loot and the XP rules are the same on every level. Champions earn XP per hit, so a tougher enemy, which takes more hits, pays a little more XP in all (once, with ×1.8 health, a goblin paid a Knight 55 XP instead of 45).
 
@@ -368,6 +368,12 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - **Decision:** after the Knight is sent out, a card explains Tank, Healer and DPS and how to use each. Then a Priest and an Archer join for free; the player draws a box around the three, moves them together and makes the Knight Aggressive. A second card suggests three raid parties: 1 Tank, 1 Healer, 1 DPS to start with; 1 Tank, 1 Healer, 3 DPS as the best all-round one; 1 Tank, 2 Healers, 2 DPS as the safest. It says never to raid without a Healer. The owner approved the look and the steps on 2026-12-28.
 - The suggestions come from test fights with parties of 5 on Hard (raids for up to 100 seconds, 4 fights each): 1-1-3 and 1-2-2 beat about 90 enemies, with 0 to 4 and 4 to 5 champions left. 1 Tank and 4 DPS beat 48, 5 DPS 37, and none of them survived. 1-1-3 destroys an enemy base a little faster.
 - **Not specified by the owner:** the two who join are on level 1 and bring their own room in the population limit, like the freed captives of the campaign (D-071). If the Knight has fallen, a new one comes with them.
+
+### D-076: Tougher Medium and Hard in New Game (owner, 2026-12-30, in chat)
+- **Decision:** since Healers heal during a group's attack (D-074), Medium and Hard were too easy. In New Game the enemy's health and damage are now ×2.2 and ×1.8 on Medium (were ×1.6 and ×1.4) and ×3 and ×2.2 on Hard (were ×2.2 and ×1.8). On the Minotaurs' map Hard is ×2.6 and ×2, because they are stronger by themselves. Easy, the raid times and sizes and the number of guards stay.
+- **Unchanged:** the campaign keeps the numbers it had. So do the giant rats of a normal game: with the tougher numbers they sometimes killed every villager on Hard before the first champion was trained.
+- Saved Medium and Hard games get the new numbers too, because a save only keeps the name of the level.
+- Measured with an automatic player. Six raids against a group of 5 that gets an order every 4 seconds, on Hard: held 8 of 8 on each of the four newer maps before, now 22 of 32 (Goblins), 8 of 8 (Zombies), 7 of 8 (Lizardfolk), 6 of 8 (Dragons) and 9 of 16 (Minotaurs). Whole games from nothing on Hard, attacking the base with 5 champions: won 40 of 40 before, now 30 of 40; with 10 champions 19 of 20. On Medium 40 of 40 before and now.
 
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.

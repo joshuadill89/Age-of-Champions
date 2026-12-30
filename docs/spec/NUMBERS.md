@@ -45,13 +45,15 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 | Goblin hut | 250 HP | | | 3 around the hall (D-024) |
 | Base guards | | | | 8 Goblins, stand within 60 px of their post, give up a chase 320 px from it, never raid (D-024) |
 
-### Difficulty levels (D-067)
+### Difficulty levels (D-067, D-076)
 The tables on this page are Easy. `scripts/Difficulty.gd` holds the values.
 
 | | Easy | Medium | Hard |
 |---|---|---|---|
-| Enemy health (units and buildings) | ×1 | ×1.6 | ×2.2 |
-| Enemy damage | ×1 | ×1.4 | ×1.8 |
+| Enemy health (units and buildings) | ×1 | ×2.2 | ×3 (Minotaurs ×2.6) |
+| Enemy damage | ×1 | ×1.8 | ×2.2 (Minotaurs ×2) |
+| Giant rats, and all enemies of the campaign: health | ×1 | ×1.6 | ×2.2 |
+| Giant rats, and all enemies of the campaign: damage | ×1 | ×1.4 | ×1.8 |
 | First raid after | 300 s | 270 s | 240 s |
 | Then every | 90 s | 80 s | 70 s |
 | More raiders in each raid | 0 | +2 | +3 |
@@ -60,7 +62,7 @@ The tables on this page are Easy. `scripts/Difficulty.gd` holds the values.
 | Guards at the base | 8 | 10 | 12 |
 
 ### Campaign levels (D-071)
-A level uses the numbers of the picked difficulty, times these. Camps are the outposts of a normal game. Every level has a fixed map.
+A level uses the numbers of the picked difficulty (health and damage: the campaign rows above, D-076), times these. Camps are the outposts of a normal game. Every level has a fixed map.
 
 | Level | Goal | Camps | Raids | Enemy health | Enemy damage |
 |---|---|---|---|---|---|
