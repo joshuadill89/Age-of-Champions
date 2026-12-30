@@ -614,9 +614,7 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 		if resource == null:
 			resource = _get_resource_at(world_pos)
 		if resource != null and _tap_prefers_resource(resource, world_pos, tapped_unit, tapped_building):
-			for unit in selected_units:
-				if is_instance_valid(unit) and unit.has_method("command_gather"):
-					unit.command_gather(resource)
+			_order_gather(resource, world_pos)
 			return
 
 	if tapped_unit != null and tapped_unit.is_in_group("player_units"):
@@ -642,11 +640,7 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 	else:
 		var resource = _get_resource_at(world_pos)
 		if resource and selected_units.size() > 0:
-			# Villagers gather; champions can't, so they walk to the spot, each to its own place as on open ground.
-			for unit in selected_units:
-				if unit.has_method("command_gather"):
-					unit.command_gather(resource)
-			_move_units(selected_units.filter(func(u): return not u.has_method("command_gather")), world_pos)
+			_order_gather(resource, world_pos)
 		elif _selection_can_move():
 			# A tap on open ground moves the selected units there; on a phone
 			# there is no right-click, so this is the only move order
@@ -654,6 +648,14 @@ func handle_tap(world_pos: Vector2, _screen_pos: Vector2):
 			_move_selected_units(world_pos)
 		else:
 			_deselect_all()
+
+## The selected villagers gather from `resource`. Champions can't, so they walk to the spot, each to its own place as on open ground.
+func _order_gather(resource: Node, world_pos: Vector2):
+	var able := selected_units.filter(func(u): return is_instance_valid(u))
+	for unit in able:
+		if unit.has_method("command_gather"):
+			unit.command_gather(resource)
+	_move_units(able.filter(func(u): return not u.has_method("command_gather")), world_pos)
 
 ## The selected champions attack `target`. D-074: Healers go along and heal instead, unless only Healers are selected.
 func _order_attack(target: Node):
