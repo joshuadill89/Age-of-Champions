@@ -32,7 +32,7 @@ signal base_destroyed()
 
 func _ready():
 	unit_name = Faction.data()["base"]
-	max_health *= Difficulty.data()["health"]
+	max_health *= Difficulty.data()["health"] * Difficulty.base()["buildings"]  # D-067, D-077
 	health = max_health
 	add_to_group("enemy_buildings")
 	add_to_group("enemy_base")
@@ -116,6 +116,7 @@ func spawn_garrison(include_boss: bool = true):
 		var boss := i == guards
 		var e = Enemy.new()
 		e.enemy_type = Faction.data()["boss" if boss else "grunt"]
+		e.at_base = true
 		var angle = (float(i) / float(guards)) * TAU + 0.3
 		var post = _walkable_near(mg, global_position + Vector2(cos(angle), sin(angle) * 0.5) * (75.0 if boss else 110.0))
 		parent.add_child(e)

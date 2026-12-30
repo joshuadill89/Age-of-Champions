@@ -45,7 +45,7 @@ Crit 5% (×2 damage), miss 5% (from the spec).
 | Goblin hut | 250 HP | | | 3 around the hall (D-024) |
 | Base guards | | | | 8 Goblins, stand within 60 px of their post, give up a chase 320 px from it, never raid (D-024) |
 
-### Difficulty levels (D-067, D-076)
+### Difficulty levels (D-067, D-076, D-077)
 The tables on this page are Easy. `scripts/Difficulty.gd` holds the values.
 
 | | Easy | Medium | Hard |
@@ -60,6 +60,9 @@ The tables on this page are Easy. `scripts/Difficulty.gd` holds the values.
 | Raiders in one raid, at most | 8 | 11 | 14 |
 | No new raid while this many raiders live | 16 | 22 | 28 |
 | Guards at the base | 8 | 10 | 12 |
+| On top, only at the base of a normal game: health of guards and boss | ×1 | ×2 | ×1.6 |
+| … damage of guards and boss | ×1 | ×1.5 | ×1.4 |
+| … health of the hall and its huts | ×1 | ×2 | ×2 |
 
 ### Campaign levels (D-071)
 A level uses the numbers of the picked difficulty (health and damage: the campaign rows above, D-076), times these. Camps are the outposts of a normal game. Every level has a fixed map.

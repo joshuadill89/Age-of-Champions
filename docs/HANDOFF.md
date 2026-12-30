@@ -79,7 +79,7 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - The weekly usage limit is shared by all sessions. When it is close: at most one new agent per cycle, no exploratory QA.
 
 ## Where things stand (2026-12-30)
-- Newest release: see GitHub (v0.1.516 or later). Nothing from the spec is known to be missing. On top of it: five maps with their own enemies, three difficulty levels, a
+- Newest release: see GitHub (v0.1.518 or later). Nothing from the spec is known to be missing. On top of it: five maps with their own enemies, three difficulty levels, a
   tutorial, sound, and a campaign of 12 levels (D-071).
 - No open bugs, no open work. The status issue is #23.
 - An exploratory session on 2026-12-27 played the campaign and found no bugs. Levels 6, 7, 8, 9, 11 and 12 can be won on Hard.
@@ -90,8 +90,8 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - Speed in the snow and shadow lands and in big fights; how dark the night in level 3 is; tapping the level circles.
 - How the tougher Medium and Hard in New Game feel (D-076), whether the tutorial is clear (roles and raid parties, D-075), and the
   sound volume.
-- The enemy base is the weak spot of a normal game: an automatic player that attacks with 5 champions after the first raid wins after
-  about 6 minutes, always on Medium and 3 times in 4 on Hard. Numbers for a tougher base are being worked out for the owner.
+- Whether the tougher base (D-077) feels right. An automatic player with 10 champions still wins a normal game in about 7 minutes,
+  because a champion costs only 20 gold and trains in 10 seconds. Longer games would need another price or training time: the owner's call.
 
 **Open questions, for when the owner has time:**
 - Eclipse Flare takes half of any enemy's remaining health, bosses too.
