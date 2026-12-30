@@ -25,7 +25,7 @@ signal destroyed(hut: Node)
 
 func _ready():
 	unit_name = Faction.data()["hut"]
-	max_health *= Difficulty.data()["health"]  # D-067
+	max_health *= Difficulty.data()["health"] * (Difficulty.base()["buildings"] if outpost == null else 1.0)  # D-067, D-077
 	health = max_health
 	add_to_group("enemy_buildings")
 	add_to_group("outpost_huts" if outpost != null else "goblin_huts")

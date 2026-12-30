@@ -1448,6 +1448,7 @@ func _restore_game(d: Dictionary):
 		var en = Enemy.new()
 		en.enemy_type = int(e.get("type", 0))
 		en.position = _to_v2(e["pos"])
+		en.at_base = e.get("guard", false) and int(e.get("outpost", -1)) < 0  # D-077
 		main_scene.get_units_layer().add_child(en)
 		en.health = minf(float(e.get("health", en.max_health)), en.max_health)
 		en.patrol_origin = _to_v2(e.get("patrol_origin", e["pos"]))

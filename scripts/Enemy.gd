@@ -104,6 +104,7 @@ const RAT_FADE_TIME: float     = 0.8    # ...then fades out
 # Base guards and the boss (D-024): stay near their post, never join raids, and give up a chase
 # that would pull them more than LEASH_RADIUS from it.
 var is_guard: bool          = false
+var at_base: bool           = false  # a guard or the boss of the hall; set before it enters the tree (D-077)
 const GUARD_RADIUS: float   = 60.0    # guards stand around their post
 const BOSS_LOITER_RADIUS: float = 100.0  # the boss wanders a bit more
 const LEASH_RADIUS: float   = 320.0
@@ -185,6 +186,9 @@ func _configure_type():
 	var strength := Difficulty.rats() if is_rat() else Difficulty.data()  # D-067, D-076
 	max_health *= strength["health"]
 	base_attack_damage *= strength["damage"]
+	if at_base:
+		max_health *= Difficulty.base()["health"]
+		base_attack_damage *= Difficulty.base()["damage"]
 	health = max_health
 
 func _process(delta):

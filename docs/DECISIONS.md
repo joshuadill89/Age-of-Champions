@@ -375,6 +375,11 @@ recommendation → the owner answers in the issue → an agent copies the answer
 - Saved Medium and Hard games get the new numbers too, because a save only keeps the name of the level.
 - Measured with an automatic player. Six raids against a group of 5 that gets an order every 4 seconds, on Hard: held 8 of 8 on each of the four newer maps before, now 22 of 32 (Goblins), 8 of 8 (Zombies), 7 of 8 (Lizardfolk), 6 of 8 (Dragons) and 9 of 16 (Minotaurs). Whole games from nothing on Hard, attacking the base with 5 champions: won 40 of 40 before, now 30 of 40; with 10 champions 19 of 20. On Medium 40 of 40 before and now.
 
+### D-077: A tougher enemy base on Medium and Hard (owner, 2026-12-30, in chat)
+- **Decision:** in New Game the enemy base is stronger than the rest of the enemy, on top of D-076. Its guards and boss have ×2 health and ×1.5 damage on Medium, ×1.6 and ×1.4 on Hard. The hall and its huts have ×2 health on both. The number of guards, the raids, the outposts, Easy and the campaign stay as they are.
+- Why: 5 fresh champions could take the base right after the first raid. Measured with an automatic player in whole games from nothing, 40 each on all five maps: attacking with 5 champions wins 38 on Medium (40 before) and 20 on Hard (30 before); on Hard the first attack succeeds in only 7. With 10 champions it wins 40 on Medium and 36 on Hard (38 before). Winning takes up to 1½ minutes longer.
+- A much stronger base (×3 to ×5 health) also stopped 10 champions, on level 6 almost as often as on level 3. How many champions attack mattered more than their level.
+
 ## Open: conflicts between the current game and the spec
 Until decided, agents must not change these behaviors.
 

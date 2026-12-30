@@ -10162,13 +10162,26 @@ func scenario_difficulty_levels():
 	_check_fresh_game("Hard")
 	base = get_tree().get_nodes_in_group("enemy_base")[0]
 	var hard := Difficulty.data("hard")
-	check(is_equal_approx(base.max_health, 600.0 * hard["health"]) and base.health == base.max_health and base.wave_timer <= hard["first_wave"]
+	check(is_equal_approx(base.max_health, 600.0 * 3.0 * 2.0) and base.health == base.max_health and base.wave_timer <= hard["first_wave"]
 		and _qa_guards() == hard["guards"], "D-067", "Hard: hall %.0f health, first wave in %.0f s, %d guards" % [base.max_health, base.wave_timer, _qa_guards()])
-	var grunt = get_tree().get_nodes_in_group("enemy_units").filter(func(e): return e.enemy_type == Enemy.EnemyType.GOBLIN)[0]
+	var strengths := func() -> Dictionary:  # health and damage on this Hard game: base guards, boss, outpost guards, huts of the base and of the outposts
+		var got := {}
+		for e in get_tree().get_nodes_in_group("enemy_units").filter(func(e): return e.is_guard):
+			var kind: String = "boss" if e.is_boss() else "base guard" if gm._outpost_of(e) == null else "outpost guard"
+			if e.enemy_type in [Enemy.EnemyType.GOBLIN, Enemy.EnemyType.GOBLIN_BOSS]:
+				got[kind + " %.1f/%.2f" % [e.max_health, e.base_attack_damage]] = true
+		for h in get_tree().get_nodes_in_group("enemy_buildings").filter(func(b): return b is GoblinHut):
+			got["%s %.0f" % ["base hut" if h.outpost == null else "outpost hut", h.max_health]] = true
+		var kinds := got.keys()
+		kinds.sort()
+		return {"kinds": kinds, "guards": _qa_guards()}
+	var tough := {"kinds": ["base guard 216.0/24.64", "base hut 1500", "boss 2880.0/92.40", "outpost guard 135.0/17.60", "outpost hut 750"], "guards": 12}
+	check(strengths.call() == tough, "D-077", "Hard: the base is stronger than the outposts: %s" % strengths.call())
+	var grunt = get_tree().get_nodes_in_group("enemy_units").filter(func(e): return e.enemy_type == Enemy.EnemyType.GOBLIN and not e.at_base)[0]
 	check(is_equal_approx(grunt.max_health, 45.0 * hard["health"]) and is_equal_approx(grunt.base_attack_damage, 8.0 * hard["damage"])
 		and grunt.kill_xp_value == 25.0, "D-067", "Hard: a goblin has %.0f health and hits for %.0f, same XP" % [grunt.max_health, grunt.base_attack_damage])
 	var hut = get_tree().get_nodes_in_group("goblin_huts")[0]
-	check(is_equal_approx(hut.max_health, 250.0 * hard["health"]), "D-067", "Hard: a hut has %.0f health" % hut.max_health)
+	check(is_equal_approx(hut.max_health, 250.0 * 3.0 * 2.0), "D-077", "Hard: a hut of the base has %.0f health" % hut.max_health)
 	var rat := Enemy.new()
 	rat.enemy_type = Enemy.EnemyType.GIANT_RAT
 	rat.position = grunt.position
@@ -10194,7 +10207,8 @@ func scenario_difficulty_levels():
 	if not check(SaveGame.load_game(get_tree(), sname) and await _await_loaded(old_scene), "REQ-FLOW-09", "loaded"):
 		return
 	base = get_tree().get_nodes_in_group("enemy_base")[0]
-	check(Difficulty.current == "hard" and is_equal_approx(base.max_health, 600.0 * hard["health"]) and _qa_guards() == hard["guards"], "D-067", "the loaded game is still on Hard")
+	check(Difficulty.current == "hard" and is_equal_approx(base.max_health, 600.0 * 3.0 * 2.0) and base.health == base.max_health and strengths.call() == tough, "D-067",
+		"the loaded game is still on Hard: %s" % strengths.call())
 	var old := SaveGame.read(sname)
 	SaveGame.remove(sname)
 	old.erase("difficulty")
@@ -10212,6 +10226,8 @@ func scenario_difficulty_levels():
 		for level in Difficulty.ORDER:
 			Difficulty.select(level)
 			got[land + " " + level] = [Difficulty.data()["health"], Difficulty.data()["damage"], Difficulty.rats()["health"], Difficulty.rats()["damage"]]
+			check(Difficulty.base().values() == {"easy": [1.0, 1.0, 1.0], "medium": [2.0, 1.5, 2.0], "hard": [1.6, 1.4, 2.0]}[level], "D-077",
+				"%s, %s: the base is stronger by %s" % [land, level, Difficulty.base()])
 	var want := {}
 	for land in Faction.ORDER:
 		want[land + " easy"] = [1.0, 1.0, 1.0, 1.0]
@@ -10223,7 +10239,7 @@ func scenario_difficulty_levels():
 		for i in [0, 7]:  # level 8 has the minotaurs, x1.15
 			Campaign.begin(i, level)
 			var d := Difficulty.data()
-			got["%d %s" % [i + 1, level]] = [d["health"], d["damage"], d["wave_extra"], d["guards"], Difficulty.rats() == d].map(func(v): return snappedf(v, 0.01) if v is float else v)
+			got["%d %s" % [i + 1, level]] = [d["health"], d["damage"], d["wave_extra"], d["guards"], Difficulty.rats() == d and Difficulty.base().values() == [1.0, 1.0, 1.0]].map(func(v): return snappedf(v, 0.01) if v is float else v)
 	check(str(got) == str({"1 easy": [1.0, 1.0, 0, 8, true], "8 easy": [1.15, 1.15, 0, 8, true], "1 medium": [1.6, 1.4, 2, 10, true], "8 medium": [1.84, 1.61, 2, 10, true],
 		"1 hard": [2.2, 1.8, 3, 12, true], "8 hard": [2.53, 2.07, 3, 12, true]}), "D-076", "the campaign has the numbers it had: %s" % got)
 	Campaign.leave()
