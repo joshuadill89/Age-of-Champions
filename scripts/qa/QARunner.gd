@@ -994,6 +994,31 @@ func scenario_reassign_gather():
 	check(gm.get_selected_units().has(farm), "REQ-CORE-02", "tapping a farm with nothing selected selects the farm (selected: %s)" % [gm.get_selected_units()])
 	gm._deselect_all()
 
+	# (d) champions in the same group can't gather: they walk to the tapped tree, with or without villagers
+	var party := []
+	for cls in [Champion.ChampionClass.KNIGHT, Champion.ChampionClass.PRIEST, Champion.ChampionClass.ARCHER]:
+		party.append(_qa_champion(gm.exit_spot(tc.global_position, Vector2(-60 + 60 * party.size(), 120)), cls))
+	await frames(3)
+	var far: Node = null
+	for n in get_tree().get_nodes_in_group("resource_nodes"):
+		if is_instance_valid(n) and n.get_resource_key() == "wood" and n.can_gather() and fog_explored(n.global_position) and gm._get_unit_at(n.global_position) == null \
+				and gm._get_building_at(n.global_position) == null and party.all(func(c): return c.global_position.distance_to(n.global_position) > 160.0) \
+				and (far == null or tc.global_position.distance_to(n.global_position) < tc.global_position.distance_to(far.global_position)):
+			far = n
+	if not check(far != null, "REQ-CMB-02", "a tree to tap, away from the champions"):
+		return
+	for group in [party, party + [v]]:
+		for c in party:
+			c.move_to(c.global_position)
+		await wait_until(func(): return party.all(func(c): return not c._ordered_move), 5.0)
+		gm._deselect_all()
+		for u in group:
+			gm._select_unit(u)
+		gm.handle_tap(far.global_position, Vector2.ZERO)
+		await frames(2)
+		check(party.all(func(c): return c._ordered_move), "REQ-CMB-02", "the champions walk to the tapped tree, %d villagers with them (%s)" % [group.size() - 3, party.map(func(c): return c._ordered_move)])
+	check(v.current_resource == far, "REQ-VIL-02", "and the villager with them gathers from it")
+
 func scenario_train_villager():
 	var tc := town_center()
 	var food0: int = gm.get_resources()["food"]
@@ -11326,6 +11351,8 @@ func scenario_ability_long_fight():
 		e.queue_free()
 	await wait_until(func(): return get_tree().get_nodes_in_group("champions").all(func(c): return c.buffs.is_empty()), 40.0)
 	check(_leftover_effects() == "", "REQ-ABL", "no effect stays on a champion (%s)" % _leftover_effects())
+	# Saplings and decoys run on timers of their own (12 s at most), which can outlast the effects on the champions.
+	await wait_until(func(): return (get_tree().get_nodes_in_group("decoys") + get_tree().get_nodes_in_group("saplings")).is_empty(), 15.0)
 	check((get_tree().get_nodes_in_group("decoys") + get_tree().get_nodes_in_group("saplings")).is_empty(), "REQ-ABL", "decoys and saplings are gone")
 
 func _long_fight(seconds: float, r: RandomNumberGenerator, seen: Dictionary):
