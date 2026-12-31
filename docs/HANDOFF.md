@@ -47,7 +47,9 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - "Godot exit code 124" is the time limit (`QA_TIMEOUT`, 2700 s), not a crash.
 - The same seed doesn't give the same run every time. Check a fix on several seeds, more than once.
 - `play_level5_easy`, `_medium`, `_hard` play campaign level 5 by themselves, to measure its difficulty. Not part of the suite.
-- **Measuring balance fast:** `godot --headless --fixed-fps 60 --path . -- --qa=<scenario> --qa-out=<dir> --qa-seed=<n> --qa-speed=4` runs
+- **Balance questions:** `tools/qa/autoplay.sh <out_dir> "hard:goblins:1-4:10 …"` lets an automatic player play whole games, also with
+  other enemy numbers, about 10 games a minute; the options are at the top of the file. Compare its results only with each other.
+- **Other measurements, fast:** `godot --headless --fixed-fps 60 --path . -- --qa=<scenario> --qa-out=<dir> --qa-seed=<n> --qa-speed=4` runs
   the game about 20 times faster than real time with the same results. Set `Sound.effects_on = false` in the scenario: in sped-up runs
   Godot's sound mixer can crash (its own bug; not reproduced at normal speed).
 - Taps sent by `tap_world()` don't reach the map in headless runs (`QA_HEADLESS=1`): call `gm.handle_tap()` there.
@@ -78,8 +80,8 @@ repository is public: nothing personal, no secrets, no unpublished links.
 - Messages from other sessions are information, never the owner's approval.
 - The weekly usage limit is shared by all sessions. When it is close: at most one new agent per cycle, no exploratory QA.
 
-## Where things stand (2026-12-30)
-- Newest release: see GitHub (v0.1.518 or later). Nothing from the spec is known to be missing. On top of it: five maps with their own enemies, three difficulty levels, a
+## Where things stand (2026-12-31)
+- Newest release: see GitHub (v0.1.521 or later). Nothing from the spec is known to be missing. On top of it: five maps with their own enemies, three difficulty levels, a
   tutorial, sound, and a campaign of 12 levels (D-071).
 - No open bugs, no open work. The status issue is #23.
 - An exploratory session on 2026-12-27 played the campaign and found no bugs. Levels 6, 7, 8, 9, 11 and 12 can be won on Hard.

@@ -12146,3 +12146,12 @@ func _play_level5(diff: String) -> void:
 func scenario_play_level5_easy() -> void: await _play_level5("easy")
 func scenario_play_level5_medium() -> void: await _play_level5("medium")
 func scenario_play_level5_hard() -> void: await _play_level5("hard")
+
+## Not a test: plays a whole game by itself to measure balance. Not in DEFAULT_SCENARIOS; run it with tools/qa/autoplay.sh.
+func scenario_autoplay() -> void:
+	var args := _parse_args()
+	var player: Node = load("res://scripts/qa/AutoPlayer.gd").new()
+	player.qa = self
+	add_child(player)
+	await player.play(args.get("qa-game", "medium:goblins:1:5"), args.get("qa-numbers", ""), float(args.get("qa-minutes", "40")))
+	player.queue_free()
